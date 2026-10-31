@@ -17,6 +17,10 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,6 +99,7 @@ fun PromptInputBar(
     isStreaming: Boolean,
     pendingAttachments: List<BufferItem> = emptyList(),
     inputText: String? = null,
+    inputHistory: List<String> = emptyList(),
     onInputTextChange: ((String) -> Unit)? = null,
     onAttachClick: () -> Unit,
     onRemoveAttachment: (BufferItem) -> Unit,
@@ -108,9 +113,13 @@ fun PromptInputBar(
 ) {
     val context = LocalContext.current
     val colors = LocalAppColors.current
+    val haptic = LocalHapticFeedback.current
 
     var internalTextInput by remember { mutableStateOf("") }
     val textInput = inputText ?: internalTextInput
+    var historyIndex by remember { mutableStateOf(-1) }
+    var savedDraft by remember { mutableStateOf("") }
+
     val updateTextInput: (String) -> Unit = { newText ->
         if (onInputTextChange != null) {
             onInputTextChange(newText)
@@ -343,30 +352,91 @@ fun PromptInputBar(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            BasicTextField(
-                value = textInput,
-                onValueChange = { updateTextInput(it) },
-                textStyle = TextStyle(
-                    color = colors.textPrimary,
-                    fontSize = 14.5.sp,
-                    lineHeight = 19.sp
-                ),
-                cursorBrush = SolidColor(colors.accent),
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = 8.dp)
-                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
-                decorationBox = { innerTextField ->
-                    if (textInput.isEmpty()) {
-                        Text(
-                            text = if (pendingAttachments.isNotEmpty()) stringResource(R.string.prompt_hint_with_attachments) else stringResource(R.string.prompt_hint),
-                            color = colors.textMuted,
-                            fontSize = 14.sp
+                    .pointerInput(inputHistory, historyIndex, savedDraft, textInput) {
+                        val swipeThresholdPx = 56.dp.toPx()
+                        var dragAccumulator = 0f
+                        var triggered = false
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                dragAccumulator = 0f
+                                triggered = false
+                            },
+                            onDragEnd = {
+                                dragAccumulator = 0f
+                                triggered = false
+                            },
+                            onDragCancel = {
+                                dragAccumulator = 0f
+                                triggered = false
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                dragAccumulator += dragAmount
+                                if (!triggered) {
+                                    if (dragAccumulator >= swipeThresholdPx) {
+                                        // Swipe down: navigate backwards in time to previous messages
+                                        triggered = true
+                                        if (inputHistory.isNotEmpty()) {
+                                            if (historyIndex == -1) {
+                                                savedDraft = textInput
+                                            }
+                                            if (historyIndex + 1 < inputHistory.size) {
+                                                historyIndex++
+                                                updateTextInput(inputHistory[historyIndex])
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        }
+                                    } else if (dragAccumulator <= -swipeThresholdPx) {
+                                        // Swipe up: navigate forward in time towards uncommitted draft
+                                        triggered = true
+                                        if (historyIndex > 0) {
+                                            historyIndex--
+                                            updateTextInput(inputHistory[historyIndex])
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        } else if (historyIndex == 0) {
+                                            historyIndex = -1
+                                            updateTextInput(savedDraft)
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    }
+                                }
+                            }
                         )
                     }
-                    innerTextField()
-                }
-            )
+            ) {
+                BasicTextField(
+                    value = textInput,
+                    onValueChange = { newVal ->
+                        if (historyIndex != -1) {
+                            historyIndex = -1
+                        }
+                        savedDraft = newVal
+                        updateTextInput(newVal)
+                    },
+                    textStyle = TextStyle(
+                        color = colors.textPrimary,
+                        fontSize = 14.5.sp,
+                        lineHeight = 19.sp
+                    ),
+                    cursorBrush = SolidColor(colors.accent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+                    decorationBox = { innerTextField ->
+                        if (textInput.isEmpty()) {
+                            Text(
+                                text = if (pendingAttachments.isNotEmpty()) stringResource(R.string.prompt_hint_with_attachments) else stringResource(R.string.prompt_hint),
+                                color = colors.textMuted,
+                                fontSize = 14.sp
+                            )
+                        }
+                        innerTextField()
+                    }
+                )
+            }
 
             // Microphone button (Drift Shell R_SMALL=5dp, 1px line border)
             Box(
@@ -455,6 +525,8 @@ fun PromptInputBar(
                         } else if (canSend) {
                             val textToSend = textInput
                             val attachmentsToSend = pendingAttachments.toList()
+                            historyIndex = -1
+                            savedDraft = ""
                             updateTextInput("")
                             onSendMessage(textToSend, attachmentsToSend)
                         }

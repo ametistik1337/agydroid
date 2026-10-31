@@ -44,7 +44,9 @@ data class AppSettings(
     val historySize: Int = 2000,
     val useG1Credits: Boolean = false,
     val pickerGrouping: String = "grouped",
-    val showTips: Boolean = false
+    val showTips: Boolean = false,
+    val defaultWorkspace: String = "/sdcard",
+    val recentWorkspaces: List<String> = listOf("/sdcard", "/data/local/tmp", "/sdcard/Download", "/sdcard/Documents")
 )
 
 class SettingsManager(private val context: Context) {
@@ -61,6 +63,8 @@ class SettingsManager(private val context: Context) {
     }
 
     fun getSettings(): AppSettings = _settingsState.value
+    val defaultWorkspace: String get() = _settingsState.value.defaultWorkspace
+    val recentWorkspaces: List<String> get() = _settingsState.value.recentWorkspaces
 
     private fun loadSettings(): AppSettings {
         val themeStr = prefs.getString(KEY_THEME, AppTheme.DARK.name) ?: AppTheme.DARK.name
@@ -83,6 +87,13 @@ class SettingsManager(private val context: Context) {
         val useG1Credits = prefs.getBoolean(KEY_USE_G1_CREDITS, false)
         val pickerGrouping = prefs.getString(KEY_PICKER_GROUPING, "grouped") ?: "grouped"
         val showTips = prefs.getBoolean(KEY_SHOW_TIPS, false)
+        val defaultWorkspace = prefs.getString(KEY_DEFAULT_WORKSPACE, "/sdcard") ?: "/sdcard"
+        val recentWorkspacesStr = prefs.getString(KEY_RECENT_WORKSPACES, null)
+        val recentWorkspaces = if (!recentWorkspacesStr.isNullOrBlank()) {
+            recentWorkspacesStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        } else {
+            listOf("/sdcard", "/data/local/tmp", "/sdcard/Download", "/sdcard/Documents")
+        }
 
         return AppSettings(
             theme = theme,
@@ -98,7 +109,9 @@ class SettingsManager(private val context: Context) {
             historySize = historySize,
             useG1Credits = useG1Credits,
             pickerGrouping = pickerGrouping,
-            showTips = showTips
+            showTips = showTips,
+            defaultWorkspace = defaultWorkspace,
+            recentWorkspaces = recentWorkspaces
         )
     }
 
@@ -174,6 +187,24 @@ class SettingsManager(private val context: Context) {
         _settingsState.value = _settingsState.value.copy(pickerGrouping = value)
     }
 
+    fun setDefaultWorkspace(path: String) {
+        val normalized = path.trim().removeSuffix("/")
+        prefs.edit().putString(KEY_DEFAULT_WORKSPACE, normalized).apply()
+        _settingsState.value = _settingsState.value.copy(defaultWorkspace = normalized)
+        addRecentWorkspace(normalized)
+    }
+
+    fun addRecentWorkspace(path: String) {
+        val normalized = path.trim().removeSuffix("/")
+        if (normalized.isBlank()) return
+        val current = _settingsState.value.recentWorkspaces.toMutableList()
+        current.remove(normalized)
+        current.add(0, normalized)
+        val limited = current.take(8)
+        prefs.edit().putString(KEY_RECENT_WORKSPACES, limited.joinToString(",")).apply()
+        _settingsState.value = _settingsState.value.copy(recentWorkspaces = limited)
+    }
+
     private fun applyLocale(language: AppLanguage) {
         val targetLocale = when (language) {
             AppLanguage.RU -> Locale("ru")
@@ -208,5 +239,7 @@ class SettingsManager(private val context: Context) {
         private const val KEY_USE_G1_CREDITS = "use_g1_credits"
         private const val KEY_PICKER_GROUPING = "picker_grouping"
         private const val KEY_SHOW_TIPS = "show_tips"
+        private const val KEY_DEFAULT_WORKSPACE = "default_workspace"
+        private const val KEY_RECENT_WORKSPACES = "recent_workspaces"
     }
 }

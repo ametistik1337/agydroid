@@ -84,6 +84,9 @@ data class ChatUiState(
     val showConfigModal: Boolean = false,
     val showHelpModal: Boolean = false,
     val showTasksModal: Boolean = false,
+    val showProjectPickerModal: Boolean = false,
+    val currentWorkspacePath: String = "/sdcard",
+    val inputHistory: List<String> = emptyList(),
     val pendingQuestion: dev.borich.agydroid.ui.components.QuestionData? = null,
     val activeTasks: List<dev.borich.agydroid.ui.components.AgentTaskInfo> = emptyList(),
     val promptTokenCount: Long = 0L,
@@ -209,6 +212,15 @@ class ChatViewModel @JvmOverloads constructor(
             }
         }
 
+        val defaultWs = settingsManager.defaultWorkspace
+        _uiState.update { it.copy(currentWorkspacePath = defaultWs) }
+
+        processManager.agentEngine.workspaceChangeListener = { newWorkspace ->
+            viewModelScope.launch {
+                setWorkspacePath(newWorkspace)
+            }
+        }
+
         viewModelScope.launch {
             loadSessions()
             checkSystemStatus()
@@ -218,15 +230,25 @@ class ChatViewModel @JvmOverloads constructor(
 
     private suspend fun loadSessions() {
         val savedSessions = sessionRepository.listSessions()
+        val allHistory = savedSessions.flatMap { s ->
+            sessionRepository.getMessages(s.id)
+        }.filter { it.role == MessageRole.USER && it.content.isNotBlank() }
+         .map { it.content.trim() }
+         .distinct()
+         .take(100)
+
         if (savedSessions.isNotEmpty()) {
             val activeSession = savedSessions.first()
             val messages = sessionRepository.getMessages(activeSession.id)
             val isModelValid = AgyProcessManager.FALLBACK_MODELS.any { isModelSelected(it.id, activeSession.model) }
             val effectiveModel = if (isModelValid) activeSession.model else "gemini-3.8-flash-${activeSession.effort.flagValue}"
+            val activeWorkspace = activeSession.workspacePath.ifBlank { settingsManager.defaultWorkspace }
             _uiState.update {
                 it.copy(
                     sessions = savedSessions,
                     currentSessionId = activeSession.id,
+                    currentWorkspacePath = activeWorkspace,
+                    inputHistory = allHistory,
                     selectedModel = effectiveModel,
                     selectedEffort = activeSession.effort,
                     executionMode = activeSession.executionMode,
@@ -242,13 +264,16 @@ class ChatViewModel @JvmOverloads constructor(
             val initialSession = AgentSession(
                 title = "Новый чат",
                 model = _uiState.value.selectedModel,
-                effort = _uiState.value.selectedEffort
+                effort = _uiState.value.selectedEffort,
+                workspacePath = settingsManager.defaultWorkspace
             )
             sessionRepository.saveSession(initialSession, emptyList())
             _uiState.update {
                 it.copy(
                     sessions = listOf(initialSession),
                     currentSessionId = initialSession.id,
+                    currentWorkspacePath = initialSession.workspacePath,
+                    inputHistory = allHistory,
                     messages = emptyList()
                 )
             }
@@ -597,13 +622,39 @@ class ChatViewModel @JvmOverloads constructor(
         }
     }
 
+    fun setWorkspacePath(path: String) {
+        val cleanPath = path.trim()
+        if (cleanPath.isEmpty()) return
+        settingsManager.setDefaultWorkspace(cleanPath)
+        settingsManager.addRecentWorkspace(cleanPath)
+        _uiState.update { it.copy(currentWorkspacePath = cleanPath) }
+
+        val currentId = _uiState.value.currentSessionId
+        if (currentId != null) {
+            viewModelScope.launch {
+                val session = _uiState.value.sessions.find { it.id == currentId }
+                if (session != null) {
+                    val updated = session.copy(workspacePath = cleanPath, updatedAt = System.currentTimeMillis())
+                    sessionRepository.saveSession(updated, _uiState.value.messages)
+                    val refreshed = sessionRepository.listSessions()
+                    _uiState.update { it.copy(sessions = refreshed) }
+                }
+            }
+        }
+    }
+
+    fun toggleProjectPickerModal(show: Boolean) {
+        _uiState.update { it.copy(showProjectPickerModal = show) }
+    }
+
     fun createNewSession() {
         viewModelScope.launch {
             val newSession = AgentSession(
                 title = "Новый чат",
                 model = _uiState.value.selectedModel,
                 effort = _uiState.value.selectedEffort,
-                executionMode = _uiState.value.executionMode
+                executionMode = _uiState.value.executionMode,
+                workspacePath = _uiState.value.currentWorkspacePath
             )
             sessionRepository.saveSession(newSession, emptyList())
             val sessions = sessionRepository.listSessions()
@@ -630,9 +681,11 @@ class ChatViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val session = _uiState.value.sessions.find { it.id == sessionId } ?: return@launch
             val messages = sessionRepository.getMessages(sessionId)
+            val ws = session.workspacePath.ifBlank { settingsManager.defaultWorkspace }
             _uiState.update {
                 it.copy(
                     currentSessionId = sessionId,
+                    currentWorkspacePath = ws,
                     selectedModel = session.model,
                     selectedEffort = session.effort,
                     executionMode = session.executionMode,
@@ -1327,6 +1380,11 @@ class ChatViewModel @JvmOverloads constructor(
         // Clear pending attachments from input bar
         clearPendingAttachments()
 
+        if (prompt.isNotBlank()) {
+            val updatedHistory = (listOf(prompt.trim()) + _uiState.value.inputHistory).distinct().take(100)
+            _uiState.update { it.copy(inputHistory = updatedHistory) }
+        }
+
         val userMessage = ChatMessage(
             role = MessageRole.USER,
             content = prompt,
@@ -1427,7 +1485,7 @@ class ChatViewModel @JvmOverloads constructor(
                     attachments = currentAttachments,
                     model = _uiState.value.selectedModel,
                     effort = _uiState.value.selectedEffort,
-                    workspace = bufferManager.bufferDir.absolutePath,
+                    workspace = _uiState.value.currentWorkspacePath,
                     bufferDir = bufferManager.bufferDir.absolutePath,
                     conversationId = updatedSession.conversationId,
                     executionMode = _uiState.value.executionMode,

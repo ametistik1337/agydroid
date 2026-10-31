@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -131,6 +132,7 @@ import dev.borich.agydroid.ui.components.ConfigModalDialog
 import dev.borich.agydroid.ui.components.HelpModalDialog
 import dev.borich.agydroid.ui.components.TasksModalDialog
 import dev.borich.agydroid.ui.components.AskQuestionDialog
+import dev.borich.agydroid.ui.components.ProjectPickerModalDialog
 import dev.borich.agydroid.ui.components.formatShortModelName
 
 import dev.borich.agydroid.ui.components.tactileClickable
@@ -724,33 +726,42 @@ fun MainScreen(viewModel: ChatViewModel) {
 
                         Spacer(modifier = Modifier.width(8.dp))
 
-                        // Active Execution Mode Pill Badge in TopAppBar (F6)
-                        val activeMode = uiState.executionMode
-                        val modeColor = when (activeMode) {
-                            ExecutionMode.AUTO -> colors.accent
-                            ExecutionMode.PLAN -> GeminiPurple
-                            ExecutionMode.ACCEPT_EDITS -> GeminiAmber
+                        // Active Project Workspace Pill Badge in TopAppBar
+                        val projectShape = RoundedCornerShape(5.dp)
+                        val folderDisplayName = remember(uiState.currentWorkspacePath) {
+                            val f = java.io.File(uiState.currentWorkspacePath)
+                            if (uiState.currentWorkspacePath == "/" || f.name.isBlank()) "/" else f.name
                         }
-                        val modeBadgeShape = RoundedCornerShape(5.dp)
                         Box(
                             modifier = Modifier
-                                .clip(modeBadgeShape)
-                                .background(modeColor.copy(alpha = 0.15f))
-                                .border(1.dp, modeColor.copy(alpha = 0.6f), modeBadgeShape)
+                                .clip(projectShape)
+                                .background(colors.accent.copy(alpha = 0.12f))
+                                .border(1.dp, colors.accent.copy(alpha = 0.45f), projectShape)
                                 .tactileClickable(pressedScale = 0.92f) {
-                                    showModelPicker = true
+                                    viewModel.toggleProjectPickerModal(true)
                                 }
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                                .padding(horizontal = 7.dp, vertical = 2.5.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = activeMode.badgeText,
-                                color = modeColor,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                                letterSpacing = 0.5.sp
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.FolderOpen,
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = folderDisplayName,
+                                    color = colors.accent,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    letterSpacing = 0.3.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
 
@@ -818,6 +829,10 @@ fun MainScreen(viewModel: ChatViewModel) {
                                 contentAlignment = Alignment.Center
                             ) {
                                 EmptyChatState(
+                                    currentWorkspacePath = uiState.currentWorkspacePath,
+                                    onOpenProjectPicker = {
+                                        viewModel.toggleProjectPickerModal(true)
+                                    },
                                     onSelectHint = { hint ->
                                         promptInputText = hint
                                     }
@@ -957,6 +972,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                     isStreaming = uiState.isStreaming,
                     pendingAttachments = uiState.pendingAttachments,
                     inputText = promptInputText,
+                    inputHistory = uiState.inputHistory,
                     onInputTextChange = { promptInputText = it },
                     onAttachClick = { showAttachmentSheet = true },
                     onRemoveAttachment = { item -> viewModel.removePendingAttachment(item) },
@@ -1657,6 +1673,18 @@ fun MainScreen(viewModel: ChatViewModel) {
                 isAgentBusy = uiState.isStreaming,
                 onRefresh = { viewModel.refreshTasks() },
                 onDismiss = { viewModel.dismissTasksModal() }
+            )
+        }
+
+        if (uiState.showProjectPickerModal) {
+            ProjectPickerModalDialog(
+                initialPath = uiState.currentWorkspacePath,
+                recentPaths = settings.recentWorkspaces,
+                onDismiss = { viewModel.toggleProjectPickerModal(false) },
+                onSelectWorkspace = { newPath ->
+                    viewModel.setWorkspacePath(newPath)
+                    viewModel.toggleProjectPickerModal(false)
+                }
             )
         }
 

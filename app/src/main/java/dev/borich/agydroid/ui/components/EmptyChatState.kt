@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,14 +36,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.borich.agydroid.ui.theme.LocalAppColors
+import java.io.File
 
 /**
  * Empty chat screen built according to Drift Shell RS design specification:
  * Pure terminal minimalism, centered layout, no bulky cards or nested containers,
- * crisp 1px borders, monospace typography, and spring tactile feedback on hints.
+ * crisp 1px borders, monospace typography, active project workspace picker,
+ * and spring tactile feedback on hints.
  */
 @Composable
 fun EmptyChatState(
+    currentWorkspacePath: String = "/sdcard",
+    onOpenProjectPicker: () -> Unit = {},
     modifier: Modifier = Modifier,
     onSelectHint: (String) -> Unit = {}
 ) {
@@ -49,7 +56,7 @@ fun EmptyChatState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 32.dp),
+            .padding(horizontal = 24.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -90,7 +97,69 @@ fun EmptyChatState(
             fontFamily = FontFamily.Monospace
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Active Project / Workspace selection card
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .clip(RoundedCornerShape(6.dp))
+                .background(colors.surfaceVariant.copy(alpha = 0.5f))
+                .border(1.dp, colors.border, RoundedCornerShape(6.dp))
+                .tactileClickable(pressedScale = 0.97f) { onOpenProjectPicker() }
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.FolderOpen,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(modifier = Modifier.width(9.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "ПРОЕКТ / WORKSPACE",
+                        color = colors.textMuted,
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.4.sp
+                    )
+                    Spacer(modifier = Modifier.height(1.dp))
+                    Text(
+                        text = currentWorkspacePath,
+                        color = colors.textPrimary,
+                        fontSize = 11.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(colors.accent.copy(alpha = 0.12f))
+                        .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.5.dp)
+                ) {
+                    Text(
+                        text = "выбрать",
+                        color = colors.accent,
+                        fontSize = 9.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
 
         // Compact prompt pills (R_SMALL = 5dp, 1px line border)
         val hints = listOf(
@@ -157,17 +226,15 @@ private fun DriftTerminalHintChip(
         Text(
             text = ">",
             color = colors.accent,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold
         )
-
         Spacer(modifier = Modifier.width(8.dp))
-
         Text(
             text = hint,
             color = colors.textPrimary,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

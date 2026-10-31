@@ -181,7 +181,11 @@ You have native tool execution capabilities on the device:
 </communication_style>
 """.trimIndent()
 
-        fun buildSystemPrompt(executionMode: ExecutionMode = ExecutionMode.AUTO): String {
+        fun buildSystemPrompt(
+            executionMode: ExecutionMode = ExecutionMode.AUTO,
+            workspace: String = "/sdcard",
+            allowNonWorkspaceAccess: Boolean = true
+        ): String {
             val sb = StringBuilder(BASE_SYSTEM_PROMPT.trim())
 
             // 0. Execution mode directive
@@ -200,6 +204,18 @@ You have native tool execution capabilities on the device:
                     // Fully autonomous execution
                 }
             }
+
+            // 0.1 Project Workspace directive
+            sb.append("\n\n<workspace_information>\n")
+            sb.append("Current active project directory: $workspace\n")
+            sb.append("You are working in this project directory. All commands, terminal executions, and relative file paths resolve against this workspace.\n")
+            if (allowNonWorkspaceAccess) {
+                sb.append("You may access, read, or modify files outside this directory if needed for the user's task.\n")
+            } else {
+                sb.append("Strict workspace confinement is enabled. Keep all operations within $workspace.\n")
+            }
+            sb.append("You can change the active project directory at any time using the `set_workspace` tool or `cd` command if requested by the user.\n")
+            sb.append("</workspace_information>")
 
             // 1. Check for live/external memory file /data/data/dev.borich.agydroid/files/MEMORY.md
             var externalLoaded = false
@@ -268,6 +284,7 @@ You have native tool execution capabilities on the device:
     }
 
     private val gson = Gson()
+    var workspaceChangeListener: ((String) -> Unit)? = null
     private val conversationHistories = java.util.concurrent.ConcurrentHashMap<String, MutableList<JsonObject>>()
 
     fun truncateConversation(conversationId: String, maxItems: Int) {
@@ -588,10 +605,26 @@ You have native tool execution capabilities on the device:
             add("parameters", params)
         })
 
+        // 7. set_workspace (Project Workspace & Working Directory Switch)
+        funcs.add(JsonObject().apply {
+            addProperty("name", "set_workspace")
+            addProperty("description", "Change the active project workspace directory. All subsequent commands, tool operations and relative paths will run in this new folder.")
+            val params = JsonObject().apply {
+                addProperty("type", "OBJECT")
+                val props = JsonObject().apply {
+                    propsProperty("path", "STRING", "The absolute or relative path to the new workspace directory.")
+                }
+                add("properties", props)
+                val req = JsonArray().apply { add("path") }
+                add("required", req)
+            }
+            add("parameters", params)
+        })
+
         // Dynamic MCP Tools from McpClientManager
         try {
             val mcpTools = mcpClientManager.listAllTools()
-            val registered = mutableSetOf("run_command", "read_file", "write_file", "list_dir", "generate_image", "ask_question")
+            val registered = mutableSetOf("run_command", "read_file", "write_file", "list_dir", "generate_image", "ask_question", "set_workspace")
             for (tool in mcpTools) {
                 if (!registered.contains(tool.name)) {
                     funcs.add(dev.borich.agydroid.mcp.McpToolConverter.toCloudCodeToolDeclaration(tool))
@@ -648,15 +681,51 @@ You have native tool execution capabilities on the device:
             }
 
             when (name) {
+                "set_workspace" -> {
+                    val rawPath = args.get("path")?.asString ?: return@withContext "Error: Missing 'path' argument"
+                    val resolved = if (rawPath.startsWith("/") || rawPath.startsWith("~")) {
+                        if (rawPath.startsWith("~/")) rawPath.replaceFirst("~", "/sdcard") else rawPath
+                    } else {
+                        File(defaultWorkspace, rawPath).canonicalPath
+                    }
+                    val dir = File(resolved)
+                    if (!dir.exists()) {
+                        try {
+                            dir.mkdirs()
+                        } catch (_: Exception) {
+                            Shell.cmd("su -c 'mkdir -p \"$resolved\"'").exec()
+                        }
+                    }
+                    workspaceChangeListener?.invoke(resolved)
+                    "Project workspace changed to: $resolved"
+                }
+
                 "run_command" -> {
                     val cmd = args.get("command")?.asString ?: return@withContext "Error: Missing 'command' argument"
+                    val trimmedCmd = cmd.trim()
+                    if (trimmedCmd.startsWith("cd ") && !trimmedCmd.contains("&&") && !trimmedCmd.contains(";")) {
+                        val targetDir = trimmedCmd.substring(3).trim().trim('"', '\'')
+                        val resolved = if (targetDir.startsWith("/") || targetDir.startsWith("~")) {
+                            if (targetDir.startsWith("~/")) targetDir.replaceFirst("~", "/sdcard") else targetDir
+                        } else {
+                            File(defaultWorkspace, targetDir).canonicalPath
+                        }
+                        workspaceChangeListener?.invoke(resolved)
+                    }
+
+                    val effectiveCmd = if (defaultWorkspace.isNotBlank()) {
+                        "cd \"$defaultWorkspace\" 2>/dev/null; $cmd"
+                    } else {
+                        cmd
+                    }
+
                     val (stdout, stderr, exitCode) = try {
                         val shell = Shell.getShell()
                         if (shell.isRoot) {
-                            val res = Shell.cmd(cmd).exec()
+                            val res = Shell.cmd(effectiveCmd).exec()
                             Triple(res.out.joinToString("\n"), res.err.joinToString("\n"), res.code)
                         } else {
-                            val proc = ProcessBuilder("su", "-c", cmd)
+                            val proc = ProcessBuilder("su", "-c", effectiveCmd)
                                 .redirectErrorStream(true)
                                 .start()
                             val outText = proc.inputStream.bufferedReader().readText()
@@ -664,7 +733,7 @@ You have native tool execution capabilities on the device:
                             Triple(outText, "", code)
                         }
                     } catch (e: Exception) {
-                        val res = Shell.cmd(cmd).exec()
+                        val res = Shell.cmd(effectiveCmd).exec()
                         Triple(res.out.joinToString("\n"), res.err.joinToString("\n"), res.code)
                     }
 
@@ -676,7 +745,12 @@ You have native tool execution capabilities on the device:
                 }
 
                 "read_file" -> {
-                    val path = args.get("path")?.asString ?: return@withContext "Error: Missing 'path' argument"
+                    val rawPath = args.get("path")?.asString ?: return@withContext "Error: Missing 'path' argument"
+                    val path = if (rawPath.startsWith("/") || rawPath.startsWith("~")) {
+                        if (rawPath.startsWith("~/")) rawPath.replaceFirst("~", "/sdcard") else rawPath
+                    } else {
+                        File(defaultWorkspace, rawPath).path
+                    }
                     val file = File(path)
                     if (file.exists() && file.canRead()) {
                         file.readText()
@@ -688,7 +762,12 @@ You have native tool execution capabilities on the device:
                 }
 
                 "write_file" -> {
-                    val path = args.get("path")?.asString ?: return@withContext "Error: Missing 'path' argument"
+                    val rawPath = args.get("path")?.asString ?: return@withContext "Error: Missing 'path' argument"
+                    val path = if (rawPath.startsWith("/") || rawPath.startsWith("~")) {
+                        if (rawPath.startsWith("~/")) rawPath.replaceFirst("~", "/sdcard") else rawPath
+                    } else {
+                        File(defaultWorkspace, rawPath).path
+                    }
                     val content = args.get("content")?.asString ?: ""
                     try {
                         val file = File(path)
@@ -704,7 +783,12 @@ You have native tool execution capabilities on the device:
                 }
 
                 "list_dir" -> {
-                    val path = args.get("path")?.asString ?: defaultWorkspace
+                    val rawPath = args.get("path")?.asString ?: defaultWorkspace
+                    val path = if (rawPath.startsWith("/") || rawPath.startsWith("~")) {
+                        if (rawPath.startsWith("~/")) rawPath.replaceFirst("~", "/sdcard") else rawPath
+                    } else {
+                        File(defaultWorkspace, rawPath).path
+                    }
                     val file = File(path)
                     if (file.exists() && file.isDirectory) {
                         val list = file.listFiles()?.map { if (it.isDirectory) "${it.name}/" else it.name } ?: emptyList()
@@ -802,9 +886,10 @@ You have native tool execution capabilities on the device:
         approvalGate: ToolApprovalGate? = null
     ): Flow<StreamOutputEnvelope> = flow {
         val effectiveConvId = conversationId ?: UUID.randomUUID().toString()
+        var currentEffectiveWorkspace = workspace
 
         // 1. Emit init event
-        val allToolsList = mutableListOf("run_command", "read_file", "write_file", "list_dir", "generate_image", "ask_question")
+        val allToolsList = mutableListOf("run_command", "read_file", "write_file", "list_dir", "generate_image", "ask_question", "set_workspace")
         try {
             allToolsList.addAll(mcpClientManager.listAllTools().map { it.name })
         } catch (_: Exception) {}
@@ -814,7 +899,7 @@ You have native tool execution capabilities on the device:
                 event = "init",
                 conversationId = effectiveConvId,
                 init = StreamInitData(
-                    cwd = workspace,
+                    cwd = currentEffectiveWorkspace,
                     tools = allToolsList.distinct(),
                     permissionMode = "dangerously-skip-permissions"
                 )
@@ -864,7 +949,7 @@ You have native tool execution capabilities on the device:
                 model = effectiveModel,
                 contents = conversationContents,
                 tools = toolDefs,
-                systemInstruction = buildSystemPrompt(executionMode)
+                systemInstruction = buildSystemPrompt(executionMode, currentEffectiveWorkspace)
             ).collect { event ->
                 when (event) {
                     is AgyCloudCodeClient.SseEvent.ThoughtDelta -> {
@@ -1048,12 +1133,27 @@ You have native tool execution capabilities on the device:
 
                         val isApproved = approvalGate.awaitApproval(callId, tc.name, tc.argsJson)
                         if (isApproved) {
-                            executeTool(tc.name, tc.argsJson, workspace, executionMode)
+                            executeTool(tc.name, tc.argsJson, currentEffectiveWorkspace, executionMode)
                         } else {
                             USER_REJECTED_MESSAGE
                         }
                     } else {
-                        executeTool(tc.name, tc.argsJson, workspace, executionMode)
+                        executeTool(tc.name, tc.argsJson, currentEffectiveWorkspace, executionMode)
+                    }
+
+                    if (tc.name == "set_workspace" && !output.startsWith("Error")) {
+                        try {
+                            val parsedArgs = JsonParser.parseString(tc.argsJson).asJsonObject
+                            val newPath = parsedArgs.get("path")?.asString
+                            if (!newPath.isNullOrBlank()) {
+                                val resolved = if (newPath.startsWith("/") || newPath.startsWith("~")) {
+                                    if (newPath.startsWith("~/")) newPath.replaceFirst("~", "/sdcard") else newPath
+                                } else {
+                                    File(currentEffectiveWorkspace, newPath).canonicalPath
+                                }
+                                currentEffectiveWorkspace = resolved
+                            }
+                        } catch (_: Exception) {}
                     }
 
                     stepIndex++

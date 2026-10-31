@@ -184,7 +184,7 @@ class AgyProcessManager(
         executionMode: ExecutionMode = ExecutionMode.AUTO,
         approvalGate: ToolApprovalGate? = null
     ): Flow<StreamOutputEnvelope> {
-        val effectiveWorkspace = bufferDir ?: workspace
+        val effectiveWorkspace = workspace.ifBlank { bufferDir ?: "/sdcard" }
         return agentEngine.streamPrompt(
             prompt = prompt,
             attachments = attachments,
