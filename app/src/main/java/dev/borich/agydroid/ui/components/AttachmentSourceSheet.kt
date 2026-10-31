@@ -200,7 +200,7 @@ fun AttachmentSquareCard(
             .clip(RoundedCornerShape(8.dp))
             .background(colors.surface)
             .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
+            .tactileClickable(pressedScale = 0.95f) { onClick() }
             .padding(vertical = 14.dp, horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -229,7 +229,7 @@ fun AttachmentSquareCard(
             Text(
                 text = title,
                 color = colors.textPrimary,
-                fontSize = 13.sp,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -241,7 +241,8 @@ fun AttachmentSquareCard(
             Text(
                 text = subtitle,
                 color = colors.textMuted,
-                fontSize = 10.5.sp,
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -369,7 +370,7 @@ fun FilePathInputDialog(
                                 .clip(RoundedCornerShape(5.dp))
                                 .background(colors.surfaceVariant)
                                 .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                                .clickable {
+                                .tactileClickable(pressedScale = 0.95f) {
                                     pathInput = if (folder.endsWith('/')) folder else "$folder/"
                                 }
                                 .padding(horizontal = 8.dp, vertical = 5.dp)
@@ -599,7 +600,7 @@ fun FilePathInputDialog(
                             .clip(RoundedCornerShape(5.dp))
                             .background(colors.surfaceVariant)
                             .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                            .clickable { onDismiss() },
+                            .tactileClickable(pressedScale = 0.95f) { onDismiss() },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -621,7 +622,7 @@ fun FilePathInputDialog(
                                 if (canAttach) colors.accent else colors.border,
                                 RoundedCornerShape(5.dp)
                             )
-                            .clickable(enabled = canAttach) {
+                            .tactileClickable(pressedScale = 0.95f, enabled = canAttach) {
                                 onConfirm(pathInput.trim())
                             },
                         contentAlignment = Alignment.Center
@@ -650,7 +651,7 @@ private fun SuggestionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .tactileClickable(pressedScale = 0.98f) { onClick() }
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

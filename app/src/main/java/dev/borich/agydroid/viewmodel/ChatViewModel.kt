@@ -49,6 +49,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.isActive
 
 data class ChatUiState(
     val sessions: List<AgentSession> = emptyList(),
@@ -126,12 +129,22 @@ class ChatViewModel @JvmOverloads constructor(
     fun setLanguage(language: AppLanguage) = settingsManager.setLanguage(language)
     fun setNotifyOnCompletion(enabled: Boolean) = settingsManager.setNotifyOnCompletion(enabled)
     fun setLowVerbose(enabled: Boolean) = settingsManager.setLowVerbose(enabled)
+    fun setVerbosity(verbosity: String) = settingsManager.setVerbosity(verbosity)
     fun setToolPermission(value: String) = settingsManager.setToolPermission(value)
     fun setAllowNonWorkspaceAccess(enabled: Boolean) = settingsManager.setAllowNonWorkspaceAccess(enabled)
     fun setEnableTerminalSandbox(enabled: Boolean) = settingsManager.setEnableTerminalSandbox(enabled)
     fun setQueuedMessages(value: String) = settingsManager.setQueuedMessages(value)
     fun setUseG1Credits(enabled: Boolean) = settingsManager.setUseG1Credits(enabled)
     fun setPickerGrouping(value: String) = settingsManager.setPickerGrouping(value)
+
+    data class QueuedMessage(
+        val prompt: String,
+        val attachments: List<BufferItem>,
+        val isUserMsgAlreadyAdded: Boolean = false
+    )
+
+    private val messageQueue = java.util.concurrent.ConcurrentLinkedQueue<QueuedMessage>()
+    private var activeStreamJob: Job? = null
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
@@ -1267,10 +1280,45 @@ class ChatViewModel @JvmOverloads constructor(
             }
         }
 
+        if (_uiState.value.isStreaming) {
+            val queuedSetting = settingsManager.getSettings().queuedMessages.lowercase()
+            val shouldQueue = queuedSetting == "queue" || queuedSetting.contains("queue") || queuedSetting.contains("invocation")
+            if (shouldQueue) {
+                clearPendingAttachments()
+                val userMsg = ChatMessage(
+                    role = MessageRole.USER,
+                    content = prompt,
+                    attachments = currentAttachments
+                )
+                _uiState.update { it.copy(messages = it.messages + userMsg) }
+                val currentSessionId = _uiState.value.currentSessionId
+                val currentSession = _uiState.value.sessions.find { it.id == currentSessionId }
+                if (currentSession != null) {
+                    viewModelScope.launch {
+                        sessionRepository.saveSession(currentSession, _uiState.value.messages)
+                    }
+                }
+                messageQueue.add(QueuedMessage(prompt, currentAttachments, isUserMsgAlreadyAdded = true))
+                return
+            } else {
+                // "send-immediately": cancel current run and dispatch immediately
+                cancelActiveRun()
+                viewModelScope.launch {
+                    delay(80)
+                    sendMessageInternal(prompt, currentAttachments)
+                }
+                return
+            }
+        }
+
         sendMessageInternal(prompt, currentAttachments)
     }
 
-    private fun sendMessageInternal(prompt: String, currentAttachments: List<BufferItem> = emptyList()) {
+    private fun sendMessageInternal(
+        prompt: String,
+        currentAttachments: List<BufferItem> = emptyList(),
+        isUserMsgAlreadyAdded: Boolean = false
+    ) {
         if ((prompt.isEmpty() && currentAttachments.isEmpty()) || _uiState.value.isStreaming) return
 
         val currentSessionId = _uiState.value.currentSessionId ?: return
@@ -1328,7 +1376,11 @@ class ChatViewModel @JvmOverloads constructor(
         val updatedSession = currentSession.copy(
             updatedAt = System.currentTimeMillis()
         )
-        val newMessages = _uiState.value.messages + userMessage + assistantMessage
+        val newMessages = if (isUserMsgAlreadyAdded) {
+            _uiState.value.messages + assistantMessage
+        } else {
+            _uiState.value.messages + userMessage + assistantMessage
+        }
 
         _uiState.update {
             it.copy(
@@ -1362,7 +1414,7 @@ class ChatViewModel @JvmOverloads constructor(
             }
         }
 
-        viewModelScope.launch {
+        activeStreamJob = viewModelScope.launch {
             // Проверка лимитов перед отправкой: при <=1% переключать на следующий аккаунт
             checkAndRotateIfQuotaDepleted(_uiState.value.selectedModel)
 
@@ -1416,34 +1468,52 @@ class ChatViewModel @JvmOverloads constructor(
                     )
                 }
             } finally {
-                _uiState.update { state ->
-                    state.copy(
-                        isStreaming = false,
-                        messages = state.messages.map { msg ->
-                            if (msg.id == assistantMessage.id) {
-                                // Final extraction of any generated files / outputs
-                                val detected = bufferManager.extractReferencedFiles(msg.content, msg.toolCalls)
-                                val allAttachments = (msg.attachments + detected).distinctBy { it.path }
-                                msg.copy(isStreaming = false, attachments = allAttachments)
-                            } else msg
-                        }
-                    )
-                }
-                // Persist finished state with all deltas and detected buffer attachments
-                val finalSession = _uiState.value.sessions.find { it.id == currentSessionId } ?: updatedSession
-                sessionRepository.saveSession(finalSession, _uiState.value.messages)
-
-                // Send completion notification if enabled
-                if (settingsManager.getSettings().notifyOnCompletion) {
-                    val finalMsg = _uiState.value.messages.find { it.id == assistantMessage.id }
-                    val snippet = finalMsg?.content?.take(150)?.trim()
-                    if (!snippet.isNullOrEmpty()) {
-                        val title = finalSession.title.ifEmpty { "agydroid" }
-                        AgyDaemonService.sendCompletionNotification(
-                            context = getApplication(),
-                            title = title,
-                            message = snippet
+                withContext(NonCancellable) {
+                    val isCancelled = !isActive
+                    _uiState.update { state ->
+                        state.copy(
+                            isStreaming = if (isCancelled && state.isStreaming) state.isStreaming else false,
+                            messages = state.messages.map { msg ->
+                                if (msg.id == assistantMessage.id) {
+                                    // Final extraction of any generated files / outputs
+                                    val detected = bufferManager.extractReferencedFiles(msg.content, msg.toolCalls)
+                                    val allAttachments = (msg.attachments + detected).distinctBy { it.path }
+                                    msg.copy(isStreaming = false, attachments = allAttachments)
+                                } else msg
+                            }
                         )
+                    }
+                    // Persist finished state with all deltas and detected buffer attachments
+                    val finalSession = _uiState.value.sessions.find { it.id == currentSessionId } ?: updatedSession
+                    sessionRepository.saveSession(finalSession, _uiState.value.messages)
+
+                    if (!isCancelled) {
+                        // Send completion notification if enabled
+                        if (settingsManager.getSettings().notifyOnCompletion) {
+                            val finalMsg = _uiState.value.messages.find { it.id == assistantMessage.id }
+                            val snippet = finalMsg?.content?.take(150)?.trim()
+                            if (!snippet.isNullOrEmpty()) {
+                                val title = finalSession.title.ifEmpty { "agydroid" }
+                                AgyDaemonService.sendCompletionNotification(
+                                    context = getApplication(),
+                                    title = title,
+                                    message = snippet
+                                )
+                            }
+                        }
+
+                        // If queued messages exist, dispatch the next one
+                        val nextQueued = messageQueue.poll()
+                        if (nextQueued != null) {
+                            viewModelScope.launch {
+                                delay(60)
+                                sendMessageInternal(
+                                    prompt = nextQueued.prompt,
+                                    currentAttachments = nextQueued.attachments,
+                                    isUserMsgAlreadyAdded = nextQueued.isUserMsgAlreadyAdded
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1638,6 +1708,8 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     fun cancelActiveRun() {
+        messageQueue.clear()
+        activeStreamJob?.cancel()
         processManager.cancelActiveProcess()
         approvalGate.clear()
         _uiState.update { it.copy(isStreaming = false) }

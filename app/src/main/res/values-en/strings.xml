@@ -105,29 +105,29 @@
     <string name="open_with_system_app">Open with System App</string>
 
     <!-- Attachment Source Sheet -->
-    <string name="attachment_buffer_title">Attachment Buffer</string>
-    <string name="attachment_buffer_subtitle">Select source to attach to context</string>
-    <string name="source_camera">Camera</string>
-    <string name="source_camera_desc">In-app</string>
-    <string name="source_gallery">Gallery</string>
-    <string name="source_gallery_desc">Photos &amp; videos</string>
-    <string name="source_files">Files</string>
-    <string name="source_files_desc">Documents</string>
-    <string name="source_path">Enter Path</string>
-    <string name="source_path_desc">Direct path</string>
+    <string name="attachment_buffer_title">buffer</string>
+    <string name="attachment_buffer_subtitle">select source to attach</string>
+    <string name="source_camera">camera</string>
+    <string name="source_camera_desc">in-app</string>
+    <string name="source_gallery">gallery</string>
+    <string name="source_gallery_desc">photos &amp; videos</string>
+    <string name="source_files">files</string>
+    <string name="source_files_desc">documents</string>
+    <string name="source_path">enter path</string>
+    <string name="source_path_desc">direct path</string>
 
-    <string name="path_dialog_title">Enter File Path</string>
-    <string name="path_dialog_subtitle">Absolute path to file on device</string>
+    <string name="path_dialog_title">enter file path</string>
+    <string name="path_dialog_subtitle">absolute path on device</string>
     <string name="path_dialog_hint">/sdcard/Download/file.pdf</string>
-    <string name="path_dialog_popular_folders">Quick Folders</string>
-    <string name="path_dialog_suggestions">Suggestions</string>
-    <string name="path_dialog_status_not_found">File not found</string>
-    <string name="path_dialog_status_is_dir">Directory (select a file)</string>
-    <string name="path_dialog_status_valid">File ready to attach</string>
-    <string name="path_dialog_status_unreadable">Permission denied</string>
-    <string name="path_dialog_status_too_large">File exceeds 500 MB</string>
-    <string name="path_dialog_attach">Attach</string>
-    <string name="path_dialog_cancel">Cancel</string>
+    <string name="path_dialog_popular_folders">quick folders</string>
+    <string name="path_dialog_suggestions">suggestions</string>
+    <string name="path_dialog_status_not_found">file not found</string>
+    <string name="path_dialog_status_is_dir">directory (select a file)</string>
+    <string name="path_dialog_status_valid">file ready to attach</string>
+    <string name="path_dialog_status_unreadable">permission denied</string>
+    <string name="path_dialog_status_too_large">file exceeds 500 MB</string>
+    <string name="path_dialog_attach">attach</string>
+    <string name="path_dialog_cancel">cancel</string>
 
     <!-- Camera &amp; Editor -->
     <string name="camera_permission_required">Camera permission required</string>

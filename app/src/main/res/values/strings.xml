@@ -116,29 +116,29 @@
     <string name="open_with_system_app">Открыть в системном приложении</string>
 
     <!-- Attachment Source Sheet -->
-    <string name="attachment_buffer_title">Буфер вложений</string>
-    <string name="attachment_buffer_subtitle">Выберите источник для прикрепления к контексту</string>
-    <string name="source_camera">Камера</string>
-    <string name="source_camera_desc">В приложении</string>
-    <string name="source_gallery">Галерея</string>
-    <string name="source_gallery_desc">Фото и видео</string>
-    <string name="source_files">Файлы</string>
-    <string name="source_files_desc">Документы</string>
-    <string name="source_path">Ввести путь</string>
-    <string name="source_path_desc">Точный путь</string>
+    <string name="attachment_buffer_title">буфер</string>
+    <string name="attachment_buffer_subtitle">выберите источник для прикрепления</string>
+    <string name="source_camera">камера</string>
+    <string name="source_camera_desc">в приложении</string>
+    <string name="source_gallery">галерея</string>
+    <string name="source_gallery_desc">фото и видео</string>
+    <string name="source_files">файлы</string>
+    <string name="source_files_desc">документы</string>
+    <string name="source_path">ввести путь</string>
+    <string name="source_path_desc">точный путь</string>
 
-    <string name="path_dialog_title">Указать путь к файлу</string>
-    <string name="path_dialog_subtitle">Абсолютный путь к файлу на устройстве</string>
+    <string name="path_dialog_title">указать путь к файлу</string>
+    <string name="path_dialog_subtitle">абсолютный путь на устройстве</string>
     <string name="path_dialog_hint">/sdcard/Download/file.pdf</string>
-    <string name="path_dialog_popular_folders">Быстрый переход</string>
-    <string name="path_dialog_suggestions">Автодополнение</string>
-    <string name="path_dialog_status_not_found">Файл не найден</string>
-    <string name="path_dialog_status_is_dir">Каталог (выберите файл)</string>
-    <string name="path_dialog_status_valid">Файл готов к отправке</string>
-    <string name="path_dialog_status_unreadable">Нет прав на чтение</string>
-    <string name="path_dialog_status_too_large">Файл превышает 500 МБ</string>
-    <string name="path_dialog_attach">Прикрепить</string>
-    <string name="path_dialog_cancel">Отмена</string>
+    <string name="path_dialog_popular_folders">быстрый переход</string>
+    <string name="path_dialog_suggestions">автодополнение</string>
+    <string name="path_dialog_status_not_found">файл не найден</string>
+    <string name="path_dialog_status_is_dir">каталог (выберите файл)</string>
+    <string name="path_dialog_status_valid">файл готов</string>
+    <string name="path_dialog_status_unreadable">нет прав на чтение</string>
+    <string name="path_dialog_status_too_large">файл превышает 500 МБ</string>
+    <string name="path_dialog_attach">прикрепить</string>
+    <string name="path_dialog_cancel">отмена</string>
 
     <!-- Camera &amp; Editor -->
     <string name="camera_permission_required">Требуется доступ к камере</string>

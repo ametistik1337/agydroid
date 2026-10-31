@@ -56,8 +56,11 @@ data class ToolCallInfo(
             return try {
                 val json = com.google.gson.JsonParser.parseString(arguments).asJsonObject
                 json.get("toolSummary")?.asString
+                    ?: json.get("toolAction")?.asString
                     ?: json.get("tool_summary")?.asString
+                    ?: json.get("tool_action")?.asString
                     ?: json.get("summary")?.asString
+                    ?: json.get("action")?.asString
             } catch (e: Exception) {
                 null
             }

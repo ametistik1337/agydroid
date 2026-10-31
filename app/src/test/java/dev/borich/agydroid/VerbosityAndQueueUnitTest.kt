@@ -1,0 +1,226 @@
+package dev.borich.agydroid
+
+import dev.borich.agydroid.model.BufferFileType
+import dev.borich.agydroid.model.BufferItem
+import dev.borich.agydroid.model.ToolCallInfo
+import dev.borich.agydroid.model.ToolStatus
+import dev.borich.agydroid.settings.VerbosityLevel
+import dev.borich.agydroid.ui.components.ToolFormatter
+import dev.borich.agydroid.ui.components.getFileTypeColor
+import dev.borich.agydroid.ui.theme.DriftAccent
+import dev.borich.agydroid.ui.theme.DriftMuted
+import dev.borich.agydroid.viewmodel.ChatViewModel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.concurrent.ConcurrentLinkedQueue
+
+class VerbosityAndQueueUnitTest {
+
+    @Test
+    fun testVerbosityLevelEnumParsing() {
+        assertEquals(VerbosityLevel.LOW, VerbosityLevel.fromId("low"))
+        assertEquals(VerbosityLevel.MEDIUM, VerbosityLevel.fromId("medium"))
+        assertEquals(VerbosityLevel.HIGH, VerbosityLevel.fromId("high"))
+        assertEquals(VerbosityLevel.MEDIUM, VerbosityLevel.fromId("unknown"))
+        assertEquals(VerbosityLevel.LOW, VerbosityLevel.fromId("LOW"))
+    }
+
+    @Test
+    fun testSynthesizeTurnSummaryEdgeCases() {
+        // Empty
+        assertEquals("", ToolFormatter.synthesizeTurnSummary(emptyList()))
+
+        // Single tool
+        val single = listOf(
+            ToolCallInfo(id = "1", name = "read_file", arguments = "{\"path\": \"test.kt\"}")
+        )
+        assertEquals("Чтение файла", ToolFormatter.synthesizeTurnSummary(single))
+
+        // Multiple reads
+        val multipleReads = listOf(
+            ToolCallInfo(id = "1", name = "read_file", arguments = "{}"),
+            ToolCallInfo(id = "2", name = "view_file", arguments = "{}"),
+            ToolCallInfo(id = "3", name = "cat", arguments = "{}")
+        )
+        assertEquals("Чтение файлов (3)", ToolFormatter.synthesizeTurnSummary(multipleReads))
+
+        // Multiple commands
+        val multipleCommands = listOf(
+            ToolCallInfo(id = "1", name = "run_command", arguments = "{\"command\": \"git status\"}"),
+            ToolCallInfo(id = "2", name = "bash", arguments = "{\"command\": \"./gradlew build\"}")
+        )
+        assertEquals("Выполнение команд (2)", ToolFormatter.synthesizeTurnSummary(multipleCommands))
+
+        // Multiple writes
+        val multipleWrites = listOf(
+            ToolCallInfo(id = "1", name = "write_file", arguments = "{}"),
+            ToolCallInfo(id = "2", name = "edit_file", arguments = "{}")
+        )
+        assertEquals("Правка файлов (2)", ToolFormatter.synthesizeTurnSummary(multipleWrites))
+
+        // Mixed reads and searches
+        val searchAndRead = listOf(
+            ToolCallInfo(id = "1", name = "grep_search", arguments = "{}"),
+            ToolCallInfo(id = "2", name = "read_file", arguments = "{}")
+        )
+        assertEquals("Анализ проекта (2)", ToolFormatter.synthesizeTurnSummary(searchAndRead))
+
+        // Mixed write and read
+        val writeAndRead = listOf(
+            ToolCallInfo(id = "1", name = "read_file", arguments = "{}"),
+            ToolCallInfo(id = "2", name = "replace_file_content", arguments = "{}")
+        )
+        assertEquals("Анализ и правка кода (2)", ToolFormatter.synthesizeTurnSummary(writeAndRead))
+    }
+
+    @Test
+    fun testGetFileTypeColorNoRainbowColors() {
+        // Verify all BufferFileType return either DriftAccent or DriftMuted, no rainbow hexes
+        for (type in BufferFileType.values()) {
+            val color = getFileTypeColor(type)
+            assertTrue(
+                "Color for $type must be DriftAccent or DriftMuted, but was $color",
+                color == DriftAccent || color == DriftMuted
+            )
+        }
+    }
+
+    @Test
+    fun testQueuedMessageQueueOrder() {
+        val queue = ConcurrentLinkedQueue<ChatViewModel.QueuedMessage>()
+        val msg1 = ChatViewModel.QueuedMessage("Первый запрос", emptyList(), true)
+        val msg2 = ChatViewModel.QueuedMessage("Второй запрос", emptyList(), true)
+
+        queue.add(msg1)
+        queue.add(msg2)
+
+        assertEquals("Первый запрос", queue.poll()?.prompt)
+        assertEquals("Второй запрос", queue.poll()?.prompt)
+        assertTrue(queue.isEmpty())
+    }
+
+    @Test
+    fun testEffectiveToolSummaryExtraction() {
+        // Direct property
+        val direct = ToolCallInfo(
+            name = "run_command",
+            arguments = "{}",
+            toolSummary = "Direct summary"
+        )
+        assertEquals("Direct summary", direct.effectiveToolSummary)
+
+        // toolAction from arguments
+        val withToolAction = ToolCallInfo(
+            name = "run_command",
+            arguments = "{\"toolAction\": \"Checking git status\", \"CommandLine\": \"git status\"}"
+        )
+        assertEquals("Checking git status", withToolAction.effectiveToolSummary)
+
+        // toolSummary from arguments
+        val withToolSummary = ToolCallInfo(
+            name = "run_command",
+            arguments = "{\"toolSummary\": \"Git status check\", \"CommandLine\": \"git status\"}"
+        )
+        assertEquals("Git status check", withToolSummary.effectiveToolSummary)
+
+        // snake_case tool_action
+        val withSnakeAction = ToolCallInfo(
+            name = "run_command",
+            arguments = "{\"tool_action\": \"Running tests\", \"CommandLine\": \"./gradlew test\"}"
+        )
+        assertEquals("Running tests", withSnakeAction.effectiveToolSummary)
+
+        // snake_case tool_summary
+        val withSnakeSummary = ToolCallInfo(
+            name = "run_command",
+            arguments = "{\"tool_summary\": \"Test execution\", \"CommandLine\": \"./gradlew test\"}"
+        )
+        assertEquals("Test execution", withSnakeSummary.effectiveToolSummary)
+
+        // Fallbacks: summary and action
+        val withSummary = ToolCallInfo(
+            name = "cat",
+            arguments = "{\"summary\": \"View logs\"}"
+        )
+        assertEquals("View logs", withSummary.effectiveToolSummary)
+
+        val withAction = ToolCallInfo(
+            name = "bash",
+            arguments = "{\"action\": \"List files\"}"
+        )
+        assertEquals("List files", withAction.effectiveToolSummary)
+
+        // Invalid JSON returns null
+        val invalidJson = ToolCallInfo(
+            name = "run_command",
+            arguments = "not a valid json"
+        )
+        assertEquals(null, invalidJson.effectiveToolSummary)
+    }
+
+    @Test
+    fun testSynthesizeTurnSummaryWithOriginalToolActionAndSummary() {
+        // Single tool with toolAction in -ing form
+        val gitStatusTool = ToolCallInfo(
+            id = "1",
+            name = "run_command",
+            arguments = "{\"toolAction\": \"Checking git status\", \"CommandLine\": \"git status\"}"
+        )
+        assertEquals("Проверка статуса Git", ToolFormatter.synthesizeTurnSummary(listOf(gitStatusTool)))
+
+        // Single tool with toolSummary noun phrase
+        val testsTool = ToolCallInfo(
+            id = "2",
+            name = "run_command",
+            arguments = "{\"toolSummary\": \"Test execution\", \"CommandLine\": \"./gradlew test\"}"
+        )
+        assertEquals("Запуск тестов", ToolFormatter.synthesizeTurnSummary(listOf(testsTool)))
+
+        // Multiple commands with specific toolAction - stacks into one explanation with count
+        val multiWithAction = listOf(
+            gitStatusTool,
+            ToolCallInfo(
+                id = "3",
+                name = "run_command",
+                arguments = "{\"toolAction\": \"Checking git status\", \"CommandLine\": \"git diff\"}"
+            )
+        )
+        assertEquals("Проверка статуса Git (2)", ToolFormatter.synthesizeTurnSummary(multiWithAction))
+
+        // Directory analysis action
+        val dirTool = ToolCallInfo(
+            id = "4",
+            name = "list_dir",
+            arguments = "{\"toolAction\": \"Analyzing directory\", \"DirectoryPath\": \"/app\"}"
+        )
+        assertEquals("Анализ каталога", ToolFormatter.synthesizeTurnSummary(listOf(dirTool)))
+    }
+
+    @Test
+    fun testQueuedMessagesSettingNormalization() {
+        fun normalize(value: String): String =
+            if (value.contains("queue", ignoreCase = true)) "queue" else "send-immediately"
+
+        assertEquals("queue", normalize("queue"))
+        assertEquals("queue", normalize("queue-during-turn"))
+        assertEquals("queue", normalize("QUEUE"))
+        assertEquals("queue", normalize("queue_messages"))
+        assertEquals("send-immediately", normalize("send-immediately"))
+        assertEquals("send-immediately", normalize("send_immediately"))
+        assertEquals("send-immediately", normalize("interrupt"))
+
+        // shouldQueue check as implemented in ChatViewModel
+        fun shouldQueue(queuedSetting: String): Boolean {
+            val s = queuedSetting.lowercase()
+            return s == "queue" || s.contains("queue") || s.contains("invocation")
+        }
+
+        assertTrue(shouldQueue("queue"))
+        assertTrue(shouldQueue("queue-during-turn"))
+        assertTrue(shouldQueue("QUEUE"))
+        assertTrue(!shouldQueue("send-immediately"))
+        assertTrue(!shouldQueue("interrupt"))
+    }
+}

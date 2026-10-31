@@ -98,16 +98,8 @@ import java.io.File
  */
 fun getFileTypeColor(type: BufferFileType): Color {
     return when (type) {
-        BufferFileType.IMAGE -> DriftAccent
-        BufferFileType.VIDEO -> Color(0xFFF43F5E)
-        BufferFileType.AUDIO -> Color(0xFFF59E0B)
-        BufferFileType.DOCUMENT -> Color(0xFFEF4444)
-        BufferFileType.PRESENTATION -> Color(0xFFF97316)
-        BufferFileType.SPREADSHEET -> Color(0xFF10B981)
-        BufferFileType.CODE -> DriftAccent
-        BufferFileType.TEXT -> DriftMuted
-        BufferFileType.ARCHIVE -> Color(0xFFBB9AF7)
-        BufferFileType.OTHER -> Color(0xFF64748B)
+        BufferFileType.IMAGE, BufferFileType.CODE -> DriftAccent
+        else -> DriftMuted
     }
 }
 
@@ -159,7 +151,7 @@ fun BufferAttachmentStrip(
                     .border(1.dp, colors.border, RoundedCornerShape(8.dp))
                     .then(
                         if (onClickAttachment != null) {
-                            Modifier.clickable { onClickAttachment(item) }
+                            Modifier.tactileClickable(pressedScale = 0.96f) { onClickAttachment(item) }
                         } else Modifier
                     )
                     .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -211,7 +203,8 @@ fun BufferAttachmentStrip(
                     Text(
                         text = BufferManager.formatFileSize(item.sizeBytes),
                         color = colors.textMuted,
-                        fontSize = 10.sp
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace
                     )
                 }
 
@@ -223,7 +216,7 @@ fun BufferAttachmentStrip(
                         .clip(RoundedCornerShape(5.dp))
                         .background(colors.surfaceVariant)
                         .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                        .clickable { onRemoveAttachment(item) },
+                        .tactileClickable(pressedScale = 0.95f) { onRemoveAttachment(item) },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -264,7 +257,7 @@ fun BufferItemCard(
                 .clip(RoundedCornerShape(8.dp))
                 .background(colors.surface)
                 .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-                .clickable { onClickPreview(item) }
+                .tactileClickable(pressedScale = 0.98f) { onClickPreview(item) }
         ) {
             Box(
                 modifier = Modifier
@@ -302,12 +295,14 @@ fun BufferItemCard(
                             text = if (ext.isNotEmpty()) ext else stringResource(R.string.image_badge),
                             color = colors.accent,
                             fontSize = 10.5.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace
                         )
                         Text(
                             text = " • ${BufferManager.formatFileSize(item.sizeBytes)}",
                             color = colors.textMuted,
-                            fontSize = 10.5.sp
+                            fontSize = 10.5.sp,
+                            fontFamily = FontFamily.Monospace
                         )
                     }
                 }
@@ -333,7 +328,8 @@ fun BufferItemCard(
                     Text(
                         text = BufferManager.formatFileSize(item.sizeBytes),
                         color = colors.textMuted,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
                     )
                 }
 
@@ -347,7 +343,7 @@ fun BufferItemCard(
                             .clip(RoundedCornerShape(5.dp))
                             .background(colors.surfaceVariant)
                             .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                            .clickable { onClickPreview(item) },
+                            .tactileClickable(pressedScale = 0.95f) { onClickPreview(item) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -363,7 +359,7 @@ fun BufferItemCard(
                             .clip(RoundedCornerShape(5.dp))
                             .background(colors.surfaceVariant)
                             .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                            .clickable {
+                            .tactileClickable(pressedScale = 0.95f) {
                                 val f = File(item.path)
                                 ImageClipboardHelper.copyImageFile(context, f, item.name)
                             },
@@ -382,7 +378,7 @@ fun BufferItemCard(
                             .clip(RoundedCornerShape(5.dp))
                             .background(colors.surfaceVariant)
                             .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                            .clickable { onOpenExternal(item) },
+                            .tactileClickable(pressedScale = 0.95f) { onOpenExternal(item) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -398,7 +394,7 @@ fun BufferItemCard(
                             .clip(RoundedCornerShape(5.dp))
                             .background(colors.surfaceVariant)
                             .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                            .clickable { onShare(item) },
+                            .tactileClickable(pressedScale = 0.95f) { onShare(item) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -415,7 +411,7 @@ fun BufferItemCard(
                                 .clip(RoundedCornerShape(5.dp))
                                 .background(colors.surfaceVariant)
                                 .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                                .clickable { onRemove() },
+                                .tactileClickable(pressedScale = 0.95f) { onRemove() },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -438,7 +434,7 @@ fun BufferItemCard(
                 .clip(RoundedCornerShape(8.dp))
                 .background(colors.surface)
                 .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-                .clickable { onClickPreview(item) }
+                .tactileClickable(pressedScale = 0.98f) { onClickPreview(item) }
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -487,7 +483,8 @@ fun BufferItemCard(
                                 text = ext,
                                 color = colors.accent,
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace
                             )
                         }
                         Spacer(modifier = Modifier.width(6.dp))
@@ -496,7 +493,8 @@ fun BufferItemCard(
                     Text(
                         text = BufferManager.formatFileSize(item.sizeBytes),
                         color = colors.textMuted,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
                     )
 
                     if (item.isUserAttachment) {
@@ -522,7 +520,7 @@ fun BufferItemCard(
                             .clip(RoundedCornerShape(5.dp))
                             .background(colors.surfaceVariant)
                             .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                            .clickable { onClickPreview(item) },
+                            .tactileClickable(pressedScale = 0.95f) { onClickPreview(item) },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -540,7 +538,7 @@ fun BufferItemCard(
                         .clip(RoundedCornerShape(5.dp))
                         .background(colors.surfaceVariant)
                         .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                        .clickable { onOpenExternal(item) },
+                        .tactileClickable(pressedScale = 0.95f) { onOpenExternal(item) },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -557,7 +555,7 @@ fun BufferItemCard(
                         .clip(RoundedCornerShape(5.dp))
                         .background(colors.surfaceVariant)
                         .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                        .clickable { onShare(item) },
+                        .tactileClickable(pressedScale = 0.95f) { onShare(item) },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -575,7 +573,7 @@ fun BufferItemCard(
                             .clip(RoundedCornerShape(5.dp))
                             .background(colors.surfaceVariant)
                             .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                            .clickable { onRemove() },
+                            .tactileClickable(pressedScale = 0.95f) { onRemove() },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -653,7 +651,8 @@ fun BufferDrawer(
                             text = items.size.toString(),
                             color = colors.accent,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace
                         )
                     }
                 }
@@ -669,7 +668,7 @@ fun BufferDrawer(
                                 .clip(RoundedCornerShape(5.dp))
                                 .background(colors.surfaceVariant)
                                 .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                                .clickable { onClearAll() },
+                                .tactileClickable(pressedScale = 0.95f) { onClearAll() },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -686,8 +685,8 @@ fun BufferDrawer(
                             .clip(RoundedCornerShape(5.dp))
                             .background(colors.surfaceVariant)
                             .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                            .clickable { onDismiss() },
-                            contentAlignment = Alignment.Center
+                            .tactileClickable(pressedScale = 0.95f) { onDismiss() },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
@@ -853,7 +852,7 @@ fun BufferPreviewDialog(
                                     .clip(RoundedCornerShape(5.dp))
                                     .background(colors.surfaceVariant)
                                     .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                                    .clickable {
+                                    .tactileClickable(pressedScale = 0.95f) {
                                         ImageClipboardHelper.copyImageFile(context, File(item.path), item.name)
                                     },
                                 contentAlignment = Alignment.Center
@@ -866,7 +865,7 @@ fun BufferPreviewDialog(
                                     .clip(RoundedCornerShape(5.dp))
                                     .background(colors.surfaceVariant)
                                     .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                                    .clickable {
+                                    .tactileClickable(pressedScale = 0.95f) {
                                         ImageShareSaveHelper.saveImage(context, scope, item.path, item.name)
                                     },
                                 contentAlignment = Alignment.Center
@@ -880,7 +879,7 @@ fun BufferPreviewDialog(
                                 .clip(RoundedCornerShape(5.dp))
                                 .background(colors.surfaceVariant)
                                 .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                                .clickable { onOpenExternal(item) },
+                                .tactileClickable(pressedScale = 0.95f) { onOpenExternal(item) },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = stringResource(R.string.open), tint = colors.textMuted, modifier = Modifier.size(14.dp))
@@ -891,7 +890,7 @@ fun BufferPreviewDialog(
                                 .clip(RoundedCornerShape(5.dp))
                                 .background(colors.surfaceVariant)
                                 .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                                .clickable { onShare(item) },
+                                .tactileClickable(pressedScale = 0.95f) { onShare(item) },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Default.Share, contentDescription = stringResource(R.string.share), tint = colors.textMuted, modifier = Modifier.size(14.dp))
@@ -902,7 +901,7 @@ fun BufferPreviewDialog(
                                 .clip(RoundedCornerShape(5.dp))
                                 .background(colors.surfaceVariant)
                                 .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                                .clickable { onDismiss() },
+                                .tactileClickable(pressedScale = 0.95f) { onDismiss() },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close), tint = colors.textMuted, modifier = Modifier.size(14.dp))
@@ -976,7 +975,7 @@ fun BufferPreviewDialog(
                                             .clip(RoundedCornerShape(5.dp))
                                             .background(colors.surface)
                                             .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                                            .clickable {
+                                            .tactileClickable(pressedScale = 0.95f) {
                                                 textContent?.let { text ->
                                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                                     cm.setPrimaryClip(ClipData.newPlainText(item.name, text))
@@ -1119,7 +1118,7 @@ fun BufferPreviewDialog(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
                                             .background(colors.accent)
-                                            .clickable { onOpenExternal(item) }
+                                            .tactileClickable(pressedScale = 0.96f) { onOpenExternal(item) }
                                             .padding(horizontal = 20.dp, vertical = 11.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {

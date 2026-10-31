@@ -5,10 +5,16 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Minimalist agydroid emblem in the spirit of Drift Shell RS (Nordic accent #7AA2F7) -->
-    <path
-        android:fillColor="#7AA2F7"
-        android:fillType="evenOdd"
-        android:pathData="M 54.00,18.00 L 63.55,44.45 L 90.00,54.00 L 63.55,63.55 L 54.00,90.00 L 44.45,63.55 L 18.00,54.00 L 44.45,44.45 Z M 54.00,47.50 L 60.50,54.00 L 54.00,60.50 L 47.50,54.00 Z" />
+    <group
+        android:scaleX="0.42"
+        android:scaleY="0.42"
+        android:translateX="16.25"
+        android:translateY="16.8">
 
+        <!-- Google Antigravity arch with Android robot head cutout (evenOdd) in Monet (#7AA2F7) -->
+        <path
+            android:fillColor="#7AA2F7"
+            android:fillType="evenOdd"
+            android:pathData="M144.248,149.062 c7.5,5.626 18.75,1.876 8.437,-8.437 -30.937,-30 -24.375,-112.5 -62.812,-112.5 -38.438,0 -31.875,82.5 -62.813,112.5 -11.25,11.25 0.938,14.063 8.438,8.437 29.062,-19.687 27.187,-54.375 54.375,-54.375 27.187,0 25.312,34.688 54.375,54.375 Z M77.5,69 A12.5,12.5 0 0,1 102.5,69 Z M81.5,56 L77.5,48.5 A1.2,1.2 0 0,1 79.5,47.5 L83.5,55 A1.2,1.2 0 0,1 81.5,56 Z M96.5,55 L100.5,47.5 A1.2,1.2 0 0,1 102.5,48.5 L98.5,56 A1.2,1.2 0 0,1 96.5,55 Z M83.5,62 m-1.4,0 a1.4,1.4 0 1,0 2.8,0 a1.4,1.4 0 1,0 -2.8,0 M96.5,62 m-1.4,0 a1.4,1.4 0 1,0 2.8,0 a1.4,1.4 0 1,0 -2.8,0" />
+    </group>
 </vector>

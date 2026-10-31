@@ -69,6 +69,7 @@ import dev.borich.agydroid.ui.theme.LocalAppColors
 @Composable
 fun MessageCard(
     message: ChatMessage,
+    verbosity: String = "medium",
     onToggleThinking: () -> Unit,
     onClickBufferItem: (BufferItem) -> Unit = {},
     onOpenBufferItemExternal: (BufferItem) -> Unit = {},
@@ -288,14 +289,38 @@ fun MessageCard(
                         )
                     }
 
-                    // Tool executions
-                    toolCalls.forEach { tool ->
-                        ToolCard(
-                            tool = tool,
-                            onApprove = onApproveTool,
-                            onReject = onRejectTool,
-                            modifier = Modifier.padding(bottom = 6.dp)
-                        )
+                    // Tool executions based on verbosity level
+                    when (verbosity.lowercase()) {
+                        "low" -> {
+                            if (toolCalls.isNotEmpty()) {
+                                StackedLowVerboseToolCard(
+                                    tools = toolCalls,
+                                    onApprove = onApproveTool,
+                                    onReject = onRejectTool,
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                )
+                            }
+                        }
+                        "high" -> {
+                            toolCalls.forEach { tool ->
+                                ToolCard(
+                                    tool = tool,
+                                    onApprove = onApproveTool,
+                                    onReject = onRejectTool,
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                )
+                            }
+                        }
+                        else -> { // "medium" (original CLI default)
+                            if (toolCalls.isNotEmpty()) {
+                                GroupedMediumVerboseToolCards(
+                                    tools = toolCalls,
+                                    onApprove = onApproveTool,
+                                    onReject = onRejectTool,
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                )
+                            }
+                        }
                     }
 
                     // Assistant message content

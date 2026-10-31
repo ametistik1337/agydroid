@@ -428,24 +428,29 @@ fun PromptInputBar(
             Spacer(modifier = Modifier.width(6.dp))
 
             // Send / Stop button (Drift Shell R_SMALL=5dp) with tactile press scale 0.95f
+            val showStopButton = isStreaming && !canSend
+            val isButtonEnabled = isStreaming || canSend
+
             Box(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(RoundedCornerShape(5.dp))
                     .background(
-                        if (isStreaming) Color(0xFFDC4646)
-                        else if (canSend) colors.accent
-                        else colors.surfaceVariant
+                        when {
+                            showStopButton -> Color(0xFFDC4646)
+                            canSend -> colors.accent
+                            else -> colors.surfaceVariant
+                        }
                     )
                     .border(1.dp, colors.border, RoundedCornerShape(5.dp))
                     .tactileClickable(
                         pressedScale = 0.95f,
-                        enabled = isStreaming || canSend
+                        enabled = isButtonEnabled
                     ) {
                         if (voiceState is VoiceState.Listening || voiceState is VoiceState.Recognizing) {
                             voiceManager.stopListening()
                         }
-                        if (isStreaming) {
+                        if (showStopButton) {
                             onCancelStreaming()
                         } else if (canSend) {
                             val textToSend = textInput
@@ -457,9 +462,13 @@ fun PromptInputBar(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (isStreaming) Icons.Default.Stop else Icons.Default.ArrowUpward,
-                    contentDescription = if (isStreaming) stringResource(R.string.stop) else stringResource(R.string.send),
-                    tint = if (isStreaming) Color.White else if (canSend) colors.onAccent else colors.textMuted,
+                    imageVector = if (showStopButton) Icons.Default.Stop else Icons.Default.ArrowUpward,
+                    contentDescription = if (showStopButton) stringResource(R.string.stop) else stringResource(R.string.send),
+                    tint = when {
+                        showStopButton -> Color.White
+                        canSend -> colors.onAccent
+                        else -> colors.textMuted
+                    },
                     modifier = Modifier.size(18.dp)
                 )
             }

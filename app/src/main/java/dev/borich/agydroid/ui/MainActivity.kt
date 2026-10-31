@@ -833,6 +833,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                         val isHighlighted = message.id == uiState.highlightedMessageId
                         MessageCard(
                             message = message,
+                            verbosity = settings.verbosity,
                             onToggleThinking = { viewModel.toggleThinkingCollapse(message.id) },
                             onClickBufferItem = { item -> viewModel.setPreviewBufferItem(item) },
                             onOpenBufferItemExternal = { item ->
@@ -1628,7 +1629,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                 mcpToolsCount = uiState.mcpToolsCount,
                 onSelectMode = { viewModel.setExecutionMode(it) },
                 onSelectEffort = { viewModel.selectEffort(it) },
-                onToggleLowVerbose = { viewModel.setLowVerbose(!settings.isLowVerbose) },
+                onSelectVerbosity = { viewModel.setVerbosity(it) },
                 onToggleAllowNonWorkspace = { viewModel.setAllowNonWorkspaceAccess(!settings.allowNonWorkspaceAccess) },
                 onToggleSandbox = { viewModel.setEnableTerminalSandbox(!settings.enableTerminalSandbox) },
                 onToggleG1Credits = { viewModel.setUseG1Credits(!settings.useG1Credits) },

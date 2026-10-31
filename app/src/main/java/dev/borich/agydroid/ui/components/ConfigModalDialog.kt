@@ -48,7 +48,7 @@ fun ConfigModalDialog(
     mcpToolsCount: Int,
     onSelectMode: (ExecutionMode) -> Unit,
     onSelectEffort: (EffortLevel) -> Unit,
-    onToggleLowVerbose: () -> Unit,
+    onSelectVerbosity: (String) -> Unit = {},
     onToggleAllowNonWorkspace: () -> Unit,
     onToggleSandbox: () -> Unit,
     onToggleG1Credits: () -> Unit,
@@ -308,12 +308,42 @@ fun ConfigModalDialog(
 
                 // Section 3: Messages & Notifications
                 ConfigSectionCard(title = "СООБЩЕНИЯ И УВЕДОМЛЕНИЯ (MESSAGES & NOTIFS)") {
-                    ConfigToggleRow(
-                        title = "Компактный Low Verbose режим",
-                        subtitle = "Компактные бейджи действий вместо сырых JSON аргументов",
-                        checked = settings.isLowVerbose,
-                        onToggle = onToggleLowVerbose
+                    Text(
+                        text = "Детализация вывода (verbosity)",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = colors.textMuted
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "low" to "Low",
+                            "medium" to "Medium",
+                            "high" to "High"
+                        ).forEach { (id, label) ->
+                            val isSelected = settings.verbosity.equals(id, ignoreCase = true)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(if (isSelected) colors.accent.copy(alpha = 0.18f) else colors.surface)
+                                    .border(1.dp, if (isSelected) colors.accent else colors.border, RoundedCornerShape(5.dp))
+                                    .tactileClickable(pressedScale = 0.95f) { onSelectVerbosity(id) }
+                                    .padding(vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isSelected) colors.accent else colors.textPrimary
+                                )
+                            }
+                        }
+                    }
 
                     ConfigToggleRow(
                         title = "notifications",
@@ -359,12 +389,12 @@ fun ConfigModalDialog(
                                 .clip(RoundedCornerShape(5.dp))
                                 .background(if (!isImmediate) colors.accent.copy(alpha = 0.18f) else colors.surface)
                                 .border(1.dp, if (!isImmediate) colors.accent else colors.border, RoundedCornerShape(5.dp))
-                                .tactileClickable(pressedScale = 0.95f) { onSelectQueuedMessages("queue-during-turn") }
+                                .tactileClickable(pressedScale = 0.95f) { onSelectQueuedMessages("queue") }
                                 .padding(vertical = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "queue-during-turn",
+                                text = "queue",
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.SemiBold,

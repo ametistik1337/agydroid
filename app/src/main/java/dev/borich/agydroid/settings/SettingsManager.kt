@@ -20,11 +20,22 @@ enum class AppLanguage(val code: String, val nativeName: String, val englishName
     EN("en", "English", "English")
 }
 
+enum class VerbosityLevel(val id: String, val label: String) {
+    LOW("low", "Low"),
+    MEDIUM("medium", "Medium"),
+    HIGH("high", "High");
+
+    companion object {
+        fun fromId(id: String): VerbosityLevel = values().find { it.id.equals(id, ignoreCase = true) } ?: MEDIUM
+    }
+}
+
 data class AppSettings(
     val theme: AppTheme = AppTheme.DARK,
     val dynamicColor: Boolean = false,
     val language: AppLanguage = AppLanguage.RU,
     val notifyOnCompletion: Boolean = true,
+    val verbosity: String = "medium",
     val isLowVerbose: Boolean = false,
     val toolPermission: String = "always-proceed",
     val allowNonWorkspaceAccess: Boolean = true,
@@ -61,7 +72,9 @@ class SettingsManager(private val context: Context) {
         val language = runCatching { AppLanguage.valueOf(langStr) }.getOrDefault(AppLanguage.RU)
 
         val notifyOnCompletion = prefs.getBoolean(KEY_NOTIFY_COMPLETION, true)
-        val isLowVerbose = prefs.getBoolean(KEY_LOW_VERBOSE, false)
+        val verbosity = prefs.getString(KEY_VERBOSITY, null)
+            ?: if (prefs.getBoolean(KEY_LOW_VERBOSE, false)) "low" else "medium"
+        val isLowVerbose = verbosity == "low"
         val toolPermission = prefs.getString(KEY_TOOL_PERMISSION, "always-proceed") ?: "always-proceed"
         val allowNonWorkspaceAccess = prefs.getBoolean(KEY_ALLOW_NON_WORKSPACE, true)
         val enableTerminalSandbox = prefs.getBoolean(KEY_ENABLE_TERMINAL_SANDBOX, false)
@@ -76,6 +89,7 @@ class SettingsManager(private val context: Context) {
             dynamicColor = dynamicColor,
             language = language,
             notifyOnCompletion = notifyOnCompletion,
+            verbosity = verbosity,
             isLowVerbose = isLowVerbose,
             toolPermission = toolPermission,
             allowNonWorkspaceAccess = allowNonWorkspaceAccess,
@@ -109,9 +123,24 @@ class SettingsManager(private val context: Context) {
         _settingsState.value = _settingsState.value.copy(notifyOnCompletion = enabled)
     }
 
+    fun setVerbosity(verbosity: String) {
+        val normalized = when (verbosity.lowercase()) {
+            "low" -> "low"
+            "high" -> "high"
+            else -> "medium"
+        }
+        prefs.edit()
+            .putString(KEY_VERBOSITY, normalized)
+            .putBoolean(KEY_LOW_VERBOSE, normalized == "low")
+            .apply()
+        _settingsState.value = _settingsState.value.copy(
+            verbosity = normalized,
+            isLowVerbose = (normalized == "low")
+        )
+    }
+
     fun setLowVerbose(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_LOW_VERBOSE, enabled).apply()
-        _settingsState.value = _settingsState.value.copy(isLowVerbose = enabled)
+        setVerbosity(if (enabled) "low" else "medium")
     }
 
     fun setToolPermission(value: String) {
@@ -130,8 +159,9 @@ class SettingsManager(private val context: Context) {
     }
 
     fun setQueuedMessages(value: String) {
-        prefs.edit().putString(KEY_QUEUED_MESSAGES, value).apply()
-        _settingsState.value = _settingsState.value.copy(queuedMessages = value)
+        val normalized = if (value.contains("queue", ignoreCase = true)) "queue" else "send-immediately"
+        prefs.edit().putString(KEY_QUEUED_MESSAGES, normalized).apply()
+        _settingsState.value = _settingsState.value.copy(queuedMessages = normalized)
     }
 
     fun setUseG1Credits(enabled: Boolean) {
@@ -168,6 +198,7 @@ class SettingsManager(private val context: Context) {
         private const val KEY_DYNAMIC_COLOR = "dynamic_color"
         private const val KEY_LANGUAGE = "app_language"
         private const val KEY_NOTIFY_COMPLETION = "notify_on_completion"
+        private const val KEY_VERBOSITY = "verbosity"
         private const val KEY_LOW_VERBOSE = "low_verbose"
         private const val KEY_TOOL_PERMISSION = "tool_permission"
         private const val KEY_ALLOW_NON_WORKSPACE = "allow_non_workspace"

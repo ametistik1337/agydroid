@@ -51,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import dev.borich.agydroid.ui.theme.DriftAccent
 import dev.borich.agydroid.ui.theme.DriftDanger
@@ -124,11 +125,23 @@ object ToolFormatter {
         "log inspection" to "Просмотр логов",
         "device check" to "Проверка устройства",
         "adb command" to "Команда ADB",
-        "shell exec" to "Выполнение shell",
         "subagent launch" to "Запуск субагента",
         "launch subagent" to "Запуск субагента",
         "send message" to "Отправка сообщения",
-        "task management" to "Управление задачей"
+        "task management" to "Управление задачей",
+        "analyzing directory" to "Анализ каталога",
+        "searching the web" to "Поиск в сети",
+        "checking git status" to "Проверка статуса Git",
+        "checking git diff" to "Просмотр diff в Git",
+        "running tests" to "Запуск тестов",
+        "running test" to "Запуск тестов",
+        "searching code" to "Поиск в коде",
+        "reading file" to "Чтение файла",
+        "editing file" to "Правка файла",
+        "writing file" to "Запись файла",
+        "listing directory" to "Просмотр каталога",
+        "building project" to "Сборка проекта",
+        "running command" to "Выполнение команды"
     )
 
     fun translateOrFormatSummary(summary: String): String {
@@ -261,6 +274,70 @@ object ToolFormatter {
             "$verb: $detail"
         } else {
             verb
+        }
+    }
+
+    fun synthesizeTurnSummary(tools: List<ToolCallInfo>): String {
+        if (tools.isEmpty()) return ""
+        if (tools.size == 1) {
+            val t = tools.first()
+            val summary = t.effectiveToolSummary
+            return if (!summary.isNullOrBlank()) {
+                translateOrFormatSummary(summary)
+            } else {
+                getActionVerb(t.name)
+            }
+        }
+
+        var readCount = 0
+        var writeCount = 0
+        var cmdCount = 0
+        var searchCount = 0
+        var agentCount = 0
+
+        for (t in tools) {
+            val name = t.name.lowercase()
+            when {
+                name in setOf("run_command", "terminal", "shell", "bash", "exec") -> cmdCount++
+                name in setOf("read_file", "view_file", "cat") -> readCount++
+                name in setOf("write_file", "edit_file", "replace_file_content", "write_to_file", "modify_file") -> writeCount++
+                name in setOf("find_by_name", "grep_search", "code_search", "file_search", "list_dir", "search_web") -> searchCount++
+                name in setOf("invoke_subagent", "send_message", "manage_task") -> agentCount++
+                else -> {}
+            }
+        }
+
+        val total = tools.size
+        val firstSummary = tools.firstNotNullOfOrNull { it.effectiveToolSummary }
+        if (!firstSummary.isNullOrBlank()) {
+            val translated = translateOrFormatSummary(firstSummary)
+            if (cmdCount == total && !translated.startsWith("Выполнение", ignoreCase = true)) {
+                return "$translated ($total)"
+            }
+            if (readCount == total && !translated.startsWith("Чтение", ignoreCase = true)) {
+                return "$translated ($total)"
+            }
+            if (writeCount == total && !translated.startsWith("Правка", ignoreCase = true) && !translated.startsWith("Запись", ignoreCase = true)) {
+                return "$translated ($total)"
+            }
+        }
+
+        return when {
+            cmdCount == total -> "Выполнение команд ($total)"
+            readCount == total -> "Чтение файлов ($total)"
+            writeCount == total -> "Правка файлов ($total)"
+            searchCount == total -> "Поиск в проекте ($total)"
+            agentCount == total -> "Координация агентов ($total)"
+            readCount + searchCount == total -> "Анализ проекта ($total)"
+            writeCount > 0 && (readCount > 0 || searchCount > 0) -> "Анализ и правка кода ($total)"
+            cmdCount > 0 && (writeCount > 0 || readCount > 0) -> "Сборка и изменение файлов ($total)"
+            else -> {
+                if (!firstSummary.isNullOrBlank()) {
+                    "${translateOrFormatSummary(firstSummary)} ($total)"
+                } else {
+                    "Выполнение операций ($total)"
+                }
+            }
         }
     }
 
@@ -692,6 +769,255 @@ fun ToolCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Consolidated tool executions card for LOW verbosity mode.
+ * Collapses all tool executions in a turn into one minimal single-line card
+ * with a concise 2-3 word explanation, count badge, and expand/collapse accordion.
+ */
+@Composable
+fun StackedLowVerboseToolCard(
+    tools: List<ToolCallInfo>,
+    modifier: Modifier = Modifier,
+    onApprove: ((ToolCallInfo) -> Unit)? = null,
+    onReject: ((ToolCallInfo) -> Unit)? = null
+) {
+    if (tools.isEmpty()) return
+
+    val colors = LocalAppColors.current
+    val hasAwaiting = tools.any { it.status == ToolStatus.AWAITING_APPROVAL }
+    val isRunning = tools.any { it.status == ToolStatus.RUNNING }
+    val hasRejected = tools.any { it.status == ToolStatus.REJECTED }
+    val hasError = tools.any { it.status == ToolStatus.ERROR }
+
+    var isExpanded by rememberSaveable(tools.map { it.id }.joinToString(",")) { mutableStateOf(hasAwaiting) }
+
+    val rotationAngle by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        label = "stackArrowRotation"
+    )
+
+    val infiniteTransition = rememberInfiniteTransition(label = "stackPulse")
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 800, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "stackPulseAlpha"
+    )
+
+    val borderColor = when {
+        hasAwaiting -> GeminiAmber.copy(alpha = pulseAlpha)
+        hasRejected -> DriftDanger.copy(alpha = 0.65f)
+        hasError -> DriftDanger.copy(alpha = 0.5f)
+        else -> colors.border
+    }
+    val borderWidth = if (hasAwaiting) 1.5.dp else 1.dp
+
+    val summaryTitle = ToolFormatter.synthesizeTurnSummary(tools)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(colors.surface)
+            .border(borderWidth, borderColor, RoundedCornerShape(8.dp))
+    ) {
+        // Consolidated Header Row
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .tactileClickable(pressedScale = 0.98f) { isExpanded = !isExpanded }
+                .padding(horizontal = 10.dp, vertical = 7.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Terminal,
+                contentDescription = null,
+                tint = if (hasAwaiting) GeminiAmber else colors.accent,
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(7.dp))
+
+            Text(
+                text = summaryTitle,
+                color = colors.textPrimary,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            // Count badge
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(colors.surfaceVariant)
+                    .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+                    .padding(horizontal = 6.dp, vertical = 1.5.dp)
+            ) {
+                Text(
+                    text = "${tools.size}",
+                    color = colors.accent,
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                )
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            when {
+                hasAwaiting -> {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = stringResource(R.string.tool_awaiting_approval),
+                        tint = GeminiAmber,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+                isRunning -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(13.dp),
+                        strokeWidth = 1.5.dp,
+                        color = colors.accent
+                    )
+                }
+                hasRejected -> {
+                    Icon(
+                        imageVector = Icons.Default.Block,
+                        contentDescription = stringResource(R.string.tool_rejected),
+                        tint = DriftDanger,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                hasError -> {
+                    Icon(
+                        imageVector = Icons.Default.Error,
+                        contentDescription = null,
+                        tint = DriftDanger,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                else -> {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(4.dp))
+
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = null,
+                tint = colors.textMuted,
+                modifier = Modifier
+                    .size(16.dp)
+                    .rotate(rotationAngle)
+            )
+        }
+
+        // Expanded list of tools
+        AnimatedVisibility(
+            visible = isExpanded,
+            enter = expandVertically(
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+            ) + fadeIn(animationSpec = tween(durationMillis = 200)),
+            exit = shrinkVertically(
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(durationMillis = 150))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                tools.forEach { tool ->
+                    ToolCard(
+                        tool = tool,
+                        onApprove = onApprove,
+                        onReject = onReject
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Grouped tool executions renderer for MEDIUM verbosity mode (original CLI default).
+ * Groups consecutive read/search tool steps into concise summaries while keeping standalone
+ * commands (run_command) and approval requests visible.
+ */
+@Composable
+fun GroupedMediumVerboseToolCards(
+    tools: List<ToolCallInfo>,
+    modifier: Modifier = Modifier,
+    onApprove: ((ToolCallInfo) -> Unit)? = null,
+    onReject: ((ToolCallInfo) -> Unit)? = null
+) {
+    if (tools.isEmpty()) return
+
+    val chunks = remember(tools) {
+        val list = mutableListOf<List<ToolCallInfo>>()
+        var currentReadGroup = mutableListOf<ToolCallInfo>()
+
+        fun flushReadGroup() {
+            if (currentReadGroup.isNotEmpty()) {
+                list.add(currentReadGroup.toList())
+                currentReadGroup.clear()
+            }
+        }
+
+        for (tool in tools) {
+            val isReadSearch = tool.name.lowercase() in setOf(
+                "read_file", "cat", "view_file", "find_by_name", "grep_search", "code_search", "file_search", "list_dir"
+            ) && tool.status != ToolStatus.AWAITING_APPROVAL
+
+            if (isReadSearch) {
+                currentReadGroup.add(tool)
+            } else {
+                flushReadGroup()
+                list.add(listOf(tool))
+            }
+        }
+        flushReadGroup()
+        list
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        chunks.forEach { group ->
+            if (group.size > 1) {
+                StackedLowVerboseToolCard(
+                    tools = group,
+                    onApprove = onApprove,
+                    onReject = onReject
+                )
+            } else {
+                ToolCard(
+                    tool = group.first(),
+                    onApprove = onApprove,
+                    onReject = onReject
+                )
             }
         }
     }
