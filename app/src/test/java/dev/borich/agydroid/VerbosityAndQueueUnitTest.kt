@@ -36,45 +36,45 @@ class VerbosityAndQueueUnitTest {
 
         // Single tool
         val single = listOf(
-            ToolCallInfo(id = "1", name = "read_file", arguments = "{\"path\": \"test.kt\"}")
+            ToolCallInfo(id = "1", name = "read_file", arguments = "{}")
         )
         assertEquals("Чтение файла", ToolFormatter.synthesizeTurnSummary(single))
 
-        // Multiple reads
+        // Multiple reads - reflects last action without appended count in title
         val multipleReads = listOf(
             ToolCallInfo(id = "1", name = "read_file", arguments = "{}"),
             ToolCallInfo(id = "2", name = "view_file", arguments = "{}"),
             ToolCallInfo(id = "3", name = "cat", arguments = "{}")
         )
-        assertEquals("Чтение файлов (3)", ToolFormatter.synthesizeTurnSummary(multipleReads))
+        assertEquals("Чтение файла", ToolFormatter.synthesizeTurnSummary(multipleReads))
 
-        // Multiple commands
+        // Multiple commands - reflects last action (gradlew build -> Сборка проекта)
         val multipleCommands = listOf(
             ToolCallInfo(id = "1", name = "run_command", arguments = "{\"command\": \"git status\"}"),
             ToolCallInfo(id = "2", name = "bash", arguments = "{\"command\": \"./gradlew build\"}")
         )
-        assertEquals("Выполнение команд (2)", ToolFormatter.synthesizeTurnSummary(multipleCommands))
+        assertEquals("Сборка проекта", ToolFormatter.synthesizeTurnSummary(multipleCommands))
 
-        // Multiple writes
+        // Multiple writes - reflects last action
         val multipleWrites = listOf(
             ToolCallInfo(id = "1", name = "write_file", arguments = "{}"),
             ToolCallInfo(id = "2", name = "edit_file", arguments = "{}")
         )
-        assertEquals("Правка файлов (2)", ToolFormatter.synthesizeTurnSummary(multipleWrites))
+        assertEquals("Запись файла", ToolFormatter.synthesizeTurnSummary(multipleWrites))
 
-        // Mixed reads and searches
+        // Mixed reads and searches - reflects last action
         val searchAndRead = listOf(
             ToolCallInfo(id = "1", name = "grep_search", arguments = "{}"),
             ToolCallInfo(id = "2", name = "read_file", arguments = "{}")
         )
-        assertEquals("Анализ проекта (2)", ToolFormatter.synthesizeTurnSummary(searchAndRead))
+        assertEquals("Чтение файла", ToolFormatter.synthesizeTurnSummary(searchAndRead))
 
-        // Mixed write and read
+        // Mixed write and read - reflects last action (replace_file_content -> Запись файла)
         val writeAndRead = listOf(
             ToolCallInfo(id = "1", name = "read_file", arguments = "{}"),
             ToolCallInfo(id = "2", name = "replace_file_content", arguments = "{}")
         )
-        assertEquals("Анализ и правка кода (2)", ToolFormatter.synthesizeTurnSummary(writeAndRead))
+        assertEquals("Запись файла", ToolFormatter.synthesizeTurnSummary(writeAndRead))
     }
 
     @Test
@@ -180,16 +180,12 @@ class VerbosityAndQueueUnitTest {
         )
         assertEquals("Запуск тестов", ToolFormatter.synthesizeTurnSummary(listOf(testsTool)))
 
-        // Multiple commands with specific toolAction - stacks into one explanation with count
+        // Multiple commands with specific toolAction - reflects LAST action!
         val multiWithAction = listOf(
             gitStatusTool,
-            ToolCallInfo(
-                id = "3",
-                name = "run_command",
-                arguments = "{\"toolAction\": \"Checking git status\", \"CommandLine\": \"git diff\"}"
-            )
+            testsTool
         )
-        assertEquals("Проверка статуса Git (2)", ToolFormatter.synthesizeTurnSummary(multiWithAction))
+        assertEquals("Запуск тестов", ToolFormatter.synthesizeTurnSummary(multiWithAction))
 
         // Directory analysis action
         val dirTool = ToolCallInfo(

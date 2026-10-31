@@ -132,7 +132,8 @@ object ImageShareSaveHelper {
 
     private fun shareFile(context: Context, file: File, label: String) {
         try {
-            val uri = FileProvider.getUriForFile(context, FILE_PROVIDER_AUTHORITY, file)
+            val authority = "${context.packageName}.fileprovider"
+            val uri = FileProvider.getUriForFile(context, authority, file)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "image/*"
                 putExtra(Intent.EXTRA_STREAM, uri)

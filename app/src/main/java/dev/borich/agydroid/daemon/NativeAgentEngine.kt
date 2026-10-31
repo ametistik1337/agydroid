@@ -228,14 +228,20 @@ You have native tool execution capabilities on the device:
             sb.append("Все системные утилиты, busybox (/data/adb/ksu/bin, /data/adb/magisk), бинарники Termux и Android доступны в твоем PATH.\n")
             sb.append("</root_shell_environment>")
 
-            // 1. Check for live/external memory file /data/data/dev.borich.agydroid/files/MEMORY.md
+            // 1. Check for live/external memory file MEMORY.md
             var externalLoaded = false
             try {
-                val extFile = File("/data/data/dev.borich.agydroid/files/MEMORY.md")
-                if (extFile.exists() && extFile.canRead()) {
+                val appCtx = AgyApplication.instance
+                val candidates = listOfNotNull(
+                    appCtx?.let { File(it.filesDir, "MEMORY.md") },
+                    File("/data/data/dev.borich.agydroid/files/MEMORY.md"),
+                    appCtx?.let { File("/data/data/${it.packageName}/files/MEMORY.md") }
+                )
+                val extFile = candidates.firstOrNull { it.exists() && it.canRead() }
+                if (extFile != null) {
                     val mem = extFile.readText().trim()
                     if (mem.isNotEmpty()) {
-                        sb.append("\n\n<project_memory source=\"/data/data/dev.borich.agydroid/files/MEMORY.md\">\n")
+                        sb.append("\n\n<project_memory source=\"${extFile.absolutePath}\">\n")
                         sb.append(mem)
                         sb.append("\n</project_memory>")
                         externalLoaded = true

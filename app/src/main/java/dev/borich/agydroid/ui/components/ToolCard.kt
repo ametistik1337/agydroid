@@ -401,80 +401,16 @@ object ToolFormatter {
 
     fun synthesizeTurnSummary(tools: List<ToolCallInfo>): String {
         if (tools.isEmpty()) return ""
-        if (tools.size == 1) {
-            val t = tools.first()
-            val summary = t.effectiveToolSummary
-            return if (!summary.isNullOrBlank()) {
-                translateOrFormatSummary(summary)
-            } else {
-                val inferred = inferToolSummary(t.name, t.arguments)
-                if (inferred in setOf("Просмотр логов", "Проверка статуса Git", "Просмотр diff в Git", "Сборка проекта", "Запуск тестов")) {
-                    inferred
-                } else {
-                    getActionVerb(t.name)
-                }
-            }
+        val lastTool = tools.last()
+        val explicit = lastTool.effectiveToolSummary
+        if (!explicit.isNullOrBlank()) {
+            return translateOrFormatSummary(explicit)
         }
-
-        var readCount = 0
-        var writeCount = 0
-        var cmdCount = 0
-        var searchCount = 0
-        var agentCount = 0
-
-        for (t in tools) {
-            val name = t.name.lowercase()
-            when {
-                name in setOf("run_command", "terminal", "shell", "bash", "exec") -> cmdCount++
-                name in setOf("read_file", "view_file", "cat") -> readCount++
-                name in setOf("write_file", "edit_file", "replace_file_content", "write_to_file", "modify_file") -> writeCount++
-                name in setOf("find_by_name", "grep_search", "code_search", "file_search", "list_dir", "search_web") -> searchCount++
-                name in setOf("invoke_subagent", "send_message", "manage_task") -> agentCount++
-                else -> {}
-            }
+        val inferred = inferToolSummary(lastTool.name, lastTool.arguments)
+        if (inferred.isNotBlank() && inferred !in setOf("Выполнение команды", "Команда")) {
+            return inferred
         }
-
-        val total = tools.size
-        val firstExplicit = tools.firstNotNullOfOrNull { it.effectiveToolSummary }
-        val firstSummary = firstExplicit?.let { translateOrFormatSummary(it) } ?: ""
-        if (firstSummary.isNotBlank()) {
-            if (tools.all { it.effectiveToolSummary == firstExplicit }) {
-                return "$firstSummary ($total)"
-            }
-            if (cmdCount == total && !firstSummary.startsWith("Выполнение", ignoreCase = true)) {
-                return "$firstSummary ($total)"
-            }
-            if (readCount == total && !firstSummary.startsWith("Чтение", ignoreCase = true)) {
-                return "$firstSummary ($total)"
-            }
-            if (writeCount == total && !firstSummary.startsWith("Правка", ignoreCase = true) && !firstSummary.startsWith("Запись", ignoreCase = true)) {
-                return "$firstSummary ($total)"
-            }
-        }
-
-        return when {
-            cmdCount == total -> {
-                if (firstSummary.isNotBlank() && !firstSummary.startsWith("Выполнение", ignoreCase = true)) {
-                    "$firstSummary ($total)"
-                } else {
-                    "Выполнение команд ($total)"
-                }
-            }
-            readCount == total -> "Чтение файлов ($total)"
-            writeCount == total -> "Правка файлов ($total)"
-            searchCount == total -> "Поиск в проекте ($total)"
-            agentCount == total -> "Координация агентов ($total)"
-            readCount + searchCount == total -> "Анализ проекта ($total)"
-            writeCount > 0 && (readCount > 0 || searchCount > 0) -> "Анализ и правка кода ($total)"
-            cmdCount > 0 && (writeCount > 0 || readCount > 0) -> "Сборка и изменение файлов ($total)"
-            else -> {
-                if (firstSummary.isNotBlank()) {
-                    "$firstSummary ($total)"
-                } else {
-                    "Выполнение операций ($total)"
-                }
-            }
-        }
+        return getActionVerb(lastTool.name)
     }
 
     fun formatInvocation(tool: ToolCallInfo): String {
@@ -1000,24 +936,25 @@ fun StackedLowVerboseToolCard(
 
             Spacer(modifier = Modifier.width(6.dp))
 
-            // Count badge
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(colors.surfaceVariant)
-                    .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                    .padding(horizontal = 6.dp, vertical = 1.5.dp)
-            ) {
-                Text(
-                    text = "${tools.size}",
-                    color = colors.accent,
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
-                )
+            // Count badge (shown only when multiple tools exist to avoid redundant '1')
+            if (tools.size > 1) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(colors.surfaceVariant)
+                        .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                ) {
+                    Text(
+                        text = "${tools.size}",
+                        color = colors.accent,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
             }
-
-            Spacer(modifier = Modifier.width(6.dp))
 
             when {
                 hasAwaiting -> {

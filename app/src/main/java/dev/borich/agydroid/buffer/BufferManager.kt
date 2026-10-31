@@ -590,7 +590,8 @@ class BufferManager(private val context: Context) {
 
     fun getShareableUri(file: File): Uri {
         return try {
-            FileProvider.getUriForFile(context, FILE_PROVIDER_AUTHORITY, file)
+            val authority = "${context.packageName}.fileprovider"
+            FileProvider.getUriForFile(context, authority, file)
         } catch (e: Exception) {
             Log.w(TAG, "FileProvider failed, fallback to Uri.fromFile", e)
             Uri.fromFile(file)

@@ -31,7 +31,8 @@ object ImageClipboardHelper {
                 return false
             }
 
-            val uri = FileProvider.getUriForFile(context, FILE_PROVIDER_AUTHORITY, file)
+            val authority = "${context.packageName}.fileprovider"
+            val uri = FileProvider.getUriForFile(context, authority, file)
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val clip = ClipData.newUri(context.contentResolver, label, uri)
             clipboard.setPrimaryClip(clip)
