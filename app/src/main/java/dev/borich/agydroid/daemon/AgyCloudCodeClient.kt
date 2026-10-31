@@ -44,10 +44,17 @@ class AgyCloudCodeClient(
                     lower.startsWith("audio_") ||
                     lower.startsWith("mquery_") ||
                     lower.startsWith("exp_") ||
+                    lower.startsWith("code-") ||
                     lower.contains("tab_jump") ||
                     lower.contains("mquery") ||
                     lower.contains("image") ||
-                    lower.contains("flash-lite")
+                    lower.contains("flash-lite") ||
+                    lower.contains("2.5") ||
+                    lower.contains("2-5") ||
+                    lower.contains("1.5") ||
+                    lower.contains("1-5") ||
+                    lower.contains("legacy") ||
+                    lower.contains("embedding")
         }
 
         fun getModelRelevanceRank(id: String, displayName: String = ""): Int {
@@ -59,8 +66,6 @@ class AgyCloudCodeClient(
             if (lowerId.contains("sonnet")) return 2
             if (lowerId.contains("opus")) return 3
             if (lowerId.contains("gpt-oss") || lowerId.contains("120b")) return 4
-            if (lowerId.contains("2.5") && lowerId.contains("pro")) return 5
-            if (lowerId.contains("3.8") && lowerId.contains("pro")) return 6
             return 10
         }
 
@@ -73,8 +78,6 @@ class AgyCloudCodeClient(
                 lowerId.contains("opus") -> "Claude Opus 4.6 (Thinking)"
                 lowerId.contains("gpt-oss") || lowerId.contains("120b") -> "GPT-OSS 120B (Medium)"
                 lowerId.contains("3.8") && lowerId.contains("flash") -> "Gemini 3.8 Flash"
-                lowerId.contains("3.8") && lowerId.contains("pro") -> "Gemini 3.8 Pro"
-                lowerId.contains("2.5") && lowerId.contains("pro") -> "Gemini 2.5 Pro"
                 else -> rawDisplayName.ifBlank { id }
             }
         }
@@ -361,6 +364,23 @@ class AgyCloudCodeClient(
                     }
                 }
 
+                val agentModelSorts = mutableListOf<String>()
+                if (root.has("agentModelSorts") && root.get("agentModelSorts").isJsonArray) {
+                    for (el in root.getAsJsonArray("agentModelSorts")) {
+                        agentModelSorts.add(el.asString.trim())
+                    }
+                }
+                val allowedBases = agentModelSorts.map { sortId ->
+                    sortId.removeSuffix("-high").removeSuffix("-medium").removeSuffix("-low")
+                }.toSet()
+
+                fun isAllowedModel(id: String): Boolean {
+                    if (id.contains("argon", ignoreCase = true)) return true
+                    if (agentModelSorts.isEmpty()) return true
+                    val baseId = id.removeSuffix("-high").removeSuffix("-medium").removeSuffix("-low")
+                    return agentModelSorts.contains(id) || allowedBases.contains(baseId)
+                }
+
                 val modelsList = mutableListOf<ModelOption>()
 
                 fun parseModelEntry(id: String, mObj: JsonObject): ModelOption? {
@@ -368,6 +388,7 @@ class AgyCloudCodeClient(
                     if (cleanId.isEmpty()) return null
                     if (excludedIds.contains(cleanId)) return null
                     if (isInternalOrService(cleanId)) return null
+                    if (!isAllowedModel(cleanId)) return null
 
                     val rawName = mObj.get("displayName")?.asString
                         ?: mObj.get("name")?.asString
@@ -463,6 +484,20 @@ class AgyCloudCodeClient(
                             }
                         }
                     }
+                }
+
+                // Ensure Gemini 4 Argon is present as unavailable in UI
+                if (modelsList.none { it.id.contains("argon", ignoreCase = true) }) {
+                    modelsList.add(
+                        ModelOption(
+                            id = "gemini-4-argon",
+                            displayName = "Gemini 4 Argon",
+                            description = "Модель нового поколения в закрытом тестировании",
+                            supportsEffort = false,
+                            isNotice = false,
+                            isUnavailable = true
+                        )
+                    )
                 }
 
                 if (modelsList.isEmpty()) {

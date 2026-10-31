@@ -66,12 +66,12 @@ class AgyProcessManager(
                 isUnavailable = false
             ),
             ModelOption(
-                id = "gemini-2.5-pro",
-                displayName = "Gemini 2.5 Pro",
-                description = "Google продвинутая модель с глубоким анализом",
+                id = "gemini-4-argon",
+                displayName = "Gemini 4 Argon",
+                description = "Модель нового поколения в закрытом тестировании",
                 supportsEffort = false,
                 isNotice = false,
-                isUnavailable = false
+                isUnavailable = true
             )
         )
 
