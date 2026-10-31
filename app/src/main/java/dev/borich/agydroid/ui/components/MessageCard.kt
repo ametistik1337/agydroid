@@ -54,9 +54,14 @@ import dev.borich.agydroid.R
 import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.model.ChatMessage
 import dev.borich.agydroid.model.MessageRole
-import dev.borich.agydroid.ui.theme.GeminiBlue
-import dev.borich.agydroid.ui.theme.TextMuted
-import dev.borich.agydroid.ui.theme.TextSecondary
+
+// Drift Shell RS style color constants
+private val DriftCard = Color(0xFF13151A)
+private val DriftCardHi = Color(0xFF191C24)
+private val DriftBorder = Color(0xFF23262E)
+private val DriftText = Color(0xFFE8EAF0)
+private val DriftMuted = Color(0xFF7E8594)
+private val DriftAccent = Color(0xFF7AA2F7)
 
 @Composable
 fun MessageCard(
@@ -74,7 +79,7 @@ fun MessageCard(
     val toolCalls = message.safeToolCalls
 
     if (isUser) {
-        // User Message: Sleek right-aligned bubble without avatar
+        // User Message: Drift Shell minimalist right-aligned bubble
         Row(
             modifier = modifier
                 .fillMaxWidth()
@@ -84,7 +89,7 @@ fun MessageCard(
         ) {
             Column(
                 horizontalAlignment = Alignment.End,
-                modifier = Modifier.widthIn(max = 320.dp)
+                modifier = Modifier.widthIn(max = 330.dp)
             ) {
                 // User attachments (photos, documents)
                 if (attachments.isNotEmpty()) {
@@ -99,116 +104,90 @@ fun MessageCard(
                     }
                 }
 
+                // Bubble container: Clean flat card without buttons inside pushing text
                 if (message.content.isNotBlank()) {
                     Box(
                         modifier = Modifier
-                            .clip(
-                                RoundedCornerShape(
-                                    topStart = 16.dp,
-                                    topEnd = 16.dp,
-                                    bottomStart = 16.dp,
-                                    bottomEnd = 4.dp
-                                )
-                            )
-                            .background(Color(0xFF161B26))
-                            .border(
-                                1.dp,
-                                Color(0xFF242C3D),
-                                RoundedCornerShape(
-                                    topStart = 16.dp,
-                                    topEnd = 16.dp,
-                                    bottomStart = 16.dp,
-                                    bottomEnd = 4.dp
-                                )
-                            )
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(DriftCard)
+                            .border(1.dp, DriftBorder, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 13.dp, vertical = 9.dp)
                     ) {
-                        Column(
+                        Text(
+                            text = message.content,
+                            color = DriftText,
+                            fontSize = 14.5.sp,
+                            lineHeight = 20.sp
+                        )
+                    }
+
+                    // Action bar: Below the bubble, aligned right, compact 22dp buttons
+                    Row(
+                        modifier = Modifier
+                            .padding(top = 4.dp, end = 2.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Pencil Button: Copies to input bar without rolling back/deleting chat
+                        Box(
                             modifier = Modifier
-                                .widthIn(min = 96.dp)
-                                .padding(start = 10.dp, top = 6.dp, end = 8.dp, bottom = 8.dp)
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(DriftCardHi)
+                                .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                                .clickable {
+                                    onEditPrompt?.invoke(message.content)
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("prompt", message.content))
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.prompt_copied_to_edit),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
-                            // Top corner action: Edit button
-                            Row(
-                                modifier = Modifier.align(Alignment.End),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF202738))
-                                        .clickable {
-                                            onEditPrompt?.invoke(message.content)
-                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            clipboard.setPrimaryClip(ClipData.newPlainText("prompt", message.content))
-                                            Toast.makeText(
-                                                context,
-                                                context.getString(R.string.prompt_copied_to_edit),
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = stringResource(R.string.edit_prompt),
-                                        tint = TextSecondary,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                }
-                            }
-
-                            // Message content: shifted slightly left (start padding 0dp inside Column that has start=10dp, reduced from previous 14dp)
-                            Text(
-                                text = message.content,
-                                color = Color.White,
-                                fontSize = 14.5.sp,
-                                lineHeight = 20.sp,
-                                modifier = Modifier
-                                    .align(Alignment.Start)
-                                    .padding(start = 0.dp, end = 4.dp, top = 2.dp, bottom = 4.dp)
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = stringResource(R.string.edit_prompt),
+                                tint = DriftMuted,
+                                modifier = Modifier.size(13.dp)
                             )
+                        }
 
-                            // Bottom corner action: Copy button + bottom-right padding/spacer
-                            Row(
-                                modifier = Modifier.align(Alignment.End),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF202738))
-                                        .clickable {
-                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            clipboard.setPrimaryClip(ClipData.newPlainText("message", message.content))
-                                            Toast.makeText(
-                                                context,
-                                                context.getString(R.string.copied_to_clipboard),
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ContentCopy,
-                                        contentDescription = stringResource(R.string.copy),
-                                        tint = TextSecondary,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(6.dp)) // padding/spacer in the right bottom corner so content does not stick to edge
-                            }
-                            Spacer(modifier = Modifier.height(2.dp)) // vertical spacer at bottom so content does not stick to bottom edge
+                        Spacer(modifier = Modifier.width(6.dp))
+
+                        // Copy Button: Copies message text to clipboard
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(DriftCardHi)
+                                .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                                .clickable {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("message", message.content))
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.copied_to_clipboard),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = stringResource(R.string.copy),
+                                tint = DriftMuted,
+                                modifier = Modifier.size(13.dp)
+                            )
                         }
                     }
                 }
             }
         }
     } else {
-        // Assistant Message: Clean layout with smooth appearance/streaming animation
+        // Assistant Message: Clean Drift Shell layout with smooth fade/slide streaming
         var isVisible by rememberSaveable(message.id) { mutableStateOf(false) }
         LaunchedEffect(message.id) {
             isVisible = true
@@ -217,10 +196,10 @@ fun MessageCard(
         AnimatedVisibility(
             visible = isVisible,
             enter = fadeIn(
-                animationSpec = tween(durationMillis = 350, easing = LinearOutSlowInEasing)
+                animationSpec = tween(durationMillis = 300, easing = LinearOutSlowInEasing)
             ) + slideInVertically(
-                animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
-                initialOffsetY = { fullHeight -> fullHeight / 6 }
+                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                initialOffsetY = { fullHeight -> fullHeight / 8 }
             )
         ) {
             Row(
@@ -250,7 +229,7 @@ fun MessageCard(
                         )
                     }
 
-                    // Assistant message content rendered in Markdown
+                    // Assistant message content
                     if (message.content.isNotEmpty() || message.isStreaming) {
                         Box(
                             modifier = Modifier
@@ -264,12 +243,12 @@ fun MessageCard(
                                 ) {
                                     Text(
                                         text = stringResource(R.string.thinking),
-                                        color = TextMuted,
-                                        fontSize = 14.sp,
+                                        color = DriftMuted,
+                                        fontSize = 13.5.sp,
                                         fontStyle = FontStyle.Italic
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    val infiniteTransition = rememberInfiniteTransition(label = "assistantStreamPulse")
+                                    val infiniteTransition = rememberInfiniteTransition(label = "streamPulse")
                                     val streamAlpha by infiniteTransition.animateFloat(
                                         initialValue = 0.3f,
                                         targetValue = 1f,
@@ -281,9 +260,9 @@ fun MessageCard(
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .size(7.dp)
+                                            .size(6.dp)
                                             .clip(CircleShape)
-                                            .background(GeminiBlue.copy(alpha = streamAlpha))
+                                            .background(DriftAccent.copy(alpha = streamAlpha))
                                     )
                                 }
                             } else {
@@ -292,20 +271,21 @@ fun MessageCard(
                         }
                     }
 
-                    // Assistant bottom action row: Copy button with right-bottom padding/spacer
+                    // Assistant action bar: Below the message, aligned left with padding
                     if (message.content.isNotEmpty()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 4.dp, bottom = 4.dp),
-                            horizontalArrangement = Arrangement.End,
+                            horizontalArrangement = Arrangement.Start,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF202738))
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(DriftCardHi)
+                                    .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
                                     .clickable {
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                         clipboard.setPrimaryClip(ClipData.newPlainText("assistant message", message.content))
@@ -320,15 +300,14 @@ fun MessageCard(
                                 Icon(
                                     imageVector = Icons.Default.ContentCopy,
                                     contentDescription = stringResource(R.string.copy),
-                                    tint = TextSecondary,
+                                    tint = DriftMuted,
                                     modifier = Modifier.size(13.dp)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(6.dp)) // padding/spacer in the right bottom corner
                         }
                     }
 
-                    // Assistant generated files / artifacts (images, code, video, presentations, archives)
+                    // Assistant generated files / attachments
                     if (attachments.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(6.dp))
                         attachments.forEach { item ->

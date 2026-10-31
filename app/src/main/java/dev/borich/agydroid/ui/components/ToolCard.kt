@@ -46,9 +46,9 @@ fun ToolCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(SurfaceDark)
-            .border(1.dp, BorderDark, RoundedCornerShape(10.dp))
+            .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
             .padding(10.dp)
     ) {
         Row(
@@ -112,7 +112,7 @@ fun ToolCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(5.dp))
                     .background(BgDark)
                     .padding(6.dp)
             ) {

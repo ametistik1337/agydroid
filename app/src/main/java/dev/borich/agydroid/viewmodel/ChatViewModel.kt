@@ -247,7 +247,7 @@ class ChatViewModel @JvmOverloads constructor(
             when (effort) {
                 EffortLevel.LOW -> "gemini-3.8-flash-low"
                 EffortLevel.MEDIUM -> "gemini-3.8-flash-medium"
-                EffortLevel.HIGH, EffortLevel.XHIGH, EffortLevel.MAX -> "gemini-3.8-flash-high"
+                EffortLevel.HIGH -> "gemini-3.8-flash-high"
             }
         } else {
             currentModel

@@ -142,9 +142,9 @@ fun AccountBottomSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .background(SurfaceVariantDark)
-                        .border(1.dp, GeminiBlue.copy(alpha = 0.3f), RoundedCornerShape(16.dp))
+                        .border(1.dp, GeminiCyan.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
                         .padding(14.dp)
                 ) {
                     Row(
@@ -195,8 +195,11 @@ fun AccountBottomSheet(
                                 oauthErrorMessage = "Не удалось открыть браузер: ${e.message}"
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = GeminiBlue),
-                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GeminiCyan,
+                            contentColor = Color(0xFF0A0B0E)
+                        ),
+                        shape = RoundedCornerShape(5.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(
@@ -314,8 +317,11 @@ fun AccountBottomSheet(
                                 }
                             },
                             enabled = authCodeInput.isNotBlank() && !isExchangingCode,
-                            colors = ButtonDefaults.buttonColors(containerColor = GeminiCyan),
-                            shape = RoundedCornerShape(10.dp)
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = GeminiCyan,
+                                contentColor = Color(0xFF0A0B0E)
+                            ),
+                            shape = RoundedCornerShape(5.dp)
                         ) {
                             if (isExchangingCode) {
                                 CircularProgressIndicator(
@@ -444,12 +450,12 @@ fun AccountBottomSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isActive) SurfaceVariantDark else Color(0xFF080808))
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isActive) SurfaceVariantDark else SurfaceDark)
                             .border(
                                 width = 1.dp,
-                                color = if (isActive) GeminiCyan.copy(alpha = 0.5f) else BorderDark,
-                                shape = RoundedCornerShape(14.dp)
+                                color = if (isActive) GeminiCyan else BorderDark,
+                                shape = RoundedCornerShape(8.dp)
                             )
                             .clickable {
                                 if (!isActive) onSwitchAccount(account.email)
@@ -475,9 +481,9 @@ fun AccountBottomSheet(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(RoundedCornerShape(5.dp))
                                             .background(GeminiCyan.copy(alpha = 0.15f))
-                                            .border(1.dp, GeminiCyan.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                            .border(1.dp, GeminiCyan.copy(alpha = 0.5f), RoundedCornerShape(5.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Text(
@@ -499,9 +505,9 @@ fun AccountBottomSheet(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(RoundedCornerShape(5.dp))
                                         .background(Color(0xFF0F172A))
-                                        .border(1.dp, GeminiCyan.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                        .border(1.dp, GeminiCyan.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
                                         .padding(horizontal = 7.dp, vertical = 3.dp)
                                 ) {
                                     Text(
@@ -514,9 +520,9 @@ fun AccountBottomSheet(
 
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(RoundedCornerShape(5.dp))
                                         .background(Color(0xFF1E1035))
-                                        .border(1.dp, GeminiPurple.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                        .border(1.dp, GeminiPurple.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
                                         .padding(horizontal = 7.dp, vertical = 3.dp)
                                 ) {
                                     Text(
@@ -571,20 +577,23 @@ fun AccountBottomSheet(
                                 oauthErrorMessage = "Не удалось открыть браузер: ${e.message}"
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = GeminiBlue),
-                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GeminiCyan,
+                            contentColor = Color(0xFF0A0B0E)
+                        ),
+                        shape = RoundedCornerShape(5.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
                             imageVector = Icons.Default.OpenInBrowser,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = Color(0xFF0A0B0E),
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.oauth_login_button),
-                            color = Color.White,
+                            color = Color(0xFF0A0B0E),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -592,8 +601,11 @@ fun AccountBottomSheet(
 
                     Button(
                         onClick = { showAddDialog = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = SurfaceVariantDark),
-                        shape = RoundedCornerShape(12.dp)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = SurfaceVariantDark,
+                            contentColor = GeminiCyan
+                        ),
+                        shape = RoundedCornerShape(5.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,

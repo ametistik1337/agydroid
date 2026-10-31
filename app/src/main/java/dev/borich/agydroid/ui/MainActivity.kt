@@ -54,8 +54,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -237,9 +235,9 @@ fun MainScreen(viewModel: ChatViewModel) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(SurfaceVariantDark)
-                            .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
+                            .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
                             .clickable {
                                 viewModel.createNewSession()
                                 scope.launch { drawerState.close() }
@@ -269,12 +267,12 @@ fun MainScreen(viewModel: ChatViewModel) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(if (isSelected) SurfaceVariantDark else Color.Transparent)
                                     .border(
                                         width = if (isSelected) 1.dp else 0.dp,
                                         color = if (isSelected) BorderDark else Color.Transparent,
-                                        shape = RoundedCornerShape(10.dp)
+                                        shape = RoundedCornerShape(8.dp)
                                     )
                                     .clickable {
                                         viewModel.switchSession(session.id)
@@ -324,9 +322,9 @@ fun MainScreen(viewModel: ChatViewModel) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(SurfaceVariantDark)
-                            .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
+                            .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
                             .clickable {
                                 scope.launch { drawerState.close() }
                                 showAccountSheet = true
@@ -348,9 +346,9 @@ fun MainScreen(viewModel: ChatViewModel) {
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(5.dp))
                                     .background(Color(0xFF0F172A))
-                                    .border(1.dp, GeminiCyan.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                    .border(1.dp, GeminiCyan.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
@@ -362,9 +360,9 @@ fun MainScreen(viewModel: ChatViewModel) {
                             }
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(5.dp))
                                     .background(Color(0xFF1E1035))
-                                    .border(1.dp, GeminiPurple.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                    .border(1.dp, GeminiPurple.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
@@ -383,9 +381,9 @@ fun MainScreen(viewModel: ChatViewModel) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(SurfaceDark)
-                            .border(1.dp, BorderDark, RoundedCornerShape(10.dp))
+                            .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
                             .padding(10.dp)
                     ) {
                         Text(
@@ -603,6 +601,10 @@ fun MainScreen(viewModel: ChatViewModel) {
         }
 
         if (showModelPicker) {
+            val currentModelOption = uiState.availableModels.find { it.id == uiState.selectedModel }
+                ?: dev.borich.agydroid.daemon.AgyProcessManager.FALLBACK_MODELS.find { it.id == uiState.selectedModel }
+            val supportsEffort = currentModelOption?.supportsEffort ?: uiState.selectedModel.contains("3.8")
+
             ModalBottomSheet(
                 onDismissRequest = { showModelPicker = false },
                 sheetState = rememberModalBottomSheetState(),
@@ -627,91 +629,80 @@ fun MainScreen(viewModel: ChatViewModel) {
                         modifier = Modifier.padding(bottom = 14.dp)
                     )
 
-                    // Reasoning Effort Selector Card
-                    val effortLevels = listOf(
-                        EffortLevel.LOW,
-                        EffortLevel.MEDIUM,
-                        EffortLevel.HIGH,
-                        EffortLevel.XHIGH,
-                        EffortLevel.MAX
-                    )
-                    val currentEffortIndex = effortLevels.indexOf(uiState.selectedEffort).coerceIn(0, 4)
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(SurfaceVariantDark)
-                            .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
-                            .padding(14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(R.string.reasoning_effort),
-                                color = TextPrimary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = uiState.selectedEffort.label,
-                                color = GeminiCyan,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Slider(
-                            value = currentEffortIndex.toFloat(),
-                            onValueChange = { newIdx ->
-                                val rounded = kotlin.math.round(newIdx).toInt().coerceIn(0, 4)
-                                viewModel.selectEffort(effortLevels[rounded])
-                            },
-                            valueRange = 0f..4f,
-                            steps = 3,
-                            colors = SliderDefaults.colors(
-                                thumbColor = GeminiCyan,
-                                activeTrackColor = GeminiCyan,
-                                inactiveTrackColor = Color(0xFF262626),
-                                activeTickColor = Color.Transparent,
-                                inactiveTickColor = Color.Transparent
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Row(
+                    // Reasoning Effort Selector Card (Shown ONLY if model supports effort)
+                    if (supportsEffort) {
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(SurfaceVariantDark)
+                                .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+                                .padding(12.dp)
                         ) {
-                            effortLevels.forEach { level ->
-                                val isSelected = level == uiState.selectedEffort
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
-                                    text = when (level) {
+                                    text = stringResource(R.string.reasoning_effort),
+                                    color = TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = when (uiState.selectedEffort) {
                                         EffortLevel.LOW -> stringResource(R.string.effort_low)
                                         EffortLevel.MEDIUM -> stringResource(R.string.effort_med)
                                         EffortLevel.HIGH -> stringResource(R.string.effort_high)
-                                        EffortLevel.XHIGH -> stringResource(R.string.effort_xhigh)
-                                        EffortLevel.MAX -> stringResource(R.string.effort_max)
                                     },
-                                    color = if (isSelected) GeminiCyan else TextMuted,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    modifier = Modifier.clickable {
-                                        viewModel.selectEffort(level)
-                                    }
+                                    color = GeminiCyan,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
-                        }
-                    }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Segmented 3-level selector matching Drift Shell RS tabs
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(SurfaceDark)
+                                    .border(1.dp, BorderDark, RoundedCornerShape(5.dp))
+                                    .padding(3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                val effortLevels = listOf(
+                                    EffortLevel.LOW to stringResource(R.string.effort_low),
+                                    EffortLevel.MEDIUM to stringResource(R.string.effort_med),
+                                    EffortLevel.HIGH to stringResource(R.string.effort_high)
+                                )
+                                effortLevels.forEach { (level, title) ->
+                                    val isEffortSelected = level == uiState.selectedEffort
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(if (isEffortSelected) GeminiCyan else Color.Transparent)
+                                            .clickable { viewModel.selectEffort(level) }
+                                            .padding(vertical = 7.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = title,
+                                            color = if (isEffortSelected) Color(0xFF0A0B0E) else TextMuted,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isEffortSelected) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
 
                     Text(
                         text = stringResource(R.string.available_models),
@@ -723,19 +714,19 @@ fun MainScreen(viewModel: ChatViewModel) {
 
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(uiState.availableModels) { model ->
                             val isSelected = model.id == uiState.selectedModel
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isSelected) SurfaceVariantDark else Color.Transparent)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isSelected) SurfaceVariantDark else SurfaceDark)
                                     .border(
-                                        width = if (isSelected) 1.dp else 0.dp,
-                                        color = if (isSelected) BorderDark else Color.Transparent,
-                                        shape = RoundedCornerShape(12.dp)
+                                        width = 1.dp,
+                                        color = if (isSelected) GeminiCyan else BorderDark,
+                                        shape = RoundedCornerShape(8.dp)
                                     )
                                     .clickable {
                                         viewModel.selectModel(model.id)
@@ -745,17 +736,35 @@ fun MainScreen(viewModel: ChatViewModel) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = model.displayName,
-                                        color = if (isSelected) GeminiCyan else TextPrimary,
-                                        fontSize = 15.sp,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = model.displayName,
+                                            color = if (isSelected) GeminiCyan else TextPrimary,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                        if (model.supportsEffort) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(GeminiCyan.copy(alpha = 0.15f))
+                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            ) {
+                                                Text(
+                                                    text = "effort",
+                                                    color = GeminiCyan,
+                                                    fontSize = 9.5.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            }
+                                        }
+                                    }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = model.id,
                                         color = TextMuted,
-                                        fontSize = 12.sp
+                                        fontSize = 11.5.sp
                                     )
                                 }
                                 if (isSelected) {
@@ -763,7 +772,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                                         imageVector = Icons.Default.Check,
                                         contentDescription = null,
                                         tint = GeminiCyan,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }

@@ -31,14 +31,12 @@ class AgyProcessManager(
 
         // Authoritative fallback models from Antigravity backend
         val FALLBACK_MODELS = listOf(
-            ModelOption("gemini-3.8-flash-high", "Gemini 3.8 Flash (High)", "High reasoning effort agent"),
-            ModelOption("gemini-3.8-flash-medium", "Gemini 3.8 Flash (Medium)", "Balanced latency & capabilities"),
-            ModelOption("gemini-3.8-flash-low", "Gemini 3.8 Flash (Low)", "Ultra-fast low overhead agent"),
-            ModelOption("gemini-3-flash", "Gemini 3 Flash", "Fast frontier multimodal model"),
-            ModelOption("gemini-2.5-flash-thinking", "Gemini 2.5 Flash Thinking", "Frontier reasoning model"),
-            ModelOption("claude-sonnet-4-6", "Claude Sonnet 4.6 (Thinking)", "Anthropic advanced agent model"),
-            ModelOption("claude-opus-4-6-thinking", "Claude Opus 4.6 (Thinking)", "Deep architectural reasoning"),
-            ModelOption("gpt-oss-120b-medium", "GPT-OSS 120B (Medium)", "Open foundation agent model")
+            ModelOption("gemini-3.8-flash", "Gemini 3.8 Flash", "Агент с настраиваемым уровнем рассуждений", supportsEffort = true),
+            ModelOption("gemini-3-flash", "Gemini 3 Flash", "Быстрая флагманская мультимодальная модель", supportsEffort = false),
+            ModelOption("gemini-2.5-flash-thinking", "Gemini 2.5 Flash Thinking", "Модель с глубокими рассуждениями", supportsEffort = false),
+            ModelOption("claude-sonnet-4-6", "Claude Sonnet 4.6 (Thinking)", "Anthropic агентская модель", supportsEffort = false),
+            ModelOption("claude-opus-4-6-thinking", "Claude Opus 4.6 (Thinking)", "Глубокая архитектурная модель", supportsEffort = false),
+            ModelOption("gpt-oss-120b-medium", "GPT-OSS 120B (Medium)", "Открытая базовая агентская модель", supportsEffort = false)
         )
 
         const val EVENT_PATCHING   = "eligibility_patching"

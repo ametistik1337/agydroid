@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,14 +43,15 @@ import androidx.compose.ui.unit.sp
 import dev.borich.agydroid.R
 import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.model.EffortLevel
-import dev.borich.agydroid.ui.theme.BorderDark
-import dev.borich.agydroid.ui.theme.GeminiBlue
-import dev.borich.agydroid.ui.theme.GeminiCyan
-import dev.borich.agydroid.ui.theme.SurfaceDark
-import dev.borich.agydroid.ui.theme.SurfaceVariantDark
-import dev.borich.agydroid.ui.theme.TextMuted
-import dev.borich.agydroid.ui.theme.TextPrimary
-import dev.borich.agydroid.ui.theme.TextSecondary
+
+// Drift Shell RS style constants
+private val DriftCard = Color(0xFF13151A)
+private val DriftCardHi = Color(0xFF191C24)
+private val DriftBorder = Color(0xFF23262E)
+private val DriftText = Color(0xFFE8EAF0)
+private val DriftMuted = Color(0xFF7E8594)
+private val DriftAccent = Color(0xFF7AA2F7)
+private val DriftFill = Color(0xFF2A2E39)
 
 fun formatShortModelName(modelId: String): String {
     val lower = modelId.lowercase()
@@ -60,15 +59,10 @@ fun formatShortModelName(modelId: String): String {
         lower.contains("3.8") -> "gemini-3.8"
         lower.contains("gemini-3") || lower.contains("gemini-3.0") -> "gemini-3"
         lower.contains("2.5") -> "gemini-2.5"
-        lower.contains("sonnet") -> "sonnet-4.6"
-        lower.contains("opus") -> "opus-4.6"
+        lower.contains("sonnet") -> "claude-sonnet"
+        lower.contains("opus") -> "claude-opus"
         lower.contains("gpt-oss") || lower.contains("120b") -> "gpt-oss-120b"
-        else -> {
-            val cleaned = lower
-                .replace(Regex("-(high|medium|low|thinking|preview)"), "")
-                .replace(Regex("-flash.*"), "")
-            cleaned.ifBlank { modelId }
-        }
+        else -> modelId.take(12)
     }
 }
 
@@ -99,15 +93,19 @@ fun PromptInputBar(
     }
     val canSend = textInput.isNotBlank() || pendingAttachments.isNotEmpty()
 
-    val effortFraction = when (selectedEffort) {
-        EffortLevel.LOW -> 0.20f
-        EffortLevel.MEDIUM -> 0.40f
-        EffortLevel.HIGH -> 0.60f
-        EffortLevel.XHIGH -> 0.80f
-        EffortLevel.MAX -> 1.00f
+    val supportsEffort = selectedModel.contains("3.8")
+    val targetFraction = if (supportsEffort) {
+        when (selectedEffort) {
+            EffortLevel.LOW -> 0.33f
+            EffortLevel.MEDIUM -> 0.66f
+            EffortLevel.HIGH -> 1.00f
+        }
+    } else {
+        0.0f
     }
+
     val animatedFraction by animateFloatAsState(
-        targetValue = effortFraction,
+        targetValue = targetFraction,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "effortProgress"
     )
@@ -115,10 +113,10 @@ fun PromptInputBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(SurfaceDark)
-            .border(1.dp, BorderDark, RoundedCornerShape(20.dp))
-            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(DriftCard)
+            .border(1.dp, DriftBorder, RoundedCornerShape(8.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         // Horizontal strip of attached buffer items
         if (pendingAttachments.isNotEmpty()) {
@@ -127,29 +125,32 @@ fun PromptInputBar(
                 onRemoveAttachment = onRemoveAttachment,
                 onClickAttachment = onClickAttachment
             )
+            Spacer(modifier = Modifier.height(6.dp))
         }
 
-        // Control chips: Model selection
+        // Control chips: Model selection pill
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(bottom = 8.dp)
+            modifier = Modifier.padding(bottom = 6.dp)
         ) {
-            // Model Pill with effort progress fill
+            // Model Pill with effort progress fill (lighter gray from left to right)
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(SurfaceVariantDark)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(DriftCardHi)
                     .drawWithContent {
-                        val progressWidth = size.width * animatedFraction
-                        drawRect(
-                            color = Color(0xFF323238),
-                            size = androidx.compose.ui.geometry.Size(progressWidth, size.height)
-                        )
+                        if (supportsEffort && animatedFraction > 0f) {
+                            val progressWidth = size.width * animatedFraction
+                            drawRect(
+                                color = DriftFill,
+                                size = androidx.compose.ui.geometry.Size(progressWidth, size.height)
+                            )
+                        }
                         drawContent()
                     }
-                    .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
+                    .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
                     .clickable { onOpenModelSheet() }
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically
@@ -157,39 +158,40 @@ fun PromptInputBar(
                     Icon(
                         imageVector = Icons.Default.Layers,
                         contentDescription = null,
-                        tint = GeminiCyan,
-                        modifier = Modifier.size(13.dp)
+                        tint = DriftAccent,
+                        modifier = Modifier.size(12.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = formatShortModelName(selectedModel),
-                        color = TextPrimary,
-                        fontSize = 11.sp,
+                        color = DriftText,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium
                     )
                 }
             }
         }
 
-        // Prompt input field and action button
+        // Prompt input field and action buttons
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
-            // Dedicated Paperclip / Buffer attachment button
+            // Attachment paperclip button (Drift Shell R_SMALL=5dp)
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(if (pendingAttachments.isNotEmpty()) GeminiCyan.copy(alpha = 0.2f) else SurfaceVariantDark)
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(if (pendingAttachments.isNotEmpty()) DriftAccent.copy(alpha = 0.15f) else DriftCardHi)
+                    .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
                     .clickable { onAttachClick() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.AttachFile,
                     contentDescription = stringResource(R.string.attach_file),
-                    tint = if (pendingAttachments.isNotEmpty()) GeminiCyan else TextPrimary,
-                    modifier = Modifier.size(20.dp)
+                    tint = if (pendingAttachments.isNotEmpty()) DriftAccent else DriftText,
+                    modifier = Modifier.size(16.dp)
                 )
             }
 
@@ -199,11 +201,11 @@ fun PromptInputBar(
                 value = textInput,
                 onValueChange = { updateTextInput(it) },
                 textStyle = TextStyle(
-                    color = TextPrimary,
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp
+                    color = DriftText,
+                    fontSize = 14.5.sp,
+                    lineHeight = 19.sp
                 ),
-                cursorBrush = SolidColor(GeminiBlue),
+                cursorBrush = SolidColor(DriftAccent),
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = 8.dp),
@@ -211,39 +213,40 @@ fun PromptInputBar(
                     if (textInput.isEmpty()) {
                         Text(
                             text = if (pendingAttachments.isNotEmpty()) stringResource(R.string.prompt_hint_with_attachments) else stringResource(R.string.prompt_hint),
-                            color = TextMuted,
-                            fontSize = 15.sp
+                            color = DriftMuted,
+                            fontSize = 14.sp
                         )
                     }
                     innerTextField()
                 }
             )
 
-            // Send / Stop button
+            // Send / Stop button (Drift Shell R_SMALL=5dp)
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(5.dp))
                     .background(
-                        if (isStreaming) Color(0xFFEF4444)
-                        else if (canSend) GeminiBlue
-                        else Color(0xFF1E1E1E)
+                        if (isStreaming) Color(0xFFDC4646)
+                        else if (canSend) DriftAccent
+                        else DriftCardHi
                     )
-                .clickable {
-                    if (isStreaming) {
-                        onCancelStreaming()
-                    } else if (canSend) {
-                        onSendMessage(textInput, pendingAttachments)
-                        updateTextInput("")
-                    }
-                },
+                    .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                    .clickable {
+                        if (isStreaming) {
+                            onCancelStreaming()
+                        } else if (canSend) {
+                            onSendMessage(textInput, pendingAttachments)
+                            updateTextInput("")
+                        }
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = if (isStreaming) Icons.Default.Stop else Icons.Default.ArrowUpward,
                     contentDescription = if (isStreaming) stringResource(R.string.stop) else stringResource(R.string.send),
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp)
+                    tint = if (isStreaming) Color.White else if (canSend) Color(0xFF0A0B0E) else DriftMuted,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

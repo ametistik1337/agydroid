@@ -60,23 +60,22 @@ data class ChatMessage(
     val isStreaming: Boolean = false
 ) {
     val safeAttachments: List<BufferItem>
-        get() = attachments ?: emptyList()
+        get() = (attachments as List<BufferItem>?) ?: emptyList()
     val safeToolCalls: List<ToolCallInfo>
-        get() = toolCalls ?: emptyList()
+        get() = (toolCalls as List<ToolCallInfo>?) ?: emptyList()
 }
 
 data class ModelOption(
     val id: String,
     val displayName: String,
-    val description: String
+    val description: String,
+    val supportsEffort: Boolean = false
 )
 
-enum class EffortLevel(val flagValue: String, val label: String) {
-    LOW("low", "Low"),
-    MEDIUM("medium", "Medium"),
-    HIGH("high", "High"),
-    XHIGH("xhigh", "Extra High"),
-    MAX("max", "Maximum")
+enum class EffortLevel(val flagValue: String, val label: String, val fraction: Float) {
+    LOW("low", "Low", 0.33f),
+    MEDIUM("medium", "Medium", 0.66f),
+    HIGH("high", "High", 1.0f)
 }
 
 data class GoogleAccount(

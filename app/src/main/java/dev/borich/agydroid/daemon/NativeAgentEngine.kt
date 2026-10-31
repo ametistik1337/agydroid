@@ -251,9 +251,15 @@ Guidelines:
             var promptTokens = 0
             var candidateTokens = 0
 
+            val effectiveModel = if (model.startsWith("gemini-3.8") && !model.endsWith("-low") && !model.endsWith("-medium") && !model.endsWith("-high")) {
+                "gemini-3.8-flash-${effort.flagValue}"
+            } else {
+                model
+            }
+
             // Stream one turn from Google Cloud Code
             client.streamGenerateContent(
-                model = model,
+                model = effectiveModel,
                 contents = conversationContents,
                 tools = toolDefs,
                 systemInstruction = SYSTEM_PROMPT

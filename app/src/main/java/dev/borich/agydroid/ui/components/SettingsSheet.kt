@@ -197,9 +197,9 @@ fun SettingsSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(colors.surfaceVariant)
-                    .border(1.dp, monetContainerBorder, RoundedCornerShape(14.dp))
+                    .border(1.dp, monetContainerBorder, RoundedCornerShape(8.dp))
                     .clickable(enabled = isMonetSupported) {
                         onDynamicColorChange(!settings.dynamicColor)
                     }
@@ -262,9 +262,9 @@ fun SettingsSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(colors.surfaceVariant)
-                    .border(1.dp, notifyContainerBorder, RoundedCornerShape(14.dp))
+                    .border(1.dp, notifyContainerBorder, RoundedCornerShape(8.dp))
                     .clickable {
                         onNotifyOnCompletionChange(!settings.notifyOnCompletion)
                     }
@@ -366,9 +366,9 @@ private fun LanguageOptionCard(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(if (isSelected) GeminiCyan.copy(alpha = 0.12f) else colors.surfaceVariant)
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -414,9 +414,9 @@ private fun ThemeOptionCard(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(if (isSelected) GeminiCyan.copy(alpha = 0.12f) else colors.surfaceVariant)
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally

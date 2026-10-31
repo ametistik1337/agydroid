@@ -15,47 +15,58 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import dev.borich.agydroid.settings.AppTheme
 
-// AMOLED Black Theme: Pure Black (#000000) and ultra-deep surfaces
-val BgDark = Color(0xFF000000)
-val SurfaceDark = Color(0xFF080808)
-val SurfaceVariantDark = Color(0xFF121212)
-val BorderDark = Color(0xFF1E1E1E)
+// Drift Shell RS Design System Palette (from drift-shell-rs DESIGN.md)
+val DriftBg = Color(0xFF0A0B0E)       // panel: deep graphite, 0.97 opacity
+val DriftCard = Color(0xFF13151A)     // card: panels, buttons, cards
+val DriftCardHi = Color(0xFF191C24)   // card_hi: nested cards, active segments
+val DriftBorder = Color(0xFF23262E)   // line: 1px crisp borders
+val DriftText = Color(0xFFE8EAF0)     // text: primary white/silver
+val DriftMuted = Color(0xFF7E8594)    // muted: secondary labels, hints
+val DriftAccent = Color(0xFF7AA2F7)   // accent: nordic blue accent
+val DriftOnAccent = Color(0xFF0A0B0E) // on_accent: dark text on accent
+val DriftDanger = Color(0xFFDC4646)   // danger: red for errors/stops
+
+// Theme mapping: Drift Shell RS defaults
+val BgDark = DriftBg
+val SurfaceDark = DriftCard
+val SurfaceVariantDark = DriftCardHi
+val BorderDark = DriftBorder
 
 // Light Theme colors
-val BgLight = Color(0xFFF8FAFC)
+val BgLight = Color(0xFFF4F5F8)
 val SurfaceLight = Color(0xFFFFFFFF)
-val SurfaceVariantLight = Color(0xFFF1F5F9)
-val BorderLight = Color(0xFFE2E8F0)
+val SurfaceVariantLight = Color(0xFFE8EBF2)
+val BorderLight = Color(0xFFD3D7E3)
 
-val GeminiBlue = Color(0xFF3B82F6)
-val GeminiPurple = Color(0xFF8B5CF6)
-val GeminiCyan = Color(0xFF06B6D4)
-val GeminiAmber = Color(0xFFF59E0B)
+val GeminiBlue = DriftAccent
+val GeminiPurple = Color(0xFFBB9AF7)
+val GeminiCyan = DriftAccent
+val GeminiAmber = Color(0xFFE0AF68)
 
-val TextPrimary = Color(0xFFFFFFFF)
-val TextSecondary = Color(0xFFA1A1AA)
-val TextMuted = Color(0xFF71717A)
+val TextPrimary = DriftText
+val TextSecondary = DriftMuted
+val TextMuted = DriftMuted
 
 val TextPrimaryLight = Color(0xFF0F172A)
 val TextSecondaryLight = Color(0xFF475569)
 val TextMutedLight = Color(0xFF94A3B8)
 
 val GeminiGradient = Brush.horizontalGradient(
-    colors = listOf(GeminiBlue, GeminiPurple, GeminiCyan)
+    colors = listOf(DriftAccent, Color(0xFFBB9AF7), DriftAccent)
 )
 
 val DarkColorScheme = darkColorScheme(
-    primary = GeminiBlue,
-    secondary = GeminiPurple,
-    tertiary = GeminiCyan,
-    background = BgDark,
-    surface = SurfaceDark,
-    surfaceVariant = SurfaceVariantDark,
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onBackground = TextPrimary,
-    onSurface = TextPrimary,
-    outline = BorderDark
+    primary = DriftAccent,
+    secondary = DriftCardHi,
+    tertiary = DriftAccent,
+    background = DriftBg,
+    surface = DriftCard,
+    surfaceVariant = DriftCardHi,
+    onPrimary = DriftOnAccent,
+    onSecondary = DriftText,
+    onBackground = DriftText,
+    onSurface = DriftText,
+    outline = DriftBorder
 )
 
 val LightColorScheme = lightColorScheme(

@@ -155,9 +155,9 @@ fun BufferAttachmentStrip(
         attachments.forEach { item ->
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(SurfaceVariantDark)
-                    .border(1.dp, BorderDark, RoundedCornerShape(16.dp))
+                    .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
                     .then(
                         if (onClickAttachment != null) {
                             Modifier.clickable { onClickAttachment(item) }
@@ -176,13 +176,13 @@ fun BufferAttachmentStrip(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(26.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(5.dp))
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .size(26.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(5.dp))
                             .background(getFileTypeColor(item.fileType).copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -259,16 +259,16 @@ fun BufferItemCard(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(8.dp))
                 .background(SurfaceDark)
-                .border(1.dp, BorderDark, RoundedCornerShape(16.dp))
+                .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
                 .clickable { onClickPreview(item) }
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(190.dp)
-                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                    .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
                     .background(Color(0xFF0A0C10))
             ) {
                 val imageSource = remember(item.path, item.uriString) {
@@ -290,9 +290,9 @@ fun BufferItemCard(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(10.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(5.dp))
                         .background(Color(0xD90A0C10))
-                        .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+                        .border(1.dp, BorderDark, RoundedCornerShape(5.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -408,9 +408,9 @@ fun BufferItemCard(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(8.dp))
                 .background(SurfaceDark)
-                .border(1.dp, BorderDark, RoundedCornerShape(16.dp))
+                .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
                 .clickable { onClickPreview(item) }
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -419,9 +419,9 @@ fun BufferItemCard(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(5.dp))
                     .background(accentColor.copy(alpha = 0.10f))
-                    .border(1.dp, accentColor.copy(alpha = 0.20f), RoundedCornerShape(12.dp)),
+                    .border(1.dp, accentColor.copy(alpha = 0.20f), RoundedCornerShape(5.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -563,7 +563,7 @@ fun BufferDrawer(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SurfaceDark,
         scrimColor = Color.Black.copy(alpha = 0.70f),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
         dragHandle = {
             BottomSheetDefaults.DragHandle(color = BorderDark)
         },
@@ -595,9 +595,9 @@ fun BufferDrawer(
                     Spacer(modifier = Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(5.dp))
                             .background(SurfaceVariantDark)
-                            .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+                            .border(1.dp, BorderDark, RoundedCornerShape(5.dp))
                             .padding(horizontal = 7.dp, vertical = 2.dp)
                     ) {
                         Text(
@@ -642,9 +642,9 @@ fun BufferDrawer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(140.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .background(SurfaceVariantDark)
-                        .border(1.dp, BorderDark, RoundedCornerShape(16.dp)),
+                        .border(1.dp, BorderDark, RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -816,9 +816,9 @@ fun BufferPreviewDialog(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(Color.Black)
-                                    .border(1.dp, BorderDark, RoundedCornerShape(16.dp)),
+                                    .border(1.dp, BorderDark, RoundedCornerShape(8.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 val imageSource = remember(item.path, item.uriString) {
@@ -842,9 +842,9 @@ fun BufferPreviewDialog(
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(SurfaceDark)
-                                    .border(1.dp, BorderDark, RoundedCornerShape(16.dp))
+                                    .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
                             ) {
                                 // Toolbar
                                 Row(
@@ -903,9 +903,9 @@ fun BufferPreviewDialog(
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(SurfaceDark)
-                                    .border(1.dp, BorderDark, RoundedCornerShape(16.dp))
+                                    .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
                                     .padding(12.dp)
                             ) {
                                 Text(
@@ -972,9 +972,9 @@ fun BufferPreviewDialog(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(SurfaceDark)
-                                    .border(1.dp, BorderDark, RoundedCornerShape(16.dp)),
+                                    .border(1.dp, BorderDark, RoundedCornerShape(8.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(

@@ -68,9 +68,9 @@ fun ThinkingCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(SurfaceDark)
-            .border(1.dp, BorderDark, RoundedCornerShape(12.dp))
+            .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
             .padding(10.dp)
     ) {
         Row(

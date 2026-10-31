@@ -60,7 +60,7 @@ fun AttachmentSourceSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SurfaceDark,
         scrimColor = Color.Black.copy(alpha = 0.70f),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
         dragHandle = {
             BottomSheetDefaults.DragHandle(
                 color = BorderDark
@@ -148,9 +148,9 @@ fun AttachmentSquareCard(
     Box(
         modifier = modifier
             .aspectRatio(0.92f)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(SurfaceVariantDark)
-            .border(1.dp, BorderDark, RoundedCornerShape(16.dp))
+            .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(12.dp),
         contentAlignment = Alignment.Center
@@ -162,9 +162,9 @@ fun AttachmentSquareCard(
             Box(
                 modifier = Modifier
                     .size(46.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(5.dp))
                     .background(accentColor.copy(alpha = 0.10f))
-                    .border(1.dp, accentColor.copy(alpha = 0.20f), RoundedCornerShape(14.dp)),
+                    .border(1.dp, accentColor.copy(alpha = 0.20f), RoundedCornerShape(5.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

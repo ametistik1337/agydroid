@@ -115,13 +115,27 @@ class AgyCloudCodeClient(
         }
 
         fun filterAndSortModels(models: List<ModelOption>): List<ModelOption> {
-            return models
-                .filter { model ->
-                    !isInternalOrService(model.id) && getModelRelevanceRank(model.id, model.displayName) != null
-                }
-                .sortedBy { model ->
-                    getModelRelevanceRank(model.id, model.displayName) ?: Int.MAX_VALUE
-                }
+            val list = mutableListOf<ModelOption>()
+            val hasGemini38 = models.any { it.id.contains("3.8") }
+            if (hasGemini38) {
+                list.add(ModelOption("gemini-3.8-flash", "Gemini 3.8 Flash", "Флагманский агент с настраиваемым уровнем рассуждений", supportsEffort = true))
+            }
+            if (models.any { it.id.contains("gemini-3-flash") || it.id.contains("gemini-3.0-flash") }) {
+                list.add(ModelOption("gemini-3-flash", "Gemini 3 Flash", "Быстрая мультимодальная модель", supportsEffort = false))
+            }
+            if (models.any { it.id.contains("2.5") }) {
+                list.add(ModelOption("gemini-2.5-flash-thinking", "Gemini 2.5 Flash Thinking", "Модель с глубокими рассуждениями", supportsEffort = false))
+            }
+            if (models.any { it.id.contains("sonnet") }) {
+                list.add(ModelOption("claude-sonnet-4-6", "Claude Sonnet 4.6 (Thinking)", "Anthropic агентская модель", supportsEffort = false))
+            }
+            if (models.any { it.id.contains("opus") }) {
+                list.add(ModelOption("claude-opus-4-6-thinking", "Claude Opus 4.6 (Thinking)", "Глубокая архитектурная модель", supportsEffort = false))
+            }
+            if (models.any { it.id.contains("gpt-oss") || it.id.contains("120b") }) {
+                list.add(ModelOption("gpt-oss-120b-medium", "GPT-OSS 120B (Medium)", "Открытая базовая агентская модель", supportsEffort = false))
+            }
+            return if (list.isNotEmpty()) list else AgyProcessManager.FALLBACK_MODELS
         }
     }
 
