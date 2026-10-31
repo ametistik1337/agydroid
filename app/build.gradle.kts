@@ -88,6 +88,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:okhttp-sse:4.12.0")
 
+    // Chrome Custom Tabs for seamless Google OAuth
+    implementation("androidx.browser:browser:1.8.0")
+
     // Libsu (TopJohnWu) for robust root shell integration
     implementation("com.github.topjohnwu.libsu:core:5.2.2")
     implementation("com.github.topjohnwu.libsu:io:5.2.2")

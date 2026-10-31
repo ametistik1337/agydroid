@@ -31,7 +31,7 @@ class AgyProcessManager(
         const val DBUS_SOCK = ""
         const val SSL_CERT = ""
 
-        // Authoritative fallback models matching user screenshot and Cloud Code catalog
+        // Authoritative models matching Cloud Code API and agy reverse catalog
         val FALLBACK_MODELS = listOf(
             ModelOption(
                 id = "gemini-3.8-flash",
@@ -50,7 +50,7 @@ class AgyProcessManager(
                 isUnavailable = false
             ),
             ModelOption(
-                id = "claude-opus-4-6",
+                id = "claude-opus-4-6-thinking",
                 displayName = "Claude Opus 4.6 (Thinking)",
                 description = "Anthropic флагманская reasoning-модель максимальной мощности",
                 supportsEffort = false,
@@ -58,7 +58,7 @@ class AgyProcessManager(
                 isUnavailable = false
             ),
             ModelOption(
-                id = "gpt-oss-120b",
+                id = "gpt-oss-120b-medium",
                 displayName = "GPT-OSS 120B (Medium)",
                 description = "Открытая архитектура высокой плотности с reasoning",
                 supportsEffort = false,
@@ -66,12 +66,12 @@ class AgyProcessManager(
                 isUnavailable = false
             ),
             ModelOption(
-                id = "gemini-4-argon",
-                displayName = "Gemini 4 Argon",
-                description = "Модель нового поколения в закрытом тестировании",
+                id = "gemini-2.5-pro",
+                displayName = "Gemini 2.5 Pro",
+                description = "Google продвинутая модель с глубоким анализом",
                 supportsEffort = false,
                 isNotice = false,
-                isUnavailable = true
+                isUnavailable = false
             )
         )
 

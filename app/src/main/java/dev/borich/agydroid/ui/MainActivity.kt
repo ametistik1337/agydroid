@@ -143,6 +143,8 @@ class MainActivity : ComponentActivity() {
             window.isStatusBarContrastEnforced = false
         }
 
+        handleAuthRedirect(intent)
+
         // Start Foreground Service
         startService(Intent(this, AgyDaemonService::class.java))
 
@@ -153,6 +155,22 @@ class MainActivity : ComponentActivity() {
                 dynamicColor = settings.dynamicColor
             ) {
                 MainScreen(viewModel = viewModel)
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAuthRedirect(intent)
+    }
+
+    private fun handleAuthRedirect(intent: Intent?) {
+        val dataUri = intent?.data ?: return
+        val uriStr = dataUri.toString()
+        if (uriStr.contains("code=") || uriStr.contains("/oauth-callback")) {
+            viewModel.confirmManualOAuthCode(uriStr) {
+                Toast.makeText(this, "Вход выполнен через Google", Toast.LENGTH_SHORT).show()
             }
         }
     }

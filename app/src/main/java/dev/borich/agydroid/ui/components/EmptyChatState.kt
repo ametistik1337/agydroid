@@ -1,8 +1,8 @@
 package dev.borich.agydroid.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,19 +27,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.borich.agydroid.R
 import dev.borich.agydroid.ui.theme.LocalAppColors
 
 /**
- * Terminal-aesthetic empty state for new chat sessions.
- * Follows Drift Shell RS & Emil Kowalski design standards:
- * Scandinavian minimalism, strict R=8dp, 1px borders, monospace typography, tactile feedback.
+ * Empty chat screen built according to Drift Shell RS design specification:
+ * Pure terminal minimalism, centered layout, no bulky cards or nested containers,
+ * crisp 1px borders, monospace typography, and spring tactile feedback on hints.
  */
 @Composable
 fun EmptyChatState(
@@ -47,154 +45,95 @@ fun EmptyChatState(
     onSelectHint: (String) -> Unit = {}
 ) {
     val colors = LocalAppColors.current
-    val cardShape = RoundedCornerShape(8.dp)
 
-    Box(
-        modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Column(
+        // Minimal monochrome emblem (36dp, R_SMALL=5dp)
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(cardShape)
+                .size(36.dp)
+                .clip(RoundedCornerShape(5.dp))
                 .background(colors.surface)
-                .border(1.dp, colors.border, cardShape)
-                .padding(20.dp)
+                .border(1.dp, colors.border, RoundedCornerShape(5.dp)),
+            contentAlignment = Alignment.Center
         ) {
-            // Header: Minimalist Emblem + Title + Terminal Tag
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(cardShape)
-                        .background(colors.surfaceVariant)
-                        .border(1.dp, colors.border, cardShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    SuperswagAvatar(
-                        size = 22.dp,
-                        tint = colors.accent
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "agydroid",
-                            color = colors.textPrimary,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = (-0.5).sp
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .clip(cardShape)
-                                .background(colors.surfaceVariant)
-                                .border(1.dp, colors.border, cardShape)
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.empty_state_tag),
-                                color = colors.textSecondary,
-                                fontSize = 10.5.sp,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    Text(
-                        text = stringResource(R.string.engine_version, "0.1.0"),
-                        color = colors.textMuted,
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Thin 1px separator
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(colors.border)
+            SuperswagAvatar(
+                size = 20.dp,
+                tint = colors.textMuted
             )
+        }
 
-            Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-            // Monospace slogan / hint
-            Text(
-                text = stringResource(R.string.empty_state_slogan),
-                color = colors.textSecondary,
-                fontSize = 12.5.sp,
-                fontFamily = FontFamily.Monospace,
-                lineHeight = 18.sp
-            )
+        // Monospace terminal wordmark
+        Text(
+            text = "antigravity",
+            color = colors.textPrimary,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = (-0.3).sp
+        )
 
-            Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
-            // Quick Start section label
-            Text(
-                text = stringResource(R.string.empty_quick_start_title),
-                color = colors.textMuted,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace
-            )
+        // Minimalist status line
+        Text(
+            text = "сеанс готов к работе",
+            color = colors.textMuted,
+            fontSize = 11.5.sp,
+            fontFamily = FontFamily.Monospace
+        )
 
-            Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-            // Quick Start Suggestions
-            val hintItems = listOf(
-                stringResource(R.string.empty_hint_code),
-                stringResource(R.string.empty_hint_research),
-                stringResource(R.string.empty_hint_logs)
-            )
+        // Compact prompt pills (R_SMALL = 5dp, 1px line border)
+        val hints = listOf(
+            "написать код скрипта или утилиты",
+            "найти ошибку в кодовой базе",
+            "объяснить архитектуру и логи"
+        )
 
-            Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                hintItems.forEach { hint ->
-                    QuickStartHintChip(
-                        hintText = hint,
-                        onClick = { onSelectHint(hint) }
-                    )
-                }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            hints.forEach { hint ->
+                DriftTerminalHintChip(
+                    hint = hint,
+                    onClick = { onSelectHint(hint) }
+                )
             }
         }
     }
 }
 
 /**
- * Tactical quick-start hint chip with scale-on-press feedback (Emil Kowalski standard).
+ * Minimalist prompt chip with spring tactile feedback (Emil Kowalski / Drift Shell RS standard).
  */
 @Composable
-private fun QuickStartHintChip(
-    hintText: String,
+private fun DriftTerminalHintChip(
+    hint: String,
     onClick: () -> Unit
 ) {
     val colors = LocalAppColors.current
-    val chipShape = RoundedCornerShape(8.dp)
+    val chipShape = RoundedCornerShape(5.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.97f else 1f,
-        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
-        label = "hintScale"
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.75f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "chipScale"
     )
 
     Row(
@@ -205,7 +144,7 @@ private fun QuickStartHintChip(
                 scaleY = scale
             }
             .clip(chipShape)
-            .background(colors.surfaceVariant)
+            .background(colors.surface)
             .border(1.dp, colors.border, chipShape)
             .clickable(
                 interactionSource = interactionSource,
@@ -218,7 +157,7 @@ private fun QuickStartHintChip(
         Text(
             text = ">",
             color = colors.accent,
-            fontSize = 12.sp,
+            fontSize = 11.5.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold
         )
@@ -226,9 +165,9 @@ private fun QuickStartHintChip(
         Spacer(modifier = Modifier.width(8.dp))
 
         Text(
-            text = hintText,
+            text = hint,
             color = colors.textPrimary,
-            fontSize = 12.sp,
+            fontSize = 11.5.sp,
             fontFamily = FontFamily.Monospace,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

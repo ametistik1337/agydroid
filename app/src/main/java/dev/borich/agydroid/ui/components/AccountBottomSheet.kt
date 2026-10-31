@@ -107,17 +107,29 @@ fun AccountBottomSheet(
         localErrorMessage = null
         val openBrowser = { url: String ->
             try {
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
+                val customTabsIntent = androidx.browser.customtabs.CustomTabsIntent.Builder()
+                    .setShowTitle(true)
+                    .build()
+                customTabsIntent.launchUrl(context, Uri.parse(url))
                 Toast.makeText(
                     context,
                     context.getString(R.string.oauth_toast_instruction),
                     Toast.LENGTH_SHORT
                 ).show()
             } catch (e: Exception) {
-                localErrorMessage = "Не удалось открыть браузер: ${e.message}"
+                try {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.oauth_toast_instruction),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } catch (e2: Exception) {
+                    localErrorMessage = "Не удалось открыть браузер: ${e2.message}"
+                }
             }
         }
 
@@ -295,17 +307,29 @@ fun AccountBottomSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Локальный сервер ожидает ответ браузера",
-                                color = colors.textMuted,
-                                fontSize = 11.sp
-                            )
+                            val currentAuthUrl = (if (viewModel != null) viewModel.activeOAuthSession?.authUrl else null)
+                                ?: activeOAuthSession?.authUrl
+                                ?: AgyAccountManager.buildOAuthUrl()
+
+                            TextButton(
+                                onClick = {
+                                    clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(currentAuthUrl))
+                                    Toast.makeText(context, "Ссылка авторизации скопирована", Toast.LENGTH_SHORT).show()
+                                }
+                            ) {
+                                Text(
+                                    text = "Скопировать ссылку",
+                                    color = colors.accent,
+                                    fontSize = 12.sp
+                                )
+                            }
+
                             TextButton(
                                 onClick = { cancelOAuth() }
                             ) {
                                 Text(
                                     text = stringResource(R.string.cancel),
-                                    color = colors.accent,
+                                    color = colors.textMuted,
                                     fontSize = 12.sp
                                 )
                             }
@@ -680,20 +704,7 @@ fun AccountBottomSheet(
                     Button(
                         onClick = {
                             showAddDialog = true
-                            try {
-                                val oauthUrl = AgyAccountManager.buildOAuthUrl()
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(oauthUrl)).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                }
-                                context.startActivity(intent)
-                                Toast.makeText(
-                                    context,
-                                    context.getString(R.string.oauth_toast_instruction),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            } catch (e: Exception) {
-                                localErrorMessage = "Не удалось открыть браузер: ${e.message}"
-                            }
+                            startOAuth()
                         },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.accent,

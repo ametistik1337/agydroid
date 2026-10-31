@@ -286,17 +286,18 @@ class AgyAccountManager {
             return try {
                 val s = ServerSocket()
                 s.reuseAddress = true
-                // Dual-stack wildcard binding: accepts connections on both 127.0.0.1 (IPv4) and [::1] (IPv6 localhost)
+                // Wildcard binding: accepts connections on 127.0.0.1 (IPv4) and [::1] (IPv6)
                 s.bind(InetSocketAddress(preferred))
                 Pair(s, preferred)
             } catch (e: Exception) {
-                Log.w(TAG, "Could not bind to preferred port $preferred, falling back to dynamic port", e)
+                Log.w(TAG, "Could not bind wildcard port $preferred, trying 127.0.0.1", e)
                 try {
                     val s = ServerSocket()
                     s.reuseAddress = true
-                    s.bind(InetSocketAddress(0))
-                    Pair(s, s.localPort)
+                    s.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), preferred))
+                    Pair(s, preferred)
                 } catch (e2: Exception) {
+                    Log.w(TAG, "Could not bind preferred port $preferred, falling back to dynamic port", e2)
                     val s = ServerSocket(0)
                     Pair(s, s.localPort)
                 }

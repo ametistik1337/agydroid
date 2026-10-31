@@ -39,12 +39,15 @@ class AgyCloudCodeClient(
 
         fun isInternalOrService(modelId: String): Boolean {
             val lower = modelId.lowercase()
-            return lower.startsWith("tab_jump") ||
+            return lower.startsWith("tab_") ||
                     lower.startsWith("chat_") ||
                     lower.startsWith("audio_") ||
                     lower.startsWith("mquery_") ||
+                    lower.startsWith("exp_") ||
                     lower.contains("tab_jump") ||
-                    lower.contains("mquery")
+                    lower.contains("mquery") ||
+                    lower.contains("image") ||
+                    lower.contains("flash-lite")
         }
 
         fun getModelRelevanceRank(id: String, displayName: String = ""): Int {
@@ -52,44 +55,26 @@ class AgyCloudCodeClient(
             val lowerName = displayName.lowercase()
 
             if (lowerId.contains("argon") || lowerName.contains("argon")) return 99
-            if ((lowerId.contains("3.8") && lowerId.contains("flash")) ||
-                (lowerName.contains("3.8") && lowerName.contains("flash"))) {
-                return 10
-            }
-            if ((lowerId.contains("3.8") && lowerId.contains("pro")) ||
-                (lowerName.contains("3.8") && lowerName.contains("pro"))) {
-                return 15
-            }
-            if (lowerId.contains("sonnet") || lowerName.contains("sonnet")) {
-                return 20
-            }
-            if (lowerId.contains("opus") || lowerName.contains("opus")) {
-                return 30
-            }
-            if (lowerId.contains("gpt-oss") || lowerId.contains("120b") || lowerName.contains("gpt-oss")) {
-                return 40
-            }
-            return 50
+            if (lowerId.contains("3.8") && lowerId.contains("flash")) return 1
+            if (lowerId.contains("sonnet")) return 2
+            if (lowerId.contains("opus")) return 3
+            if (lowerId.contains("gpt-oss") || lowerId.contains("120b")) return 4
+            if (lowerId.contains("2.5") && lowerId.contains("pro")) return 5
+            if (lowerId.contains("3.8") && lowerId.contains("pro")) return 6
+            return 10
         }
 
         fun cleanDisplayName(id: String, rawDisplayName: String): String {
             val lowerId = id.lowercase()
             val lowerName = rawDisplayName.lowercase()
-            if (rawDisplayName.isNotBlank() && rawDisplayName != id &&
-                !lowerName.startsWith("gemini-") && !lowerName.startsWith("claude-") && !lowerName.startsWith("gpt-")) {
-                return rawDisplayName
-            }
             return when {
                 lowerId.contains("argon") || lowerName.contains("argon") -> "Gemini 4 Argon"
-                (lowerId.contains("opus") || lowerName.contains("opus")) && (lowerId.contains("4") || lowerName.contains("4")) -> "Claude Opus 4.6 (Thinking)"
-                (lowerId.contains("sonnet") || lowerName.contains("sonnet")) && (lowerId.contains("4") || lowerName.contains("4")) -> "Claude Sonnet 4.6 (Thinking)"
-                lowerId.contains("gpt-oss") || lowerId.contains("120b") || lowerName.contains("gpt-oss") -> "GPT-OSS 120B (Medium)"
-                lowerId.contains("3.8") && lowerId.contains("pro") -> "Gemini 3.8 Pro"
-                lowerId.contains("3.8") -> "Gemini 3.8 Flash"
-                (lowerId.contains("3-7") || lowerId.contains("3.7")) && lowerId.contains("sonnet") -> "Claude 3.7 Sonnet"
-                (lowerId.contains("3-5") || lowerId.contains("3.5")) && lowerId.contains("sonnet") -> "Claude 3.5 Sonnet"
                 lowerId.contains("sonnet") -> "Claude Sonnet 4.6 (Thinking)"
                 lowerId.contains("opus") -> "Claude Opus 4.6 (Thinking)"
+                lowerId.contains("gpt-oss") || lowerId.contains("120b") -> "GPT-OSS 120B (Medium)"
+                lowerId.contains("3.8") && lowerId.contains("flash") -> "Gemini 3.8 Flash"
+                lowerId.contains("3.8") && lowerId.contains("pro") -> "Gemini 3.8 Pro"
+                lowerId.contains("2.5") && lowerId.contains("pro") -> "Gemini 2.5 Pro"
                 else -> rawDisplayName.ifBlank { id }
             }
         }
@@ -359,17 +344,53 @@ class AgyCloudCodeClient(
                 val body = resp.body?.string() ?: return@withContext AgyProcessManager.FALLBACK_MODELS
                 val root = JsonParser.parseString(body).asJsonObject
 
+                val excludedIds = mutableSetOf<String>()
+                val exclusionKeys = listOf(
+                    "tabModelIds",
+                    "commandModelIds",
+                    "mqueryModelIds",
+                    "imageGenerationModelIds",
+                    "audioTranscriptionModelIds",
+                    "deprecatedModelIds"
+                )
+                for (key in exclusionKeys) {
+                    if (root.has(key) && root.get(key).isJsonArray) {
+                        for (el in root.getAsJsonArray(key)) {
+                            excludedIds.add(el.asString.trim())
+                        }
+                    }
+                }
+
                 val modelsList = mutableListOf<ModelOption>()
 
                 fun parseModelEntry(id: String, mObj: JsonObject): ModelOption? {
-                    val cleanId = id.removePrefix("models/")
+                    val cleanId = id.removePrefix("models/").trim()
+                    if (cleanId.isEmpty()) return null
+                    if (excludedIds.contains(cleanId)) return null
                     if (isInternalOrService(cleanId)) return null
 
                     val rawName = mObj.get("displayName")?.asString
                         ?: mObj.get("name")?.asString
-                        ?: cleanId
-                    val desc = mObj.get("description")?.asString ?: "Google Cloud Code model"
+                        ?: ""
+                    if (rawName.equals("None", ignoreCase = true) || rawName.isBlank()) {
+                        // In agy reverse, models without a valid displayName are internal testbeds
+                        return null
+                    }
+
+                    // Collapse 3.8 flash effort variants into single model
+                    if (cleanId.startsWith("gemini-3.8-flash-") || cleanId == "gemini-3.8-flash") {
+                        return ModelOption(
+                            id = "gemini-3.8-flash",
+                            displayName = "Gemini 3.8 Flash",
+                            description = "Google флагманская мультимодальная модель с рассуждениями",
+                            supportsEffort = true,
+                            isNotice = false,
+                            isUnavailable = false
+                        )
+                    }
+
                     val displayName = cleanDisplayName(cleanId, rawName)
+                    val desc = mObj.get("description")?.asString ?: "Google Cloud Code model"
 
                     val lowerId = cleanId.lowercase()
                     val lowerName = displayName.lowercase()

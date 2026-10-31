@@ -65,18 +65,17 @@ import dev.borich.agydroid.voice.rememberVoiceToTextManager
 fun formatShortModelName(modelId: String): String {
     val lower = modelId.lowercase()
     return when {
-        lower.contains("argon") -> "gemini-4-argon"
+        lower.contains("3.8") && lower.contains("flash") -> "gemini-3.8"
+        lower.startsWith("gemini-3.8") -> "gemini-3.8"
+        lower.contains("3.8") && lower.contains("pro") -> "gemini-3.8-pro"
         (lower.contains("sonnet") && (lower.contains("4") || lower.contains("4.6") || lower.contains("4-6"))) -> "claude-sonnet-4.6"
         (lower.contains("opus") && (lower.contains("4") || lower.contains("4.6") || lower.contains("4-6"))) -> "claude-opus-4.6"
         lower.contains("gpt-oss") || lower.contains("120b") -> "gpt-oss-120b"
-        lower.contains("3.8") && lower.contains("flash") -> "gemini-3.8-flash"
-        lower.contains("3.8") && lower.contains("pro") -> "gemini-3.8-pro"
-        (lower.contains("3-7") || lower.contains("3.7")) && lower.contains("sonnet") -> "claude-3.7"
-        (lower.contains("3-5") || lower.contains("3.5")) && lower.contains("sonnet") -> "claude-3.5"
-        lower.startsWith("gemini-3.8") -> "gemini-3.8-flash"
-        lower.contains("sonnet") -> "claude-sonnet-4.6"
-        lower.contains("opus") -> "claude-opus-4.6"
-        else -> modelId.removeSuffix("-low").removeSuffix("-medium").removeSuffix("-high").take(18)
+        lower.contains("2.5") && lower.contains("pro") -> "gemini-2.5-pro"
+        lower.contains("argon") -> "gemini-4-argon"
+        lower.contains("sonnet") -> "claude-sonnet"
+        lower.contains("opus") -> "claude-opus"
+        else -> modelId.removeSuffix("-low").removeSuffix("-medium").removeSuffix("-high").take(16)
     }
 }
 
@@ -219,6 +218,8 @@ fun PromptInputBar(
                 .padding(bottom = 6.dp)
         ) {
             // Model Pill with effort progress fill (lighter gray from left to right)
+            val fillGrayColor = Color(0xFF2E323D)
+
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(5.dp))
@@ -227,7 +228,7 @@ fun PromptInputBar(
                         if (supportsEffort && animatedFraction > 0f) {
                             val progressWidth = size.width * animatedFraction
                             drawRect(
-                                color = colors.accent.copy(alpha = 0.25f),
+                                color = fillGrayColor,
                                 size = androidx.compose.ui.geometry.Size(progressWidth, size.height)
                             )
                         }
