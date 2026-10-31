@@ -162,4 +162,24 @@
     <string name="empty_hint_code">Анализ файлов и структуры проекта</string>
     <string name="empty_hint_research">Поиск решений и архитектура</string>
     <string name="empty_hint_logs">Диагностика и системные логи</string>
+
+    <!-- Slash Commands & Telemetry -->
+    <string name="slash_commands_header">SLASH COMMANDS</string>
+    <string name="telemetry_usage_title">[TELEMETRY: /usage]</string>
+    <string name="active_profile">АКТИВНЫЙ ПРОФИЛЬ</string>
+    <string name="active_badge">АКТИВЕН</string>
+    <string name="api_quota_title">ОСТАТОК КВОТЫ API</string>
+    <string name="quota_gemini_label">GEMINI</string>
+    <string name="quota_non_gemini_label">CLAUDE / NON-GEM</string>
+    <string name="session_tokens_title">ТОКЕНЫ СЕССИИ</string>
+    <string name="tokens_prompt_label">ВХОД</string>
+    <string name="tokens_generated_label">ВЫХОД</string>
+    <string name="tokens_total_label">ИТОГО</string>
+    <string name="context_window_1m_title">КОНТЕКСТНОЕ ОКНО 1M</string>
+    <string name="compaction_threshold_marker">▲ ~750k (порог сжатия)</string>
+    <string name="compaction_active_warning">⚠️ Порог ~750k достигнут! Авто-компактизация активна.</string>
+    <string name="compaction_headroom_normal">Свободно: %1$s токенов (норма).</string>
+    <string name="session_metrics_format">ХОДОВ: %1$d  |  СООБЩЕНИЙ: %2$d</string>
+    <string name="session_model_format">Модель: %1$s</string>
+    <string name="compact_button_label">/compact</string>
 </resources>

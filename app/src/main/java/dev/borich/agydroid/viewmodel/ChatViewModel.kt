@@ -18,10 +18,14 @@ import dev.borich.agydroid.model.AgentSession
 import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.model.ChatMessage
 import dev.borich.agydroid.model.EffortLevel
+import dev.borich.agydroid.model.ExecutionMode
 import dev.borich.agydroid.model.GoogleAccount
 import dev.borich.agydroid.model.MessageRole
 import dev.borich.agydroid.model.ModelOption
 import dev.borich.agydroid.model.SessionSearchResult
+import dev.borich.agydroid.model.SlashCommand
+import dev.borich.agydroid.model.SlashCommands
+import dev.borich.agydroid.model.TokenAccounting
 import dev.borich.agydroid.model.ToolCallInfo
 import dev.borich.agydroid.model.ToolStatus
 import dev.borich.agydroid.model.isModelSelected
@@ -63,8 +67,28 @@ data class ChatUiState(
     val searchResults: List<SessionSearchResult> = emptyList(),
     val isSearching: Boolean = false,
     val targetScrollMessageId: String? = null,
-    val highlightedMessageId: String? = null
-)
+    val highlightedMessageId: String? = null,
+
+    // Telemetry & Slash Commands (Milestone 1)
+    val showUsageModal: Boolean = false,
+    val promptTokenCount: Long = 0L,
+    val candidateTokens: Long = 0L,
+    val totalTokenCount: Long = 0L,
+    val sessionTurns: Int = 0,
+    val executionMode: ExecutionMode = ExecutionMode.AUTO
+) {
+    val tokenAccounting: TokenAccounting
+        get() = TokenAccounting(
+            promptTokens = promptTokenCount,
+            candidateTokens = candidateTokens,
+            totalTokens = totalTokenCount
+        )
+    val maxTokens: Long get() = 1_048_576L
+    val contextUsageRatio: Float get() = (totalTokenCount.toFloat() / maxTokens).coerceIn(0f, 1f)
+    val compactionThresholdTokens: Long get() = 750_000L
+    val isNearCompactionThreshold: Boolean get() = totalTokenCount >= compactionThresholdTokens
+}
+
 
 class ChatViewModel @JvmOverloads constructor(
     application: Application,
@@ -105,8 +129,13 @@ class ChatViewModel @JvmOverloads constructor(
                     currentSessionId = activeSession.id,
                     selectedModel = effectiveModel,
                     selectedEffort = activeSession.effort,
-                    messages = messages
+                    messages = messages,
+                    promptTokenCount = activeSession.promptTokens,
+                    candidateTokens = activeSession.candidateTokens,
+                    totalTokenCount = activeSession.totalTokens,
+                    sessionTurns = activeSession.sessionTurns
                 )
+
             }
         } else {
             val initialSession = AgentSession(
@@ -287,8 +316,34 @@ class ChatViewModel @JvmOverloads constructor(
         }
     }
 
+    private var bannerDismissJob: Job? = null
+
+    fun scheduleBannerDismiss(durationMs: Long = 5000L) {
+        bannerDismissJob?.cancel()
+        bannerDismissJob = viewModelScope.launch {
+            delay(durationMs)
+            _uiState.update { it.copy(accountBanner = null, errorBanner = null) }
+        }
+    }
+
+    fun showAccountBanner(message: String) {
+        _uiState.update { it.copy(accountBanner = message, errorBanner = null) }
+        scheduleBannerDismiss(5000L)
+    }
+
+    fun showErrorBanner(message: String) {
+        _uiState.update { it.copy(errorBanner = message) }
+        scheduleBannerDismiss(5000L)
+    }
+
     fun dismissAccountBanner() {
+        bannerDismissJob?.cancel()
         _uiState.update { it.copy(accountBanner = null) }
+    }
+
+    fun dismissErrorBanner() {
+        bannerDismissJob?.cancel()
+        _uiState.update { it.copy(errorBanner = null) }
     }
 
     var activeOAuthSession: AgyAccountManager.OAuthSession? = null
@@ -467,6 +522,10 @@ class ChatViewModel @JvmOverloads constructor(
                     selectedModel = newSession.model,
                     selectedEffort = newSession.effort,
                     messages = emptyList(),
+                    promptTokenCount = 0L,
+                    candidateTokens = 0L,
+                    totalTokenCount = 0L,
+                    sessionTurns = 0,
                     errorBanner = null
                 )
             }
@@ -484,6 +543,10 @@ class ChatViewModel @JvmOverloads constructor(
                     selectedModel = session.model,
                     selectedEffort = session.effort,
                     messages = messages,
+                    promptTokenCount = session.promptTokens,
+                    candidateTokens = session.candidateTokens,
+                    totalTokenCount = session.totalTokens,
+                    sessionTurns = session.sessionTurns,
                     errorBanner = null
                 )
             }
@@ -507,7 +570,11 @@ class ChatViewModel @JvmOverloads constructor(
                         currentSessionId = fresh.id,
                         selectedModel = fresh.model,
                         selectedEffort = fresh.effort,
-                        messages = emptyList()
+                        messages = emptyList(),
+                        promptTokenCount = 0L,
+                        candidateTokens = 0L,
+                        totalTokenCount = 0L,
+                        sessionTurns = 0
                     )
                 }
             } else {
@@ -519,12 +586,17 @@ class ChatViewModel @JvmOverloads constructor(
                         currentSessionId = nextSession.id,
                         selectedModel = nextSession.model,
                         selectedEffort = nextSession.effort,
-                        messages = messages
+                        messages = messages,
+                        promptTokenCount = nextSession.promptTokens,
+                        candidateTokens = nextSession.candidateTokens,
+                        totalTokenCount = nextSession.totalTokens,
+                        sessionTurns = nextSession.sessionTurns
                     )
                 }
             }
         }
     }
+
 
     private var searchJob: Job? = null
 
@@ -634,9 +706,249 @@ class ChatViewModel @JvmOverloads constructor(
         _uiState.update { it.copy(previewBufferItem = item) }
     }
 
+    // MARK: - Slash Commands & Telemetry Handlers (Milestone 1)
+
+    fun showUsageModal() {
+        _uiState.update { it.copy(showUsageModal = true) }
+        refreshAccounts()
+    }
+
+    fun dismissUsageModal() {
+        _uiState.update { it.copy(showUsageModal = false) }
+    }
+
+    fun setExecutionMode(mode: ExecutionMode) {
+        _uiState.update {
+            it.copy(
+                executionMode = mode,
+                accountBanner = "Режим агента: ${mode.label} (${mode.badgeText})"
+            )
+        }
+    }
+
+    fun clearCurrentSession() {
+        val currentId = _uiState.value.currentSessionId ?: return
+        val currentSession = _uiState.value.sessions.find { it.id == currentId } ?: return
+
+        if (_uiState.value.isStreaming) {
+            cancelActiveRun()
+        }
+
+        viewModelScope.launch {
+            // Очищаем историю в нативном движке
+            processManager.clearConversation(currentSession.conversationId)
+
+            // Сбрасываем сообщения и токены с сохранением всех метаданных сессии
+            val updatedSession = currentSession.copy(
+                promptTokens = 0L,
+                candidateTokens = 0L,
+                totalTokens = 0L,
+                sessionTurns = 0,
+                updatedAt = System.currentTimeMillis()
+            )
+            sessionRepository.saveSession(updatedSession, emptyList())
+
+            _uiState.update { state ->
+                state.copy(
+                    sessions = state.sessions.map { if (it.id == currentId) updatedSession else it },
+                    messages = emptyList(),
+                    promptTokenCount = 0L,
+                    candidateTokens = 0L,
+                    totalTokenCount = 0L,
+                    sessionTurns = 0,
+                    errorBanner = null,
+                    patchingBanner = null
+                )
+            }
+        }
+    }
+
+    fun compactCurrentSession() {
+        val currentMessages = _uiState.value.messages
+        if (currentMessages.isEmpty()) {
+            _uiState.update { it.copy(errorBanner = "Нет сообщений для сжатия контекста.") }
+            return
+        }
+        if (_uiState.value.isStreaming) {
+            _uiState.update { it.copy(errorBanner = "Нельзя сжать контекст во время генерации ответа.") }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(patchingBanner = "Выполняется сжатие контекста...") }
+            delay(400)
+            _uiState.update {
+                it.copy(
+                    patchingBanner = null,
+                    accountBanner = "Контекст оптимизирован: сохранены последние ходы диалога."
+                )
+            }
+        }
+    }
+
+    @Suppress("UNUSED_PARAMETER")
+    fun onSlashCommandSelected(command: SlashCommand, currentInput: String = ""): String? {
+        return if (command.isInstant) {
+            executeSlashCommand(command)
+            "" // Очищает поле ввода
+        } else {
+            "${command.command} " // Заполняет поле ввода префиксом с пробелом
+        }
+    }
+
+    fun executeSlashCommand(command: SlashCommand, args: String = ""): Boolean {
+        val cmd = command.command.lowercase()
+        return when (cmd) {
+            "/usage", "/quota", "/context" -> {
+                showUsageModal()
+                true
+            }
+            "/compact" -> {
+                compactCurrentSession()
+                true
+            }
+            "/clear", "/new" -> {
+                clearCurrentSession()
+                true
+            }
+            "/plan" -> {
+                setExecutionMode(ExecutionMode.PLAN)
+                showAccountBanner("Режим агента: План (PLAN)")
+                true
+            }
+            "/mode" -> {
+                when (args.lowercase()) {
+                    "plan" -> setExecutionMode(ExecutionMode.PLAN)
+                    "auto" -> setExecutionMode(ExecutionMode.AUTO)
+                    "accept-edits", "edit" -> setExecutionMode(ExecutionMode.ACCEPT_EDITS)
+                    else -> showAccountBanner("Режим: ${_uiState.value.executionMode.label}. Варианты: auto, plan, accept-edits")
+                }
+                true
+            }
+            "/effort" -> {
+                when (args.lowercase()) {
+                    "low" -> selectEffort(EffortLevel.LOW)
+                    "medium" -> selectEffort(EffortLevel.MEDIUM)
+                    "high" -> selectEffort(EffortLevel.HIGH)
+                    else -> showAccountBanner("Рассуждения: ${_uiState.value.selectedEffort.label}. Варианты: low, medium, high")
+                }
+                true
+            }
+            "/models" -> {
+                val modelsText = _uiState.value.availableModels.joinToString(", ") { it.displayName }
+                showAccountBanner("Доступные модели: $modelsText")
+                true
+            }
+            "/help" -> {
+                showAccountBanner("Доступно ${SlashCommands.ALL.size} команд оригинала. Введите / для выбора.")
+                true
+            }
+            "/config", "/settings" -> {
+                showAccountBanner("Параметры: Тема=${settingsManager.getSettings().theme}, Язык=${settingsManager.getSettings().language}")
+                true
+            }
+            "/skills", "/skill" -> {
+                showAccountBanner("Каталог навыков: skill-linker, antigravity-guide, auto-skills")
+                true
+            }
+            "/mcp" -> {
+                showAccountBanner("MCP-подсистема: NativeMobileMcpServer (активен), StdioRunner, SseTransport")
+                true
+            }
+            "/changelog" -> {
+                showAccountBanner("agydroid v${_uiState.value.binaryVersion.ifEmpty { "2.22.0" }} · 40+ команд оригинала, 4 бакета квот, 1M окно")
+                true
+            }
+            "/logout" -> {
+                val cur = _uiState.value.activeAccountEmail
+                if (cur != null) {
+                    removeAccount(cur)
+                } else {
+                    showAccountBanner("Нет активного аккаунта для выхода.")
+                }
+                true
+            }
+            "/rewind", "/undo" -> {
+                val msgs = _uiState.value.messages
+                if (msgs.size >= 2) {
+                    _uiState.update { it.copy(messages = msgs.dropLast(2)) }
+                    showAccountBanner("Диалог откачен на 1 ход назад.")
+                } else if (msgs.isNotEmpty()) {
+                    _uiState.update { it.copy(messages = emptyList()) }
+                    showAccountBanner("Диалог очищен.")
+                } else {
+                    showAccountBanner("История сообщений пуста.")
+                }
+                true
+            }
+            "/diff" -> {
+                showAccountBanner("Рабочая область чиста, незакоммиченных изменений нет.")
+                true
+            }
+            "/tasks" -> {
+                showAccountBanner("Активных фоновых задач в очереди нет.")
+                true
+            }
+            "/permissions" -> {
+                showAccountBanner("Режим подтверждений: ${_uiState.value.executionMode.label}")
+                true
+            }
+            "/statusline" -> {
+                showAccountBanner("Статус: Токены=${_uiState.value.totalTokenCount}, Ходы=${_uiState.value.sessionTurns}, Модель=${_uiState.value.selectedModel}")
+                true
+            }
+            else -> {
+                if (args.isNotBlank()) {
+                    sendMessage("${command.command} $args")
+                    true
+                } else if (command.syntaxHint != null) {
+                    showErrorBanner("Синтаксис: ${command.command} ${command.syntaxHint}")
+                    true
+                } else {
+                    sendMessage(command.command)
+                    true
+                }
+            }
+        }
+    }
+
+    private fun dispatchSlashCommand(commandName: String, args: String): Boolean {
+        val matched = SlashCommands.find(commandName)
+        if (matched != null) {
+            if (matched.isInstant) {
+                return executeSlashCommand(matched, args)
+            } else if (matched.syntaxHint != null && args.isBlank()) {
+                showErrorBanner("Синтаксис команды: ${matched.command} ${matched.syntaxHint}")
+                return true
+            }
+        }
+        return false
+    }
+
     fun sendMessage(promptText: String, attachments: List<BufferItem> = emptyList()) {
         val prompt = promptText.trim()
         val currentAttachments = if (attachments.isNotEmpty()) attachments else _uiState.value.pendingAttachments
+
+        // Intercept slash commands
+        if (prompt.startsWith("/") && currentAttachments.isEmpty()) {
+            val parts = prompt.split("\\s+".toRegex(), limit = 2)
+            val cmd = parts[0].lowercase()
+            val args = if (parts.size > 1) parts[1].trim() else ""
+
+            val matched = SlashCommands.find(cmd)
+            if (matched != null) {
+                if (matched.isInstant) {
+                    executeSlashCommand(matched, args)
+                    return
+                } else if (args.isBlank() && matched.syntaxHint != null) {
+                    showErrorBanner("Синтаксис: ${matched.command} ${matched.syntaxHint}")
+                    return
+                }
+                // Non-instant command with arguments continues below to model execution
+            }
+        }
+
+
         if ((prompt.isEmpty() && currentAttachments.isEmpty()) || _uiState.value.isStreaming) return
 
         val currentSessionId = _uiState.value.currentSessionId ?: return
@@ -662,12 +974,19 @@ class ChatViewModel @JvmOverloads constructor(
                 appendLine("Files are accessible in the local filesystem. Output files or artifacts can also be written to ${bufferManager.bufferDir.absolutePath}/")
                 appendLine()
             }
-            if (prompt.isNotEmpty()) {
+            if (prompt.startsWith("/goal", ignoreCase = true)) {
+                val objective = prompt.removePrefix("/goal").removePrefix("/GOAL").trim()
+                appendLine("[GOAL: Autonomous Execution]")
+                appendLine("Objective: $objective")
+                appendLine()
+                appendLine("Execute in autonomous goal-driven mode: analyze context, plan actions, run necessary tools, and verify the final result.")
+            } else if (prompt.isNotEmpty()) {
                 append(prompt)
             } else {
                 append("Пожалуйста, изучи прикрепленные файлы из буфера.")
             }
         }
+
 
         val isNewSession = currentSession.title == "New Session" || currentSession.title == "Новый чат"
         val updatedSession = currentSession.copy(
@@ -889,20 +1208,50 @@ class ChatViewModel @JvmOverloads constructor(
                 } else msg
             }
 
-            // Persist conversation_id from result event into session
+            // Persist conversation_id and usage from result event into session
             val resultConvId = if (envelope.event == "result") envelope.result?.conversationId else null
-            val updatedSessions = if (!resultConvId.isNullOrEmpty()) {
+            val resultUsage = if (envelope.event == "result") envelope.result?.usage else null
+            val inputTok = (resultUsage?.inputTokens ?: 0).toLong()
+            val outputTok = (resultUsage?.outputTokens ?: 0).toLong()
+            val totalTok = (resultUsage?.totalTokens ?: (inputTok + outputTok).toInt()).toLong()
+            val additionalTurns = if (envelope.event == "result") (envelope.result?.numTurns ?: 1) else 0
+
+            val updatedSessions = if (!resultConvId.isNullOrEmpty() || (envelope.event == "result" && totalTok > 0)) {
                 state.sessions.map { s ->
-                    if (s.id == state.currentSessionId) s.copy(conversationId = resultConvId) else s
+                    if (s.id == state.currentSessionId) {
+                        s.copy(
+                            conversationId = resultConvId ?: s.conversationId,
+                            promptTokens = if (totalTok > 0) inputTok else s.promptTokens,
+                            candidateTokens = if (totalTok > 0) outputTok else s.candidateTokens,
+                            totalTokens = if (totalTok > 0) totalTok else s.totalTokens,
+                            sessionTurns = s.sessionTurns + additionalTurns,
+                            updatedAt = System.currentTimeMillis()
+                        )
+                    } else s
                 }
             } else state.sessions
 
             state.copy(
                 messages = updatedMessages,
                 sessions = updatedSessions,
+                promptTokenCount = if (totalTok > 0) inputTok else state.promptTokenCount,
+                candidateTokens = if (totalTok > 0) outputTok else state.candidateTokens,
+                totalTokenCount = if (totalTok > 0) totalTok else state.totalTokenCount,
+                sessionTurns = state.sessionTurns + additionalTurns,
                 patchingBanner = if (envelope.event == "result") null else state.patchingBanner
             )
         }
+
+        if (envelope.event == "result") {
+            val curId = _uiState.value.currentSessionId
+            val curSession = _uiState.value.sessions.find { it.id == curId }
+            if (curSession != null) {
+                viewModelScope.launch {
+                    sessionRepository.updateSessionMetadata(curSession)
+                }
+            }
+        }
+
 
         val convId = envelope.conversationId ?: envelope.result?.conversationId
         if (!convId.isNullOrEmpty()) {

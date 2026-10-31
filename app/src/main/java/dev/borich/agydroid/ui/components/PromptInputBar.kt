@@ -5,9 +5,15 @@ import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,7 +63,10 @@ import androidx.core.content.ContextCompat
 import dev.borich.agydroid.R
 import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.model.EffortLevel
+import dev.borich.agydroid.model.SlashCommand
+import dev.borich.agydroid.model.SlashCommands
 import dev.borich.agydroid.model.modelSupportsEffort
+
 import dev.borich.agydroid.ui.theme.LocalAppColors
 import dev.borich.agydroid.voice.VoiceState
 import dev.borich.agydroid.voice.rememberVoiceToTextManager
@@ -93,6 +102,7 @@ fun PromptInputBar(
     onSendMessage: (String, List<BufferItem>) -> Unit,
     onCancelStreaming: () -> Unit,
     onOpenModelSheet: () -> Unit,
+    onSlashCommand: ((SlashCommand) -> Unit)? = null,
     focusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier
 ) {
@@ -109,6 +119,16 @@ fun PromptInputBar(
         }
     }
     val canSend = textInput.isNotBlank() || pendingAttachments.isNotEmpty()
+
+    val matchingCommands = remember(textInput) {
+        if (textInput.startsWith("/")) {
+            SlashCommands.filter(textInput)
+        } else {
+            emptyList()
+        }
+    }
+    val isAutocompleteVisible = textInput.startsWith("/") && matchingCommands.isNotEmpty() && !textInput.contains(" ")
+
 
     var hasAudioPermission by remember {
         mutableStateOf(
@@ -192,14 +212,50 @@ fun PromptInputBar(
         label = "effortProgress"
     )
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-    ) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        AnimatedVisibility(
+            visible = isAutocompleteVisible,
+            enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) + slideInVertically(
+                initialOffsetY = { it / 3 },
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ),
+            exit = fadeOut(spring(stiffness = Spring.StiffnessMediumLow)) + slideOutVertically(
+                targetOffsetY = { it / 3 },
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        ) {
+            SlashCommandAutocompletePopup(
+                commands = matchingCommands,
+                onSelectCommand = { cmd ->
+                    if (cmd.isInstant) {
+                        updateTextInput("")
+                        onSlashCommand?.invoke(cmd)
+                    } else {
+                        val filled = "${cmd.command} "
+                        updateTextInput(filled)
+                        focusRequester?.requestFocus()
+                        onSlashCommand?.invoke(cmd)
+                    }
+                },
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+
         // Horizontal strip of attached buffer items
         if (pendingAttachments.isNotEmpty()) {
             BufferAttachmentStrip(
@@ -410,6 +466,9 @@ fun PromptInputBar(
         }
     }
 }
+}
+
+
 
 @Composable
 private fun VoiceStatusBadge(

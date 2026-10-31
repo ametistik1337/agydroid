@@ -9,6 +9,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.topjohnwu.superuser.Shell
 import dev.borich.agydroid.model.GoogleAccount
+import dev.borich.agydroid.model.QuotaDetails
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
@@ -448,13 +449,21 @@ class AgyAccountManager {
     }
 
     private val accountQuotas = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+    private val accountQuotaDetails = java.util.concurrent.ConcurrentHashMap<String, QuotaDetails>()
 
-    fun updateAccountQuota(email: String, gemini: String, nonGemini: String) {
+    fun updateAccountQuota(email: String, gemini: String, nonGemini: String, details: QuotaDetails? = null) {
         accountQuotas[email] = Pair(gemini, nonGemini)
+        if (details != null) {
+            accountQuotaDetails[email] = details
+        }
     }
 
     fun getAccountQuota(email: String): Pair<String, String>? {
         return accountQuotas[email]
+    }
+
+    fun getAccountQuotaDetails(email: String): QuotaDetails? {
+        return accountQuotaDetails[email]
     }
 
     suspend fun switchToNextAccount(): GoogleAccount? = withContext(Dispatchers.IO) {
@@ -493,13 +502,15 @@ class AgyAccountManager {
             if (!activeEmail.isNullOrBlank()) {
                 val hasCreds = hasCredentialsFor(activeEmail)
                 val cached = accountQuotas[activeEmail]
+                val details = accountQuotaDetails[activeEmail] ?: QuotaDetails()
                 resultList.add(
                     GoogleAccount(
                         email = activeEmail,
                         isActive = true,
                         hasCredentials = hasCreds,
                         geminiQuota = cached?.first ?: if (hasCreds) "100%" else "—",
-                        nonGeminiQuota = cached?.second ?: if (hasCreds) "100%" else "—"
+                        nonGeminiQuota = cached?.second ?: if (hasCreds) "100%" else "—",
+                        quotaDetails = details
                     )
                 )
                 seenEmails.add(activeEmail)
@@ -522,13 +533,15 @@ class AgyAccountManager {
                 if (email.isNotEmpty() && !seenEmails.contains(email)) {
                     val hasCreds = hasCredentialsFor(email)
                     val cached = accountQuotas[email]
+                    val details = accountQuotaDetails[email] ?: QuotaDetails()
                     resultList.add(
                         GoogleAccount(
                             email = email,
                             isActive = false,
                             hasCredentials = hasCreds,
                             geminiQuota = cached?.first ?: if (hasCreds) "100%" else "—",
-                            nonGeminiQuota = cached?.second ?: if (hasCreds) "100%" else "—"
+                            nonGeminiQuota = cached?.second ?: if (hasCreds) "100%" else "—",
+                            quotaDetails = details
                         )
                     )
                     seenEmails.add(email)
@@ -542,13 +555,15 @@ class AgyAccountManager {
                 if (email.contains("@") && !seenEmails.contains(email)) {
                     val hasCreds = hasCredentialsFor(email)
                     val cached = accountQuotas[email]
+                    val details = accountQuotaDetails[email] ?: QuotaDetails()
                     resultList.add(
                         GoogleAccount(
                             email = email,
                             isActive = false,
                             hasCredentials = hasCreds,
                             geminiQuota = cached?.first ?: if (hasCreds) "100%" else "—",
-                            nonGeminiQuota = cached?.second ?: if (hasCreds) "100%" else "—"
+                            nonGeminiQuota = cached?.second ?: if (hasCreds) "100%" else "—",
+                            quotaDetails = details
                         )
                     )
                     seenEmails.add(email)

@@ -110,13 +110,27 @@ fun modelSupportsEffort(modelId: String): Boolean {
             !lower.contains("claude") && !lower.contains("argon")
 }
 
+data class QuotaBucket(
+    val name: String,
+    val percentage: Int = 100,
+    val resetTime: String = ""
+)
+
+data class QuotaDetails(
+    val gemini5h: QuotaBucket = QuotaBucket("5 Hour", 100),
+    val geminiWeekly: QuotaBucket = QuotaBucket("Weekly", 100),
+    val other5h: QuotaBucket = QuotaBucket("5 Hour", 100),
+    val otherWeekly: QuotaBucket = QuotaBucket("Weekly", 100)
+)
+
 data class GoogleAccount(
     val email: String,
     val isActive: Boolean = false,
     val hasCredentials: Boolean = false,
     val addedAt: Long = System.currentTimeMillis(),
     val geminiQuota: String = "100%",
-    val nonGeminiQuota: String = "100%"
+    val nonGeminiQuota: String = "100%",
+    val quotaDetails: QuotaDetails = QuotaDetails()
 )
 
 data class AgentSession(
@@ -127,8 +141,27 @@ data class AgentSession(
     val workspacePath: String = "/data/local/tmp",
     val conversationId: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val promptTokens: Long = 0L,
+    val candidateTokens: Long = 0L,
+    val totalTokens: Long = 0L,
+    val sessionTurns: Int = 0
 )
+
+data class TokenAccounting(
+    val promptTokens: Long = 0L,
+    val candidateTokens: Long = 0L,
+    val totalTokens: Long = 0L,
+    val maxTokens: Long = 1_048_576L
+) {
+    val usageRatio: Float
+        get() = if (maxTokens > 0) (totalTokens.toFloat() / maxTokens).coerceIn(0f, 1f) else 0f
+    val percentage: Int
+        get() = (usageRatio * 100).toInt()
+    val isNearThreshold: Boolean
+        get() = totalTokens >= 750_000L
+}
+
 
 enum class SearchMatchTier {
     TITLE,     // Priority 1: Match in session title

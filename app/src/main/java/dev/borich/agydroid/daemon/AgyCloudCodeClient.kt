@@ -541,38 +541,84 @@ class AgyCloudCodeClient(
                 val body = resp.body?.string() ?: return@withContext Pair("—", "—")
                 val root = JsonParser.parseString(body).asJsonObject
 
-                var geminiPct = "100%"
-                var nonGeminiPct = "100%"
+                var gemini5h = dev.borich.agydroid.model.QuotaBucket("5 Hour", 100)
+                var geminiWeekly = dev.borich.agydroid.model.QuotaBucket("Weekly", 100)
+                var other5h = dev.borich.agydroid.model.QuotaBucket("5 Hour", 100)
+                var otherWeekly = dev.borich.agydroid.model.QuotaBucket("Weekly", 100)
 
                 val groups = root.getAsJsonArray("groups")
                 if (groups != null) {
                     for (g in groups) {
                         val gObj = g.asJsonObject
                         val title = gObj.get("displayName")?.asString ?: ""
+                        val isGemini = title.contains("Gemini", ignoreCase = true)
                         val buckets = gObj.getAsJsonArray("buckets") ?: continue
                         for (b in buckets) {
                             val bObj = b.asJsonObject
+                            val bDisp = bObj.get("displayName")?.asString ?: ""
+                            val bWindow = bObj.get("window")?.asString ?: ""
                             val frac = bObj.get("remainingFraction")?.asDouble ?: 1.0
                             val disabled = bObj.get("disabled")?.asBoolean ?: false
                             val pctVal = if (disabled) 0 else (frac * 100).toInt().coerceIn(0, 100)
-                            val pctStr = "$pctVal%"
-                            if (title.contains("Gemini", ignoreCase = true)) {
-                                geminiPct = pctStr
+                            val resetIso = bObj.get("resetTime")?.asString
+                            val resetTimeStr = formatTimeUntil(resetIso)
+
+                            val isWeekly = bDisp.contains("Week", ignoreCase = true) || bWindow.contains("WEEK", ignoreCase = true)
+
+                            if (isGemini) {
+                                if (isWeekly) {
+                                    geminiWeekly = dev.borich.agydroid.model.QuotaBucket("Weekly", pctVal, resetTimeStr)
+                                } else {
+                                    gemini5h = dev.borich.agydroid.model.QuotaBucket("5 Hour", pctVal, resetTimeStr)
+                                }
                             } else {
-                                nonGeminiPct = pctStr
+                                if (isWeekly) {
+                                    otherWeekly = dev.borich.agydroid.model.QuotaBucket("Weekly", pctVal, resetTimeStr)
+                                } else {
+                                    other5h = dev.borich.agydroid.model.QuotaBucket("5 Hour", pctVal, resetTimeStr)
+                                }
                             }
                         }
                     }
                 }
+
+                val quotaDetails = dev.borich.agydroid.model.QuotaDetails(
+                    gemini5h = gemini5h,
+                    geminiWeekly = geminiWeekly,
+                    other5h = other5h,
+                    otherWeekly = otherWeekly
+                )
+                val geminiPct = "${gemini5h.percentage}%"
+                val nonGeminiPct = "${other5h.percentage}%"
+
                 val activeEmail = accountManager.getActiveEmail()
                 if (!activeEmail.isNullOrBlank()) {
-                    accountManager.updateAccountQuota(activeEmail, geminiPct, nonGeminiPct)
+                    accountManager.updateAccountQuota(activeEmail, geminiPct, nonGeminiPct, quotaDetails)
                 }
                 Pair(geminiPct, nonGeminiPct)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to retrieve quota", e)
             Pair("—", "—")
+        }
+    }
+
+    private fun formatTimeUntil(resetIsoStr: String?): String {
+        if (resetIsoStr.isNullOrBlank()) return ""
+        return try {
+            val instant = java.time.Instant.parse(resetIsoStr)
+            val diffSec = java.time.Duration.between(java.time.Instant.now(), instant).seconds
+            if (diffSec <= 0) return "0m"
+            val days = diffSec / 86400
+            val hours = (diffSec % 86400) / 3600
+            val minutes = (diffSec % 3600) / 60
+            val parts = mutableListOf<String>()
+            if (days > 0) parts.add("${days}d")
+            if (hours > 0) parts.add("${hours}h")
+            if (minutes > 0 || parts.isEmpty()) parts.add("${minutes}m")
+            parts.joinToString(" ")
+        } catch (e: Exception) {
+            ""
         }
     }
 

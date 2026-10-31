@@ -120,6 +120,9 @@ import dev.borich.agydroid.ui.components.PromptInputBar
 import dev.borich.agydroid.ui.components.RewindConfirmationDialog
 import dev.borich.agydroid.ui.components.SettingsSheet
 import dev.borich.agydroid.ui.components.SuperswagAvatar
+import dev.borich.agydroid.ui.components.UsageModalDialog
+import dev.borich.agydroid.ui.components.formatShortModelName
+
 import dev.borich.agydroid.ui.components.tactileClickable
 import dev.borich.agydroid.ui.theme.AgyDroidTheme
 import dev.borich.agydroid.ui.theme.DriftDanger
@@ -736,6 +739,20 @@ fun MainScreen(viewModel: ChatViewModel) {
                     .padding(paddingValues)
                     .imePadding()
             ) {
+                // Auto-dismiss timers for banners (5 seconds)
+                LaunchedEffect(uiState.accountBanner) {
+                    if (uiState.accountBanner != null) {
+                        kotlinx.coroutines.delay(5000L)
+                        viewModel.dismissAccountBanner()
+                    }
+                }
+                LaunchedEffect(uiState.errorBanner) {
+                    if (uiState.errorBanner != null) {
+                        kotlinx.coroutines.delay(5000L)
+                        viewModel.dismissErrorBanner()
+                    }
+                }
+
                 // Auto-patching progress banner
                 AnimatedVisibility(visible = uiState.patchingBanner != null) {
                     Box(
@@ -769,12 +786,13 @@ fun MainScreen(viewModel: ChatViewModel) {
                     }
                 }
 
-                // Error banner if any
+                // Error banner if any (tap to dismiss, auto-dismiss in 5s)
                 AnimatedVisibility(visible = uiState.errorBanner != null) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Color(0xFFEF4444))
+                            .clickable { viewModel.dismissErrorBanner() }
                             .padding(8.dp)
                     ) {
                         Text(
@@ -864,8 +882,12 @@ fun MainScreen(viewModel: ChatViewModel) {
                     },
                     onCancelStreaming = { viewModel.cancelActiveRun() },
                     onOpenModelSheet = { showModelPicker = true },
+                    onSlashCommand = { cmd ->
+                        viewModel.executeSlashCommand(cmd)
+                    },
                     focusRequester = focusRequester,
                     modifier = Modifier.padding(12.dp)
+
                 )
             }
         }
@@ -1360,8 +1382,24 @@ fun MainScreen(viewModel: ChatViewModel) {
                 }
             )
         }
+
+
+        if (uiState.showUsageModal) {
+            val activeAccount = uiState.accounts.find { it.email == uiState.activeAccountEmail || it.isActive }
+            UsageModalDialog(
+                account = activeAccount,
+                tokenAccounting = uiState.tokenAccounting,
+                turnCount = uiState.sessionTurns,
+                messageCount = uiState.messages.size,
+                activeModel = formatShortModelName(uiState.selectedModel),
+                onDismiss = { viewModel.dismissUsageModal() },
+                onCompactClick = { viewModel.compactCurrentSession() },
+                onRefreshQuota = { viewModel.refreshAccounts() }
+            )
+        }
     }
 }
+
 
 @Composable
 fun SearchTierSectionHeader(title: String, count: Int) {
