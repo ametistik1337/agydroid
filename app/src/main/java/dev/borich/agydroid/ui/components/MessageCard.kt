@@ -115,7 +115,7 @@ fun MessageCard(
                         )
                     }
 
-                    // Action bar: Below the bubble, aligned right, compact 22dp buttons
+                    // Action bar: Below the bubble, aligned right, compact 24dp buttons, R_SMALL=5dp
                     Row(
                         modifier = Modifier
                             .padding(top = 4.dp, end = 2.dp),

@@ -69,15 +69,11 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import dev.borich.agydroid.ui.theme.BorderDark
 import dev.borich.agydroid.ui.theme.GeminiAmber
 import dev.borich.agydroid.ui.theme.GeminiBlue
 import dev.borich.agydroid.ui.theme.GeminiCyan
 import dev.borich.agydroid.ui.theme.GeminiPurple
-import dev.borich.agydroid.ui.theme.SurfaceVariantDark
-import dev.borich.agydroid.ui.theme.TextMuted
-import dev.borich.agydroid.ui.theme.TextPrimary
-import dev.borich.agydroid.ui.theme.TextSecondary
+import dev.borich.agydroid.ui.theme.LocalAppColors
 
 enum class AlertType(val title: String) {
     NOTE("Note"),
@@ -113,7 +109,9 @@ fun MarkdownContent(
     modifier: Modifier = Modifier,
     isUser: Boolean = false
 ) {
+    val colors = LocalAppColors.current
     val blocks = remember(content) { parseMarkdownBlocks(content) }
+    val inlinePrimary = if (isUser) Color.White else colors.textPrimary
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -143,10 +141,10 @@ fun MarkdownContent(
                         3 -> 15.sp
                         else -> 14.sp
                     }
-                    val inlineText = parseMarkdownInline(block.text)
+                    val inlineText = parseMarkdownInline(block.text, primaryColor = inlinePrimary, accentColor = colors.accent)
                     Text(
                         text = inlineText,
-                        color = TextPrimary,
+                        color = inlinePrimary,
                         fontSize = fontSize,
                         fontWeight = FontWeight.Bold,
                         lineHeight = (fontSize.value * 1.3).sp,
@@ -177,7 +175,7 @@ fun MarkdownContent(
                                 Icon(
                                     imageVector = Icons.Default.RadioButtonUnchecked,
                                     contentDescription = "Pending",
-                                    tint = TextMuted,
+                                    tint = colors.textMuted,
                                     modifier = Modifier
                                         .size(16.dp)
                                         .padding(top = 2.dp)
@@ -185,8 +183,8 @@ fun MarkdownContent(
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = parseMarkdownInline(block.text),
-                                color = if (block.isChecked) TextSecondary else TextPrimary,
+                                text = parseMarkdownInline(block.text, primaryColor = inlinePrimary, accentColor = colors.accent),
+                                color = if (block.isChecked) colors.textSecondary else inlinePrimary,
                                 fontSize = 14.sp,
                                 lineHeight = 20.sp,
                                 textDecoration = if (block.isChecked) TextDecoration.LineThrough else TextDecoration.None,
@@ -195,14 +193,14 @@ fun MarkdownContent(
                         } else {
                             Text(
                                 text = "•",
-                                color = GeminiCyan,
+                                color = colors.accent,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(end = 8.dp)
                             )
                             Text(
-                                text = parseMarkdownInline(block.text),
-                                color = if (isUser) Color.White else TextPrimary,
+                                text = parseMarkdownInline(block.text, primaryColor = inlinePrimary, accentColor = colors.accent),
+                                color = inlinePrimary,
                                 fontSize = 14.sp,
                                 lineHeight = 20.sp,
                                 modifier = Modifier.weight(1f)
@@ -219,14 +217,14 @@ fun MarkdownContent(
                     ) {
                         Text(
                             text = "${block.number}. ",
-                            color = GeminiCyan,
+                            color = colors.accent,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(end = 4.dp)
                         )
                         Text(
-                            text = parseMarkdownInline(block.text),
-                            color = if (isUser) Color.White else TextPrimary,
+                            text = parseMarkdownInline(block.text, primaryColor = inlinePrimary, accentColor = colors.accent),
+                            color = inlinePrimary,
                             fontSize = 14.sp,
                             lineHeight = 20.sp,
                             modifier = Modifier.weight(1f)
@@ -235,7 +233,7 @@ fun MarkdownContent(
                 }
                 is MarkdownBlock.Divider -> {
                     HorizontalDivider(
-                        color = BorderDark,
+                        color = colors.border,
                         thickness = 1.dp,
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
@@ -243,8 +241,8 @@ fun MarkdownContent(
                 is MarkdownBlock.Paragraph -> {
                     if (block.text.isNotBlank()) {
                         Text(
-                            text = parseMarkdownInline(block.text),
-                            color = if (isUser) Color.White else TextPrimary,
+                            text = parseMarkdownInline(block.text, primaryColor = inlinePrimary, accentColor = colors.accent),
+                            color = inlinePrimary,
                             fontSize = 14.sp,
                             lineHeight = 20.5.sp
                         )
