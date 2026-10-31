@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +56,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
@@ -78,6 +82,7 @@ fun MessageCard(
     onRequestRewind: ((ChatMessage) -> Unit)? = null,
     onApproveTool: ((ToolCallInfo) -> Unit)? = null,
     onRejectTool: ((ToolCallInfo) -> Unit)? = null,
+    onQuoteText: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalAppColors.current
@@ -241,6 +246,12 @@ fun MessageCard(
         }
     } else {
         // Assistant Message: Clean Drift Shell layout with fast spring entrance
+        val view = LocalView.current
+        val quoteTextToolbar = remember(view, onQuoteText) {
+            QuoteTextToolbar(view) { quoted ->
+                onQuoteText?.invoke(quoted)
+            }
+        }
         var isVisible by rememberSaveable(message.id) { mutableStateOf(false) }
         LaunchedEffect(message.id) {
             isVisible = true
@@ -351,13 +362,19 @@ fun MessageCard(
                                     StreamingCursor(height = 14.dp)
                                 }
                             } else {
-                                MarkdownContent(
-                                    content = message.content,
-                                    isStreaming = message.isStreaming,
-                                    onImageClick = { src, alt ->
-                                        previewImage = Pair(src, alt)
+                                CompositionLocalProvider(
+                                    LocalTextToolbar provides quoteTextToolbar
+                                ) {
+                                    SelectionContainer {
+                                        MarkdownContent(
+                                            content = message.content,
+                                            isStreaming = message.isStreaming,
+                                            onImageClick = { src, alt ->
+                                                previewImage = Pair(src, alt)
+                                            }
+                                        )
                                     }
-                                )
+                                }
                             }
                         }
                     }

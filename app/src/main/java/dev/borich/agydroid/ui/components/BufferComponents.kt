@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
@@ -98,7 +99,7 @@ import java.io.File
  */
 fun getFileTypeColor(type: BufferFileType): Color {
     return when (type) {
-        BufferFileType.IMAGE, BufferFileType.CODE -> DriftAccent
+        BufferFileType.IMAGE, BufferFileType.CODE, BufferFileType.QUOTE -> DriftAccent
         else -> DriftMuted
     }
 }
@@ -109,6 +110,7 @@ fun getFileTypeColor(type: BufferFileType): Color {
 fun getFileTypeIcon(type: BufferFileType, filename: String): ImageVector {
     val ext = filename.substringAfterLast('.', "").lowercase()
     return when (type) {
+        BufferFileType.QUOTE -> Icons.Default.FormatQuote
         BufferFileType.IMAGE -> Icons.Default.Description
         BufferFileType.VIDEO -> Icons.Default.Movie
         BufferFileType.AUDIO -> Icons.Default.Audiotrack
@@ -766,6 +768,9 @@ fun BufferPreviewDialog(
     LaunchedEffect(item) {
         isLoading = true
         when (item.fileType) {
+            BufferFileType.QUOTE -> {
+                textContent = item.textContent ?: ""
+            }
             BufferFileType.CODE, BufferFileType.TEXT -> {
                 textContent = bufferManager.readTextPreview(File(item.path))
             }
@@ -945,7 +950,7 @@ fun BufferPreviewDialog(
                             }
                         }
 
-                        BufferFileType.CODE, BufferFileType.TEXT -> {
+                        BufferFileType.CODE, BufferFileType.TEXT, BufferFileType.QUOTE -> {
                             // Syntax / Text scrollable viewer
                             Column(
                                 modifier = Modifier

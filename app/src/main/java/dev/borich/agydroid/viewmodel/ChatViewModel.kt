@@ -21,6 +21,7 @@ import dev.borich.agydroid.daemon.DefaultToolApprovalGate
 import dev.borich.agydroid.daemon.SessionRepository
 import dev.borich.agydroid.daemon.ToolApprovalGate
 import dev.borich.agydroid.model.AgentSession
+import dev.borich.agydroid.model.BufferFileType
 import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.model.ChatMessage
 import dev.borich.agydroid.model.CompactionState
@@ -844,6 +845,22 @@ class ChatViewModel @JvmOverloads constructor(
                 _uiState.update { it.copy(errorBanner = "Не удалось сохранить фото: ${e.message}") }
             }
         }
+    }
+
+    fun addQuoteAttachment(text: String) {
+        if (text.isBlank()) return
+        val cleanText = text.trim()
+        val shortPreview = if (cleanText.length > 28) cleanText.take(28) + "…" else cleanText
+        val quoteItem = BufferItem(
+            name = "Цитата: \"$shortPreview\"",
+            path = "",
+            textContent = cleanText,
+            mimeType = "text/plain",
+            fileType = BufferFileType.QUOTE,
+            sizeBytes = cleanText.toByteArray().size.toLong(),
+            isUserAttachment = true
+        )
+        _uiState.update { it.copy(pendingAttachments = it.pendingAttachments + quoteItem) }
     }
 
     fun removePendingAttachment(item: BufferItem) {

@@ -381,6 +381,11 @@ You have native tool execution capabilities on the device:
                 } else {
                     Log.w(TAG, "Could not read image bytes for attachment: ${item.path}")
                 }
+            } else if (item.fileType == BufferFileType.QUOTE) {
+                val quote = item.textContent ?: readFileText(item.path, item.uriString) ?: ""
+                if (quote.isNotBlank()) {
+                    textContextBuilder.append("[Цитата из предыдущего ответа:\n\"\"\"\n$quote\n\"\"\"\n]\n\n")
+                }
             } else {
                 val isTextOrCode = item.fileType == BufferFileType.CODE ||
                         item.fileType == BufferFileType.TEXT ||

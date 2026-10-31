@@ -27,14 +27,16 @@ enum class BufferFileType {
     PRESENTATION,
     SPREADSHEET,
     ARCHIVE,
+    QUOTE,
     OTHER
 }
 
 data class BufferItem(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
-    val path: String,
+    val path: String = "",
     val uriString: String? = null,
+    val textContent: String? = null,
     val mimeType: String = "application/octet-stream",
     val fileType: BufferFileType = BufferFileType.OTHER,
     val sizeBytes: Long = 0L,

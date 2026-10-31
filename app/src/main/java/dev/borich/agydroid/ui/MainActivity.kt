@@ -215,7 +215,6 @@ fun MainScreen(viewModel: ChatViewModel) {
     val listState = rememberLazyListState()
     var showModelPicker by remember { mutableStateOf(false) }
     var showAccountSheet by remember { mutableStateOf(false) }
-    var showAttachmentSheet by remember { mutableStateOf(false) }
     var showPathInputDialog by remember { mutableStateOf(false) }
     var showCameraScreen by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
@@ -883,6 +882,10 @@ fun MainScreen(viewModel: ChatViewModel) {
                             },
                             onApproveTool = { tool -> viewModel.approveToolCall(tool.id) },
                             onRejectTool = { tool -> viewModel.rejectToolCall(tool.id) },
+                            onQuoteText = { text ->
+                                viewModel.addQuoteAttachment(text)
+                                Toast.makeText(context, "Цитата прикреплена", Toast.LENGTH_SHORT).show()
+                            },
                             modifier = if (isHighlighted) {
                                 Modifier.border(1.5.dp, colors.accent, RoundedCornerShape(8.dp))
                             } else Modifier
@@ -983,7 +986,14 @@ fun MainScreen(viewModel: ChatViewModel) {
                     inputHistory = uiState.inputHistory,
                     sessionId = uiState.currentSessionId ?: "",
                     onInputTextChange = { promptInputText = it },
-                    onAttachClick = { showAttachmentSheet = true },
+                    onFilesClick = { filePickerLauncher.launch(arrayOf("*/*")) },
+                    onGalleryClick = {
+                        galleryPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                        )
+                    },
+                    onCameraClick = { showCameraScreen = true },
+                    onEnterPathClick = { showPathInputDialog = true },
                     onRemoveAttachment = { item -> viewModel.removePendingAttachment(item) },
                     onClickAttachment = { item -> viewModel.setPreviewBufferItem(item) },
                     onSendMessage = { prompt, attachments ->
@@ -1464,24 +1474,6 @@ fun MainScreen(viewModel: ChatViewModel) {
                     }
                 }
             }
-        }
-
-        if (showAttachmentSheet) {
-            AttachmentSourceSheet(
-                onDismiss = { showAttachmentSheet = false },
-                onCameraClick = { showCameraScreen = true },
-                onGalleryClick = {
-                    galleryPickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-                    )
-                },
-                onFilesClick = {
-                    filePickerLauncher.launch(arrayOf("*/*"))
-                },
-                onEnterPathClick = {
-                    showPathInputDialog = true
-                }
-            )
         }
 
         if (showPathInputDialog) {

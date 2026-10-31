@@ -13,10 +13,12 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,9 +46,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,6 +73,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -73,6 +81,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -114,7 +123,11 @@ fun PromptInputBar(
     inputHistory: List<String> = emptyList(),
     sessionId: String = "",
     onInputTextChange: ((String) -> Unit)? = null,
-    onAttachClick: () -> Unit,
+    onAttachClick: (() -> Unit)? = null,
+    onFilesClick: () -> Unit = {},
+    onGalleryClick: () -> Unit = {},
+    onCameraClick: () -> Unit = {},
+    onEnterPathClick: () -> Unit = {},
     onRemoveAttachment: (BufferItem) -> Unit,
     onClickAttachment: ((BufferItem) -> Unit)? = null,
     onSendMessage: (String, List<BufferItem>) -> Unit,
@@ -132,6 +145,7 @@ fun PromptInputBar(
     val textInput = inputText ?: internalTextInput
     var historyIndex by remember { mutableStateOf(-1) }
     var savedDraft by remember { mutableStateOf("") }
+    var isAttachMenuOpen by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     val textOffsetY = remember { Animatable(0f) }
 
@@ -295,6 +309,73 @@ fun PromptInputBar(
                 .border(1.dp, colors.border, RoundedCornerShape(8.dp))
                 .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)
         ) {
+            // Paperclip expand panel: 4 compact buttons sliding in from top
+            AnimatedVisibility(
+                visible = isAttachMenuOpen,
+                enter = expandVertically(
+                    animationSpec = spring(
+                        dampingRatio = 0.82f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) + fadeIn(tween(140)),
+                exit = shrinkVertically(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) + fadeOut(tween(90))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AttachMenuPill(
+                            icon = Icons.Default.FolderOpen,
+                            label = stringResource(R.string.source_files),
+                            onClick = {
+                                isAttachMenuOpen = false
+                                onFilesClick()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        AttachMenuPill(
+                            icon = Icons.Default.Image,
+                            label = stringResource(R.string.source_gallery),
+                            onClick = {
+                                isAttachMenuOpen = false
+                                onGalleryClick()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        AttachMenuPill(
+                            icon = Icons.Default.PhotoCamera,
+                            label = stringResource(R.string.source_camera),
+                            onClick = {
+                                isAttachMenuOpen = false
+                                onCameraClick()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        AttachMenuPill(
+                            icon = Icons.Default.EditNote,
+                            label = "путь",
+                            onClick = {
+                                isAttachMenuOpen = false
+                                onEnterPathClick()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    HorizontalDivider(thickness = 0.5.dp, color = colors.border)
+                }
+            }
 
         // Horizontal strip of attached buffer items
         if (pendingAttachments.isNotEmpty()) {
@@ -370,19 +451,24 @@ fun PromptInputBar(
             modifier = Modifier.fillMaxWidth()
         ) {
             // Attachment paperclip button (Drift Shell R_SMALL=5dp)
+            val isPaperclipActive = isAttachMenuOpen || pendingAttachments.isNotEmpty()
             Box(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(RoundedCornerShape(5.dp))
-                    .background(if (pendingAttachments.isNotEmpty()) colors.accent.copy(alpha = 0.15f) else colors.surfaceVariant)
-                    .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                    .tactileClickable(pressedScale = 0.95f) { onAttachClick() },
+                    .background(if (isPaperclipActive) colors.accent.copy(alpha = 0.15f) else colors.surfaceVariant)
+                    .border(1.dp, if (isAttachMenuOpen) colors.accent else colors.border, RoundedCornerShape(5.dp))
+                    .tactileClickable(pressedScale = 0.95f) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        isAttachMenuOpen = !isAttachMenuOpen
+                        onAttachClick?.invoke()
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.AttachFile,
                     contentDescription = stringResource(R.string.attach_file),
-                    tint = if (pendingAttachments.isNotEmpty()) colors.accent else colors.textPrimary,
+                    tint = if (isPaperclipActive) colors.accent else colors.textPrimary,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -391,120 +477,126 @@ fun PromptInputBar(
 
             val currentInputHistory by rememberUpdatedState(inputHistory)
             val currentTextInput by rememberUpdatedState(textInput)
+            val isSwipeHistoryEnabled = currentInputHistory.isNotEmpty()
 
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = 8.dp)
-                    .pointerInput(Unit) {
-                        val swipeThresholdPx = 48.dp.toPx()
-                        var dragAccumulator = 0f
-                        var triggered = false
-                        detectVerticalDragGestures(
-                            onDragStart = {
-                                dragAccumulator = 0f
-                                triggered = false
-                            },
-                            onDragEnd = {
-                                dragAccumulator = 0f
-                                if (!triggered) {
-                                    coroutineScope.launch {
-                                        textOffsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
-                                    }
-                                }
-                                triggered = false
-                            },
-                            onDragCancel = {
-                                dragAccumulator = 0f
-                                coroutineScope.launch {
-                                    textOffsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
-                                }
-                                triggered = false
-                            },
-                            onVerticalDrag = { change, dragAmount ->
-                                change.consume()
-                                dragAccumulator += dragAmount
-                                if (!triggered) {
-                                    // Interactive tactile rubber-band spring resistance while dragging
-                                    val rubberBand = (dragAccumulator * 0.22f).coerceIn(-16f, 16f)
-                                    coroutineScope.launch {
-                                        textOffsetY.snapTo(rubberBand)
-                                    }
-
-                                    if (dragAccumulator >= swipeThresholdPx) {
-                                        // Swipe down: navigate backwards in time to previous messages
-                                        triggered = true
-                                        val history = currentInputHistory
-                                        if (history.isNotEmpty()) {
-                                            if (historyIndex == -1) {
-                                                savedDraft = currentTextInput
+                    .then(
+                        if (isSwipeHistoryEnabled) {
+                            Modifier.pointerInput(Unit) {
+                                val swipeThresholdPx = 48.dp.toPx()
+                                var dragAccumulator = 0f
+                                var triggered = false
+                                detectVerticalDragGestures(
+                                    onDragStart = {
+                                        dragAccumulator = 0f
+                                        triggered = false
+                                    },
+                                    onDragEnd = {
+                                        dragAccumulator = 0f
+                                        if (!triggered) {
+                                            coroutineScope.launch {
+                                                textOffsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
                                             }
-                                            if (historyIndex + 1 < history.size) {
-                                                historyIndex++
-                                                val nextText = history[historyIndex]
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                coroutineScope.launch {
-                                                    // Fluid spring displacement without alpha blinking or soft keyboard flicker
-                                                    textOffsetY.animateTo(16f, tween(35, easing = FastOutLinearInEasing))
-                                                    textFieldValue = TextFieldValue(nextText, selection = TextRange(nextText.length))
-                                                    updateTextInput(nextText)
-                                                    textOffsetY.snapTo(-16f)
-                                                    textOffsetY.animateTo(
-                                                        0f,
-                                                        spring(
-                                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                            stiffness = Spring.StiffnessMediumLow
+                                        }
+                                        triggered = false
+                                    },
+                                    onDragCancel = {
+                                        dragAccumulator = 0f
+                                        coroutineScope.launch {
+                                            textOffsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
+                                        }
+                                        triggered = false
+                                    },
+                                    onVerticalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragAccumulator += dragAmount
+                                        if (!triggered) {
+                                            val rubberBand = (dragAccumulator * 0.22f).coerceIn(-14f, 14f)
+                                            coroutineScope.launch {
+                                                textOffsetY.snapTo(rubberBand)
+                                            }
+
+                                            if (dragAccumulator >= swipeThresholdPx) {
+                                                // Swipe down: navigate backwards in time to previous messages
+                                                triggered = true
+                                                val history = currentInputHistory
+                                                if (history.isNotEmpty()) {
+                                                    if (historyIndex == -1) {
+                                                        savedDraft = currentTextInput
+                                                    }
+                                                    if (historyIndex + 1 < history.size) {
+                                                        historyIndex++
+                                                        val nextText = history[historyIndex]
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        coroutineScope.launch {
+                                                            // Fluid spring entrance: slide exit 14dp, snap opposite, spring bounce to 0dp
+                                                            textOffsetY.animateTo(14f, tween(30, easing = FastOutLinearInEasing))
+                                                            textFieldValue = TextFieldValue(nextText, selection = TextRange(nextText.length))
+                                                            updateTextInput(nextText)
+                                                            textOffsetY.snapTo(-14f)
+                                                            textOffsetY.animateTo(
+                                                                0f,
+                                                                spring(
+                                                                    dampingRatio = 0.72f,
+                                                                    stiffness = Spring.StiffnessMediumLow
+                                                                )
+                                                            )
+                                                        }
+                                                    } else {
+                                                        coroutineScope.launch {
+                                                            textOffsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
+                                                        }
+                                                    }
+                                                }
+                                            } else if (dragAccumulator <= -swipeThresholdPx) {
+                                                // Swipe up: navigate forward in time towards uncommitted draft
+                                                triggered = true
+                                                val history = currentInputHistory
+                                                val targetText: String? = when {
+                                                    historyIndex > 0 -> {
+                                                        historyIndex--
+                                                        history[historyIndex]
+                                                    }
+                                                    historyIndex == 0 -> {
+                                                        historyIndex = -1
+                                                        savedDraft
+                                                    }
+                                                    else -> null
+                                                }
+
+                                                if (targetText != null) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    coroutineScope.launch {
+                                                        // Fluid spring entrance: slide exit 14dp, snap opposite, spring bounce to 0dp
+                                                        textOffsetY.animateTo(-14f, tween(30, easing = FastOutLinearInEasing))
+                                                        textFieldValue = TextFieldValue(targetText, selection = TextRange(targetText.length))
+                                                        updateTextInput(targetText)
+                                                        textOffsetY.snapTo(14f)
+                                                        textOffsetY.animateTo(
+                                                            0f,
+                                                            spring(
+                                                                dampingRatio = 0.72f,
+                                                                stiffness = Spring.StiffnessMediumLow
+                                                            )
                                                         )
-                                                    )
+                                                    }
+                                                } else {
+                                                    coroutineScope.launch {
+                                                        textOffsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
+                                                    }
                                                 }
-                                            } else {
-                                                coroutineScope.launch {
-                                                    textOffsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
-                                                }
-                                            }
-                                        }
-                                    } else if (dragAccumulator <= -swipeThresholdPx) {
-                                        // Swipe up: navigate forward in time towards uncommitted draft
-                                        triggered = true
-                                        val history = currentInputHistory
-                                        val targetText: String? = when {
-                                            historyIndex > 0 -> {
-                                                historyIndex--
-                                                history[historyIndex]
-                                            }
-                                            historyIndex == 0 -> {
-                                                historyIndex = -1
-                                                savedDraft
-                                            }
-                                            else -> null
-                                        }
-
-                                        if (targetText != null) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            coroutineScope.launch {
-                                                // Fluid spring displacement without alpha blinking or soft keyboard flicker
-                                                textOffsetY.animateTo(-16f, tween(35, easing = FastOutLinearInEasing))
-                                                textFieldValue = TextFieldValue(targetText, selection = TextRange(targetText.length))
-                                                updateTextInput(targetText)
-                                                textOffsetY.snapTo(16f)
-                                                textOffsetY.animateTo(
-                                                    0f,
-                                                    spring(
-                                                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                        stiffness = Spring.StiffnessMediumLow
-                                                    )
-                                                )
-                                            }
-                                        } else {
-                                            coroutineScope.launch {
-                                                textOffsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
                                             }
                                         }
                                     }
-                                }
+                                )
                             }
-                        )
-                    }
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 Row(
                     modifier = Modifier
@@ -686,8 +778,6 @@ fun PromptInputBar(
 }
 }
 
-
-
 @Composable
 private fun VoiceStatusBadge(
     voiceState: VoiceState,
@@ -786,5 +876,43 @@ private fun VoiceStatusBadge(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AttachMenuPill(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalAppColors.current
+    Row(
+        modifier = modifier
+            .height(29.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(colors.surfaceVariant)
+            .border(1.dp, colors.border, RoundedCornerShape(6.dp))
+            .tactileClickable(pressedScale = 0.94f) { onClick() }
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.accent,
+            modifier = Modifier.size(13.dp)
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = label,
+            color = colors.textPrimary,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
