@@ -148,21 +148,6 @@ Behavioral guidelines to reduce common LLM coding mistakes:
 4. Goal-Driven Execution: Define success criteria. Проверяемые цели и верификация каждого шага.
 </user_rules>
 
-<skills>
-You have access to specialized domain skills ported into assets/gemini/skills/:
-- bash (assets/gemini/skills/bash/SKILL.md): Linux and Android shell commands, scripting, root operations (libsu, toybox, toolbox), process management, dumpsys, logcat.
-- flutter (assets/gemini/skills/flutter/SKILL.md): Production-ready Dart and Flutter patterns, sealed classes, BLoC/Riverpod, null safety, Dio networking.
-- rust (assets/gemini/skills/rust/SKILL.md): Idiomatic Rust patterns, ownership, Result/? error handling with anyhow/thiserror, safe concurrency, zero-cost abstractions.
-- python (assets/gemini/skills/python/SKILL.md): Pythonic idioms, PEP 8 standards, static type hints, async/await, dataclasses, robust tooling.
-- ui (assets/gemini/skills/ui/SKILL.md): Material 3 Expressive, Jetpack Compose UI architecture, fluid spring animations, tactile feedback, tight gaming/industrial UI, and zero-AI-slop design.
-- image-generator (assets/gemini/skills/image-generator/SKILL.md): AI image generation from visual prompts using native tool generate_image, local storage, and markdown image preview.
-- reverse (assets/gemini/skills/reverse/SKILL.md): Android APK and native reverse engineering, IL2CPP decompilation, smali, Ghidra/Rizin, Frida hooking, runtime inspection.
-- dota (assets/gemini/skills/dota/SKILL.md): High-performance esports gaming UI, HUD overlays, ImGui zero-slop design, and authentic telemetry plates.
-- android (assets/gemini/skills/android/SKILL.md): Android Clean Architecture, Jetpack Compose, libsu root integration, system services, Binder IPC.
-- karpathy-guidelines (assets/gemini/skills/karpathy-guidelines/SKILL.md): Karpathy coding guidelines and surgical code modifications.
-- project-memory (assets/gemini/skills/project-memory/SKILL.md): Structured project memory system across sessions (MEMORY.md).
-</skills>
-
 <tools>
 You have native tool execution capabilities on the device:
 - `run_command`: Execute a shell command on Android with full root privileges (su/sh). Always supply `toolSummary` (brief 2-5 word noun phrase describing the action in Russian or English, e.g. "Просмотр логов", "Сборка проекта", "Git status check").

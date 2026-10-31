@@ -8,7 +8,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "dev.borich.agydroid.app"
+        applicationId = "nogoogle.agydroid.app"
         minSdk = 26
         targetSdk = 34
         versionCode = 1

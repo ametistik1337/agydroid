@@ -19,13 +19,6 @@
 9. Ограничивай списки до 5 пунктов: длинные списки группируй и показывай до 5 главных пунктов.
 10. Без преамбул, пересказов и вежливостей: запрещены фразы вроде "Конечно", "Отличный вопрос", а также шаблонные концовки ("Дайте знать, если..."). Сразу ответ, по окончании — стоп.
 
-
-## Remote Server
-- IP: 132.243.253.155
-- User: root
-- Password: Qg5eI6WoFtTzX0W
-
-
 # Karpathy Guidelines
 
 Behavioral guidelines to reduce common LLM coding mistakes (by Andrej Karpathy).
