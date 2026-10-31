@@ -104,6 +104,7 @@ import dev.borich.agydroid.R
 import dev.borich.agydroid.model.AgentSession
 import dev.borich.agydroid.model.ChatMessage
 import dev.borich.agydroid.model.EffortLevel
+import dev.borich.agydroid.model.ExecutionMode
 import dev.borich.agydroid.model.SearchMatchTier
 import dev.borich.agydroid.model.SessionSearchResult
 import dev.borich.agydroid.model.isModelSelected
@@ -126,6 +127,8 @@ import dev.borich.agydroid.ui.components.formatShortModelName
 import dev.borich.agydroid.ui.components.tactileClickable
 import dev.borich.agydroid.ui.theme.AgyDroidTheme
 import dev.borich.agydroid.ui.theme.DriftDanger
+import dev.borich.agydroid.ui.theme.GeminiAmber
+import dev.borich.agydroid.ui.theme.GeminiPurple
 import dev.borich.agydroid.ui.theme.LocalAppColors
 import dev.borich.agydroid.viewmodel.ChatViewModel
 import kotlinx.coroutines.launch
@@ -708,6 +711,37 @@ fun MainScreen(viewModel: ChatViewModel) {
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        // Active Execution Mode Pill Badge in TopAppBar (F6)
+                        val activeMode = uiState.executionMode
+                        val modeColor = when (activeMode) {
+                            ExecutionMode.AUTO -> colors.accent
+                            ExecutionMode.PLAN -> GeminiPurple
+                            ExecutionMode.ACCEPT_EDITS -> GeminiAmber
+                        }
+                        val modeBadgeShape = RoundedCornerShape(5.dp)
+                        Box(
+                            modifier = Modifier
+                                .clip(modeBadgeShape)
+                                .background(modeColor.copy(alpha = 0.15f))
+                                .border(1.dp, modeColor.copy(alpha = 0.6f), modeBadgeShape)
+                                .tactileClickable(pressedScale = 0.92f) {
+                                    showModelPicker = true
+                                }
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = activeMode.badgeText,
+                                color = modeColor,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 0.5.sp
+                            )
+                        }
                     }
 
                     // Minimalist Drift-Shell-RS New Chat button in TopBar (R_SMALL = 5dp)
@@ -858,6 +892,8 @@ fun MainScreen(viewModel: ChatViewModel) {
                             onEditPrompt = { text ->
                                 promptInputText = text
                             },
+                            onApproveTool = { tool -> viewModel.approveToolCall(tool.id) },
+                            onRejectTool = { tool -> viewModel.rejectToolCall(tool.id) },
                             modifier = if (isHighlighted) {
                                 Modifier.border(1.5.dp, colors.accent, RoundedCornerShape(8.dp))
                             } else Modifier
@@ -939,6 +975,143 @@ fun MainScreen(viewModel: ChatViewModel) {
                         fontSize = 12.sp,
                         modifier = Modifier.padding(bottom = 14.dp)
                     )
+
+                    // Agent Execution Mode Selector Card (Drift Shell RS 3-segment spring sliding pill, F5)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.surfaceVariant)
+                            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                            .padding(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.agent_execution_mode),
+                                color = colors.textPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            val activeModeColor = when (uiState.executionMode) {
+                                ExecutionMode.AUTO -> colors.accent
+                                ExecutionMode.PLAN -> GeminiPurple
+                                ExecutionMode.ACCEPT_EDITS -> GeminiAmber
+                            }
+                            Text(
+                                text = "${uiState.executionMode.label} (${uiState.executionMode.badgeText})",
+                                color = activeModeColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Segmented 3-mode selector with continuous spring sliding pill indicator
+                        val modeTargetIndex = when (uiState.executionMode) {
+                            ExecutionMode.AUTO -> 0f
+                            ExecutionMode.PLAN -> 1f
+                            ExecutionMode.ACCEPT_EDITS -> 2f
+                        }
+                        val animatedModeIndex by animateFloatAsState(
+                            targetValue = modeTargetIndex,
+                            animationSpec = spring(
+                                dampingRatio = 0.75f,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            label = "modeIndicatorOffset"
+                        )
+
+                        val slidingPillColor = when (uiState.executionMode) {
+                            ExecutionMode.AUTO -> colors.accent
+                            ExecutionMode.PLAN -> GeminiPurple
+                            ExecutionMode.ACCEPT_EDITS -> GeminiAmber
+                        }
+                        val animatedPillColor by animateColorAsState(
+                            targetValue = slidingPillColor,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            label = "modePillColor"
+                        )
+
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(colors.surface)
+                                .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+                                .padding(3.dp)
+                        ) {
+                            val spacing = 4.dp
+                            val segmentCount = 3
+                            val segmentWidth = if (maxWidth > spacing * (segmentCount - 1)) {
+                                (maxWidth - spacing * (segmentCount - 1)) / segmentCount
+                            } else {
+                                0.dp
+                            }
+
+                            // Continuous spring sliding pill indicator
+                            Box(modifier = Modifier.matchParentSize()) {
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = (segmentWidth + spacing) * animatedModeIndex)
+                                        .width(segmentWidth)
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(animatedPillColor)
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(spacing)
+                            ) {
+                                val modes = listOf(
+                                    ExecutionMode.AUTO,
+                                    ExecutionMode.PLAN,
+                                    ExecutionMode.ACCEPT_EDITS
+                                )
+                                modes.forEach { mode ->
+                                    val isSelected = mode == uiState.executionMode
+                                    val animatedTextColor by animateColorAsState(
+                                        targetValue = if (isSelected) colors.onAccent else colors.textMuted,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        ),
+                                        label = "modeTextColor"
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .tactileClickable(pressedScale = 0.96f) {
+                                                viewModel.setExecutionMode(mode)
+                                            }
+                                            .padding(vertical = 7.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = mode.label,
+                                            color = animatedTextColor,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     // Reasoning Effort Selector Card (Shown ONLY if model supports effort)
                     if (supportsEffort) {

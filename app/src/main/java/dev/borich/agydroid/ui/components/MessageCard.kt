@@ -63,6 +63,7 @@ import dev.borich.agydroid.model.BufferFileType
 import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.model.ChatMessage
 import dev.borich.agydroid.model.MessageRole
+import dev.borich.agydroid.model.ToolCallInfo
 import dev.borich.agydroid.ui.theme.LocalAppColors
 
 @Composable
@@ -74,6 +75,8 @@ fun MessageCard(
     onShareBufferItem: (BufferItem) -> Unit = {},
     onEditPrompt: ((String) -> Unit)? = null,
     onRequestRewind: ((ChatMessage) -> Unit)? = null,
+    onApproveTool: ((ToolCallInfo) -> Unit)? = null,
+    onRejectTool: ((ToolCallInfo) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalAppColors.current
@@ -283,6 +286,8 @@ fun MessageCard(
                     toolCalls.forEach { tool ->
                         ToolCard(
                             tool = tool,
+                            onApprove = onApproveTool,
+                            onReject = onRejectTool,
                             modifier = Modifier.padding(bottom = 6.dp)
                         )
                     }

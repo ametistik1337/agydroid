@@ -5,6 +5,7 @@ import com.topjohnwu.superuser.Shell
 import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.model.ChatMessage
 import dev.borich.agydroid.model.EffortLevel
+import dev.borich.agydroid.model.ExecutionMode
 import dev.borich.agydroid.model.ModelOption
 import dev.borich.agydroid.model.StreamOutputEnvelope
 import kotlinx.coroutines.Dispatchers
@@ -170,7 +171,9 @@ class AgyProcessManager(
         workspace: String = "/data/local/tmp/workspace",
         bufferDir: String? = null,
         conversationId: String? = null,
-        autoRetryOnEligibility: Boolean = true
+        autoRetryOnEligibility: Boolean = true,
+        executionMode: ExecutionMode = ExecutionMode.AUTO,
+        approvalGate: ToolApprovalGate? = null
     ): Flow<StreamOutputEnvelope> {
         val effectiveWorkspace = bufferDir ?: workspace
         return agentEngine.streamPrompt(
@@ -180,7 +183,9 @@ class AgyProcessManager(
             effort = effort,
             workspace = effectiveWorkspace,
             bufferDir = bufferDir,
-            conversationId = conversationId
+            conversationId = conversationId,
+            executionMode = executionMode,
+            approvalGate = approvalGate
         ).flowOn(Dispatchers.IO)
     }
 }

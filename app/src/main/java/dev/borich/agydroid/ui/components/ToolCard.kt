@@ -27,15 +27,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -43,6 +52,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import dev.borich.agydroid.ui.theme.DriftAccent
+import dev.borich.agydroid.ui.theme.DriftDanger
+import dev.borich.agydroid.ui.theme.DriftOnAccent
+import dev.borich.agydroid.ui.theme.GeminiAmber
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -337,17 +350,40 @@ object ToolFormatter {
 @Composable
 fun ToolCard(
     tool: ToolCallInfo,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onApprove: ((ToolCallInfo) -> Unit)? = null,
+    onReject: ((ToolCallInfo) -> Unit)? = null
 ) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
-    var isExpanded by rememberSaveable(tool.id) { mutableStateOf(false) }
+    val isAwaiting = tool.status == ToolStatus.AWAITING_APPROVAL
+    var isExpanded by rememberSaveable(tool.id) { mutableStateOf(isAwaiting) }
 
     val rotationAngle by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
         animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
         label = "arrowRotation"
     )
+
+    // Attention pulse indicator for AWAITING_APPROVAL
+    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 800, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "amberPulse"
+    )
+
+    val borderColor = when (tool.status) {
+        ToolStatus.AWAITING_APPROVAL -> GeminiAmber.copy(alpha = pulseAlpha)
+        ToolStatus.REJECTED -> DriftDanger.copy(alpha = 0.65f)
+        ToolStatus.ERROR -> DriftDanger.copy(alpha = 0.5f)
+        else -> colors.border
+    }
+    val borderWidth = if (isAwaiting) 1.5.dp else 1.dp
 
     val compactDescription = ToolFormatter.buildCompactDescription(tool)
 
@@ -356,7 +392,7 @@ fun ToolCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+            .border(borderWidth, borderColor, RoundedCornerShape(8.dp))
     ) {
         // Compact Header Row: 1 neat row with icon, action, status indicator and expand arrow
         Row(
@@ -369,7 +405,7 @@ fun ToolCard(
             Icon(
                 imageVector = Icons.Default.Terminal,
                 contentDescription = null,
-                tint = colors.accent,
+                tint = if (isAwaiting) GeminiAmber else colors.accent,
                 modifier = Modifier.size(15.dp)
             )
             Spacer(modifier = Modifier.width(7.dp))
@@ -385,6 +421,14 @@ fun ToolCard(
             Spacer(modifier = Modifier.width(6.dp))
 
             when (tool.status) {
+                ToolStatus.AWAITING_APPROVAL -> {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = stringResource(R.string.tool_awaiting_approval),
+                        tint = GeminiAmber,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
                 ToolStatus.RUNNING -> {
                     CircularProgressIndicator(
                         modifier = Modifier.size(13.dp),
@@ -404,7 +448,15 @@ fun ToolCard(
                     Icon(
                         imageVector = Icons.Default.Error,
                         contentDescription = stringResource(R.string.tool_error),
-                        tint = Color(0xFFDC4646),
+                        tint = DriftDanger,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+                ToolStatus.REJECTED -> {
+                    Icon(
+                        imageVector = Icons.Default.Block,
+                        contentDescription = stringResource(R.string.tool_rejected),
+                        tint = DriftDanger,
                         modifier = Modifier.size(15.dp)
                     )
                 }
@@ -420,6 +472,80 @@ fun ToolCard(
                     .size(16.dp)
                     .rotate(rotationAngle)
             )
+        }
+
+        // Action Buttons Row (visible when AWAITING_APPROVAL)
+        if (isAwaiting) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Reject Button
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(colors.surfaceVariant)
+                        .border(1.dp, DriftDanger.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                        .tactileClickable(pressedScale = 0.95f) { onReject?.invoke(tool) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = null,
+                            tint = DriftDanger,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.tool_reject),
+                            color = DriftDanger,
+                            fontSize = 11.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                // Approve Button
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(colors.accent)
+                        .tactileClickable(pressedScale = 0.95f) { onApprove?.invoke(tool) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = colors.onAccent,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.tool_approve),
+                            color = colors.onAccent,
+                            fontSize = 11.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
         }
 
         // Expanded Terminal: AnimatedVisibility with full arguments and command output
@@ -541,6 +667,24 @@ fun ToolCard(
                             Text(
                                 text = "Выполняется...",
                                 color = colors.textMuted,
+                                fontSize = 10.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontStyle = FontStyle.Italic
+                            )
+                        } else if (tool.status == ToolStatus.AWAITING_APPROVAL) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = stringResource(R.string.tool_awaiting_approval),
+                                color = GeminiAmber,
+                                fontSize = 10.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontStyle = FontStyle.Italic
+                            )
+                        } else if (tool.status == ToolStatus.REJECTED) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = stringResource(R.string.tool_rejected),
+                                color = DriftDanger,
                                 fontSize = 10.5.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontStyle = FontStyle.Italic

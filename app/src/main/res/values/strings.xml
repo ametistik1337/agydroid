@@ -64,6 +64,11 @@
     <string name="toggle_thinking">Свернуть/развернуть</string>
     <string name="tool_done">Готово</string>
     <string name="tool_error">Ошибка</string>
+    <string name="tool_approve">Подтвердить</string>
+    <string name="tool_reject">Отклонить</string>
+    <string name="tool_awaiting_approval">Ожидает подтверждения пользователем…</string>
+    <string name="tool_rejected">Отклонено пользователем</string>
+    <string name="agent_execution_mode">Режим агента</string>
 
     <!-- Accounts -->
     <string name="accounts_title">Аккаунты Google</string>

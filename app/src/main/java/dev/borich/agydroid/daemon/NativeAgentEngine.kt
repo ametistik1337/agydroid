@@ -15,6 +15,7 @@ import dev.borich.agydroid.model.BufferFileType
 import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.model.ChatMessage
 import dev.borich.agydroid.model.EffortLevel
+import dev.borich.agydroid.model.ExecutionMode
 import dev.borich.agydroid.model.MessageRole
 import dev.borich.agydroid.model.StreamInitData
 import dev.borich.agydroid.model.StreamOutputEnvelope
@@ -50,6 +51,49 @@ class NativeAgentEngine(
     companion object {
         private const val TAG = "NativeAgentEngine"
         private const val MAX_TOOL_TURNS = 20
+
+        const val PLAN_BLOCKED_MESSAGE =
+            "Execution blocked: PLAN mode is active. File modifications and destructive actions are disabled. Output architectural plan only."
+
+        const val USER_REJECTED_MESSAGE =
+            "Tool execution was rejected by user."
+
+        private val WRITE_TOOLS = setOf(
+            "write_file",
+            "edit_file",
+            "replace_file_content",
+            "delete_file"
+        )
+
+        private val DESTRUCTIVE_SHELL_PATTERNS = listOf(
+            Regex("""\brm\b"""),
+            Regex("""\brmdir\b"""),
+            Regex("""\bmv\b"""),
+            Regex("""\bchmod\b"""),
+            Regex("""\bchown\b"""),
+            Regex("""\bdd\b"""),
+            Regex("""sed\s+.*-i"""),
+            Regex("""\btouch\b"""),
+            Regex("""\bmkdir\b"""),
+            Regex("""\btruncate\b"""),
+            Regex(""">\s*"""),
+            Regex(""">>\s*""")
+        )
+
+        fun isToolAllowedInPlanMode(name: String, argsJson: String): Boolean {
+            if (WRITE_TOOLS.contains(name)) return false
+            if (name == "run_command") {
+                val cmd = try {
+                    JsonParser.parseString(argsJson).asJsonObject.get("command")?.asString ?: ""
+                } catch (e: Exception) {
+                    ""
+                }
+                for (pattern in DESTRUCTIVE_SHELL_PATTERNS) {
+                    if (pattern.containsMatchIn(cmd)) return false
+                }
+            }
+            return true
+        }
 
         private val BASE_SYSTEM_PROMPT = """
 <identity>
@@ -119,8 +163,25 @@ You have native tool execution capabilities on the device:
 </communication_style>
 """.trimIndent()
 
-        fun buildSystemPrompt(): String {
+        fun buildSystemPrompt(executionMode: ExecutionMode = ExecutionMode.AUTO): String {
             val sb = StringBuilder(BASE_SYSTEM_PROMPT.trim())
+
+            // 0. Execution mode directive
+            when (executionMode) {
+                ExecutionMode.PLAN -> {
+                    sb.append("\n\n<execution_mode name=\"PLAN\">\n")
+                    sb.append("You are in read-only architectural planning mode. Write tools and file modifications are disabled. Destructive actions (rm, mv, sed -i, redirections) are blocked. Output architectural roadmap and implementation plans only. Do NOT attempt to modify or create files.")
+                    sb.append("\n</execution_mode>")
+                }
+                ExecutionMode.ACCEPT_EDITS -> {
+                    sb.append("\n\n<execution_mode name=\"ACCEPT_EDITS\">\n")
+                    sb.append("You are in interactive confirmation mode. Every tool execution requires explicit user approval before execution in the UI.")
+                    sb.append("\n</execution_mode>")
+                }
+                ExecutionMode.AUTO -> {
+                    // Fully autonomous execution
+                }
+            }
 
             // 1. Check for live/external memory file /data/data/dev.borich.agydroid/files/MEMORY.md
             var externalLoaded = false
@@ -457,7 +518,16 @@ You have native tool execution capabilities on the device:
         })
     }
 
-    suspend fun executeTool(name: String, argsJson: String, defaultWorkspace: String): String = withContext(Dispatchers.IO) {
+    suspend fun executeTool(
+        name: String,
+        argsJson: String,
+        defaultWorkspace: String,
+        executionMode: ExecutionMode = ExecutionMode.AUTO
+    ): String = withContext(Dispatchers.IO) {
+        if (executionMode == ExecutionMode.PLAN && !isToolAllowedInPlanMode(name, argsJson)) {
+            Log.w(TAG, "Tool execution blocked in PLAN mode: $name")
+            return@withContext PLAN_BLOCKED_MESSAGE
+        }
         try {
             val args = try {
                 JsonParser.parseString(argsJson).asJsonObject
@@ -616,7 +686,9 @@ You have native tool execution capabilities on the device:
         effort: EffortLevel = EffortLevel.MEDIUM,
         workspace: String = "/data/local/tmp",
         bufferDir: String? = null,
-        conversationId: String? = null
+        conversationId: String? = null,
+        executionMode: ExecutionMode = ExecutionMode.AUTO,
+        approvalGate: ToolApprovalGate? = null
     ): Flow<StreamOutputEnvelope> = flow {
         val effectiveConvId = conversationId ?: UUID.randomUUID().toString()
 
@@ -676,7 +748,7 @@ You have native tool execution capabilities on the device:
                 model = effectiveModel,
                 contents = conversationContents,
                 tools = toolDefs,
-                systemInstruction = buildSystemPrompt()
+                systemInstruction = buildSystemPrompt(executionMode)
             ).collect { event ->
                 when (event) {
                     is AgyCloudCodeClient.SseEvent.ThoughtDelta -> {
@@ -715,7 +787,9 @@ You have native tool execution capabilities on the device:
                     }
 
                     is AgyCloudCodeClient.SseEvent.ToolCall -> {
-                        currentToolCalls.add(event)
+                        val effectiveCallId = if (event.id.isNotBlank()) event.id else UUID.randomUUID().toString()
+                        val tcWithId = if (event.id.isBlank()) event.copy(id = effectiveCallId) else event
+                        currentToolCalls.add(tcWithId)
                         stepIndex++
                         val parsedSummary = try {
                             JsonParser.parseString(event.argsJson).asJsonObject.get("toolSummary")?.asString
@@ -727,8 +801,9 @@ You have native tool execution capabilities on the device:
                                 stepUpdate = StreamStepUpdate(
                                     conversationId = effectiveConvId,
                                     stepIndex = stepIndex,
-                                    state = "ACTIVE",
+                                    state = if (executionMode == ExecutionMode.ACCEPT_EDITS && approvalGate != null) "AWAITING_APPROVAL" else "ACTIVE",
                                     stepType = "tool_call",
+                                    toolCallId = effectiveCallId,
                                     toolName = event.name,
                                     toolArgs = event.argsJson,
                                     toolSummary = parsedSummary
@@ -794,13 +869,41 @@ You have native tool execution capabilities on the device:
                 val functionResponseParts = JsonArray()
 
                 for (tc in currentToolCalls) {
-                    val output = executeTool(tc.name, tc.argsJson, workspace)
-                    stepIndex++
-
+                    val callId = tc.id.ifBlank { UUID.randomUUID().toString() }
                     val parsedSummary = try {
                         JsonParser.parseString(tc.argsJson).asJsonObject.get("toolSummary")?.asString
                             ?: JsonParser.parseString(tc.argsJson).asJsonObject.get("tool_summary")?.asString
                     } catch (e: Exception) { null }
+
+                    val output = if (executionMode == ExecutionMode.ACCEPT_EDITS && approvalGate != null) {
+                        stepIndex++
+                        emit(
+                            StreamOutputEnvelope(
+                                event = "step_update",
+                                stepUpdate = StreamStepUpdate(
+                                    conversationId = effectiveConvId,
+                                    stepIndex = stepIndex,
+                                    state = "AWAITING_APPROVAL",
+                                    stepType = "tool_call",
+                                    toolCallId = callId,
+                                    toolName = tc.name,
+                                    toolArgs = tc.argsJson,
+                                    toolSummary = parsedSummary
+                                )
+                            )
+                        )
+
+                        val isApproved = approvalGate.awaitApproval(callId, tc.name, tc.argsJson)
+                        if (isApproved) {
+                            executeTool(tc.name, tc.argsJson, workspace, executionMode)
+                        } else {
+                            USER_REJECTED_MESSAGE
+                        }
+                    } else {
+                        executeTool(tc.name, tc.argsJson, workspace, executionMode)
+                    }
+
+                    stepIndex++
 
                     // Emit tool completion event to UI
                     emit(
@@ -809,8 +912,9 @@ You have native tool execution capabilities on the device:
                             stepUpdate = StreamStepUpdate(
                                 conversationId = effectiveConvId,
                                 stepIndex = stepIndex,
-                                state = "DONE",
+                                state = if (output == USER_REJECTED_MESSAGE) "REJECTED" else "DONE",
                                 stepType = "tool_call",
+                                toolCallId = callId,
                                 toolName = tc.name,
                                 toolArgs = tc.argsJson,
                                 toolOutput = output,
@@ -823,8 +927,8 @@ You have native tool execution capabilities on the device:
                     val fnResp = JsonObject().apply {
                         val fnObj = JsonObject().apply {
                             addProperty("name", tc.name)
-                            if (tc.id.isNotEmpty()) {
-                                addProperty("id", tc.id)
+                            if (callId.isNotEmpty()) {
+                                addProperty("id", callId)
                             }
                             val respObj = JsonObject().apply {
                                 addProperty("result", output)

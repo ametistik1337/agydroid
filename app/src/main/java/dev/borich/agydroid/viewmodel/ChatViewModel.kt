@@ -13,7 +13,9 @@ import dev.borich.agydroid.daemon.AgyProcessManager
 import dev.borich.agydroid.daemon.AgyProcessManager.Companion.EVENT_PATCHED_OK
 import dev.borich.agydroid.daemon.AgyProcessManager.Companion.EVENT_PATCHING
 import dev.borich.agydroid.daemon.AgyProcessManager.Companion.EVENT_PATCH_FAIL
+import dev.borich.agydroid.daemon.DefaultToolApprovalGate
 import dev.borich.agydroid.daemon.SessionRepository
+import dev.borich.agydroid.daemon.ToolApprovalGate
 import dev.borich.agydroid.model.AgentSession
 import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.model.ChatMessage
@@ -98,6 +100,7 @@ class ChatViewModel @JvmOverloads constructor(
 ) : AndroidViewModel(application) {
 
     val bufferManager: BufferManager = BufferManager(application)
+    val approvalGate: ToolApprovalGate = DefaultToolApprovalGate()
     val settingsManager: SettingsManager = (application as? AgyApplication)?.settingsManager ?: SettingsManager(application)
     val settings: StateFlow<AppSettings> = settingsManager.settingsState
 
@@ -129,6 +132,7 @@ class ChatViewModel @JvmOverloads constructor(
                     currentSessionId = activeSession.id,
                     selectedModel = effectiveModel,
                     selectedEffort = activeSession.effort,
+                    executionMode = activeSession.executionMode,
                     messages = messages,
                     promptTokenCount = activeSession.promptTokens,
                     candidateTokens = activeSession.candidateTokens,
@@ -511,7 +515,8 @@ class ChatViewModel @JvmOverloads constructor(
             val newSession = AgentSession(
                 title = "Новый чат",
                 model = _uiState.value.selectedModel,
-                effort = _uiState.value.selectedEffort
+                effort = _uiState.value.selectedEffort,
+                executionMode = _uiState.value.executionMode
             )
             sessionRepository.saveSession(newSession, emptyList())
             val sessions = sessionRepository.listSessions()
@@ -521,6 +526,7 @@ class ChatViewModel @JvmOverloads constructor(
                     currentSessionId = newSession.id,
                     selectedModel = newSession.model,
                     selectedEffort = newSession.effort,
+                    executionMode = newSession.executionMode,
                     messages = emptyList(),
                     promptTokenCount = 0L,
                     candidateTokens = 0L,
@@ -542,6 +548,7 @@ class ChatViewModel @JvmOverloads constructor(
                     currentSessionId = sessionId,
                     selectedModel = session.model,
                     selectedEffort = session.effort,
+                    executionMode = session.executionMode,
                     messages = messages,
                     promptTokenCount = session.promptTokens,
                     candidateTokens = session.candidateTokens,
@@ -718,12 +725,54 @@ class ChatViewModel @JvmOverloads constructor(
     }
 
     fun setExecutionMode(mode: ExecutionMode) {
+        val currentId = _uiState.value.currentSessionId
+        val updatedSessions = _uiState.value.sessions.map { s ->
+            if (s.id == currentId) s.copy(executionMode = mode, updatedAt = System.currentTimeMillis()) else s
+        }
         _uiState.update {
             it.copy(
                 executionMode = mode,
+                sessions = updatedSessions,
                 accountBanner = "Режим агента: ${mode.label} (${mode.badgeText})"
             )
         }
+        if (currentId != null) {
+            viewModelScope.launch {
+                val sessionToSave = updatedSessions.find { it.id == currentId }
+                if (sessionToSave != null) {
+                    sessionRepository.updateSessionMetadata(sessionToSave)
+                }
+            }
+        }
+    }
+
+    fun approveToolCall(toolCallId: String) {
+        _uiState.update { state ->
+            val updatedMessages = state.messages.map { msg ->
+                val updatedTools = msg.toolCalls.map { tc ->
+                    if (tc.id == toolCallId) tc.copy(status = ToolStatus.RUNNING) else tc
+                }
+                msg.copy(toolCalls = updatedTools)
+            }
+            state.copy(messages = updatedMessages)
+        }
+        approvalGate.approve(toolCallId)
+    }
+
+    fun rejectToolCall(toolCallId: String) {
+        _uiState.update { state ->
+            val updatedMessages = state.messages.map { msg ->
+                val updatedTools = msg.toolCalls.map { tc ->
+                    if (tc.id == toolCallId) tc.copy(
+                        status = ToolStatus.REJECTED,
+                        output = "Отклонено пользователем"
+                    ) else tc
+                }
+                msg.copy(toolCalls = updatedTools)
+            }
+            state.copy(messages = updatedMessages)
+        }
+        approvalGate.reject(toolCallId)
     }
 
     fun clearCurrentSession() {
@@ -1041,7 +1090,9 @@ class ChatViewModel @JvmOverloads constructor(
                     effort = _uiState.value.selectedEffort,
                     workspace = bufferManager.bufferDir.absolutePath,
                     bufferDir = bufferManager.bufferDir.absolutePath,
-                    conversationId = updatedSession.conversationId
+                    conversationId = updatedSession.conversationId,
+                    executionMode = _uiState.value.executionMode,
+                    approvalGate = approvalGate
                 ).collect { envelope ->
                     handleStreamEnvelope(assistantMessage.id, envelope)
                 }
@@ -1168,22 +1219,31 @@ class ChatViewModel @JvmOverloads constructor(
 
                             if (stepType == "tool_call" && !step.toolName.isNullOrEmpty()) {
                                 val existingIndex = newTools.indexOfFirst {
-                                    it.name == step.toolName && it.status == ToolStatus.RUNNING
+                                    (step.toolCallId != null && it.id == step.toolCallId) ||
+                                    (it.name == step.toolName && (it.status == ToolStatus.RUNNING || it.status == ToolStatus.AWAITING_APPROVAL))
+                                }
+                                val toolStatus = when (step.state) {
+                                    "AWAITING_APPROVAL" -> ToolStatus.AWAITING_APPROVAL
+                                    "DONE" -> ToolStatus.COMPLETED
+                                    "REJECTED" -> ToolStatus.REJECTED
+                                    else -> ToolStatus.RUNNING
                                 }
                                 if (existingIndex >= 0) {
                                     val existing = newTools[existingIndex]
                                     newTools[existingIndex] = existing.copy(
-                                        output = (existing.output ?: "") + (step.toolOutput ?: ""),
-                                        status = if (step.state == "DONE") ToolStatus.COMPLETED else ToolStatus.RUNNING,
+                                        id = step.toolCallId ?: existing.id,
+                                        output = if (step.toolOutput != null) (existing.output ?: "") + step.toolOutput else existing.output,
+                                        status = toolStatus,
                                         toolSummary = step.toolSummary ?: existing.toolSummary
                                     )
                                 } else {
                                     newTools.add(
                                         ToolCallInfo(
+                                            id = step.toolCallId ?: java.util.UUID.randomUUID().toString(),
                                             name = step.toolName,
                                             arguments = step.toolArgs ?: "",
                                             output = step.toolOutput,
-                                            status = ToolStatus.RUNNING,
+                                            status = toolStatus,
                                             toolSummary = step.toolSummary
                                         )
                                     )
@@ -1285,6 +1345,7 @@ class ChatViewModel @JvmOverloads constructor(
 
     fun cancelActiveRun() {
         processManager.cancelActiveProcess()
+        approvalGate.clear()
         _uiState.update { it.copy(isStreaming = false) }
     }
 

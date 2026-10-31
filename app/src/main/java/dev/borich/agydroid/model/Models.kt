@@ -12,7 +12,9 @@ enum class MessageRole {
 enum class ToolStatus {
     RUNNING,
     COMPLETED,
-    ERROR
+    ERROR,
+    AWAITING_APPROVAL,
+    REJECTED
 }
 
 enum class BufferFileType {
@@ -145,7 +147,8 @@ data class AgentSession(
     val promptTokens: Long = 0L,
     val candidateTokens: Long = 0L,
     val totalTokens: Long = 0L,
-    val sessionTurns: Int = 0
+    val sessionTurns: Int = 0,
+    val executionMode: ExecutionMode = ExecutionMode.AUTO
 )
 
 data class TokenAccounting(
@@ -217,6 +220,7 @@ data class StreamStepUpdate(
     @SerializedName("step_type") val stepType: String? = null, // "agent_response", "user_input", "tool_call", etc.
     @SerializedName("text_delta") val textDelta: String? = null,
     @SerializedName("thinking_delta") val thinkingDelta: String? = null,
+    @SerializedName("tool_call_id") val toolCallId: String? = null,
     @SerializedName("tool_name") val toolName: String? = null,
     @SerializedName("tool_args") val toolArgs: String? = null,
     @SerializedName("tool_output") val toolOutput: String? = null,
