@@ -1,0 +1,118 @@
+<resources>
+    <string name="app_name">agydroid</string>
+
+    <!-- Navigation &amp; Sessions -->
+    <string name="drawer_sessions_title">Сессии agydroid</string>
+    <string name="new_chat">Новый чат</string>
+    <string name="delete_session">Удалить сессию</string>
+    <string name="no_account_selected">Аккаунт не выбран</string>
+    <string name="quota_gemini">Gemini: %1$s</string>
+    <string name="quota_non_gemini">Non-Gemini: %1$s</string>
+    <string name="engine_version">Движок: v%1$s</string>
+    <string name="menu">Меню</string>
+    <string name="settings">Настройки</string>
+    <string name="no_app_to_open_file">Не найдено приложение для открытия файла</string>
+    <string name="share_file">Поделиться файлом</string>
+    <string name="failed_to_share">Не удалось поделиться: %1$s</string>
+    <string name="select_model_title">Выберите модель Antigravity</string>
+    <string name="select_model_subtitle">Рабочие модели и уровень рассуждения</string>
+    <string name="reasoning_effort">Уровень рассуждения</string>
+    <string name="available_models">Доступные модели</string>
+    <string name="effort_low">Низкий</string>
+    <string name="effort_med">Средний</string>
+    <string name="effort_high">Высокий</string>
+    <string name="effort_xhigh">Очень высокий</string>
+    <string name="effort_max">Макс.</string>
+
+    <!-- Prompt &amp; Input -->
+    <string name="attach_file">Прикрепить файл в буфер</string>
+    <string name="prompt_hint_with_attachments">Добавьте сообщение или инструкции к файлам буфера…</string>
+    <string name="prompt_hint">Спросите агента телефона…</string>
+    <string name="stop">Остановить</string>
+    <string name="send">Отправить</string>
+    <string name="edit_prompt">Редактировать промпт</string>
+    <string name="prompt_copied_to_edit">Промпт скопирован для редактирования</string>
+
+    <!-- Chat &amp; Thinking -->
+    <string name="thinking">Размышление…</string>
+    <string name="thought_process">Ход мыслей</string>
+    <string name="reasoning_in_progress">Агент рассуждает…</string>
+    <string name="toggle_thinking">Свернуть/развернуть</string>
+    <string name="tool_done">Готово</string>
+    <string name="tool_error">Ошибка</string>
+
+    <!-- Accounts -->
+    <string name="accounts_title">Аккаунты Google</string>
+    <string name="accounts_subtitle">Активный профиль и квоты движка Antigravity</string>
+    <string name="close">Закрыть</string>
+    <string name="add_account_title">Добавить / Войти в Google Аккаунт</string>
+    <string name="oauth_login_button">Войти через Google (OAuth)</string>
+    <string name="oauth_login_desc">Нажмите «Войти через Google», завершите авторизацию в браузере и вставьте полученный auth code или строку URL ниже:</string>
+    <string name="oauth_code_label">Код авторизации (Auth Code) или URL / Токен</string>
+    <string name="oauth_code_placeholder">4/0AY0e-g… или URL страницы</string>
+    <string name="oauth_exchange_button">Обменять и войти</string>
+    <string name="oauth_paste_button">Вставить из буфера</string>
+    <string name="oauth_manual_toggle_show">Ручной ввод JSON</string>
+    <string name="oauth_manual_toggle_hide">Скрыть ручной ввод</string>
+    <string name="oauth_toast_instruction">Авторизуйтесь в браузере и скопируйте код</string>
+    <string name="account_email_label">Email (например, user@gmail.com)</string>
+    <string name="account_credentials_label">JSON учетных данных или токен (необязательно)</string>
+    <string name="account_credentials_placeholder">Вставьте oauth_creds.json или secret.json</string>
+    <string name="account_credentials_tip">Совет: вставьте данные с другого устройства или оставьте пустым для заглушки аккаунта.</string>
+    <string name="cancel">Отмена</string>
+    <string name="save_and_activate">Сохранить и активировать</string>
+    <string name="no_accounts">Аккаунты еще не добавлены.</string>
+    <string name="active">Активен</string>
+    <string name="remove_account">Удалить аккаунт</string>
+    <string name="add_account_button">Добавить / Войти в новый аккаунт</string>
+
+    <!-- Buffer &amp; Attachments -->
+    <string name="remove">Удалить</string>
+    <string name="clear_all">Очистить все</string>
+    <string name="buffer_empty">Буфер вложений пуст</string>
+    <string name="preview">Просмотр</string>
+    <string name="copy">Копировать</string>
+    <string name="open">Открыть</string>
+    <string name="share">Поделиться</string>
+    <string name="image_badge">ИЗОБРАЖЕНИЕ</string>
+    <string name="user_attached"> • Вложение пользователя</string>
+    <string name="agent_output"> • Результат агента</string>
+    <string name="open_in_app">Открыть в приложении</string>
+    <string name="copy_image">Скопировать изображение</string>
+    <string name="copied_to_clipboard">Скопировано в буфер обмена</string>
+    <string name="copy_text">Копировать текст</string>
+    <string name="empty_or_binary_content">Пустое или бинарное содержимое</string>
+    <string name="archive_entries">Содержимое архива (%1$d)</string>
+    <string name="archive_empty_or_invalid">Файлы не найдены или формат не является стандартным ZIP</string>
+    <string name="open_with_system_app">Открыть в системном приложении</string>
+
+    <!-- Attachment Source Sheet -->
+    <string name="attachment_buffer_title">Буфер вложений</string>
+    <string name="attachment_buffer_subtitle">Выберите источник для прикрепления к контексту</string>
+    <string name="source_camera">Камера</string>
+    <string name="source_camera_desc">В приложении</string>
+    <string name="source_gallery">Галерея</string>
+    <string name="source_gallery_desc">Фото и видео</string>
+    <string name="source_files">Файлы</string>
+    <string name="source_files_desc">Документы</string>
+
+    <!-- Camera &amp; Editor -->
+    <string name="camera_permission_required">Требуется доступ к камере</string>
+    <string name="camera_permission_desc">Чтобы делать снимки прямо в приложении agydroid с возможностью рисования и обрезки, предоставьте разрешение.</string>
+    <string name="permission_allow">Разрешить</string>
+    <string name="retake_photo">Переснять</string>
+    <string name="undo">Отменить</string>
+    <string name="attach">Прикрепить</string>
+    <string name="flip_camera">Переключить камеру</string>
+    <string name="flash">Вспышка</string>
+    <string name="tool_draw">Рисование</string>
+    <string name="tool_crop">Обрезка</string>
+    <string name="crop_reset">Сброс</string>
+
+    <!-- Service &amp; Notifications -->
+    <string name="daemon_service_ready">Фоновый сервис агента Agy готов</string>
+    <string name="daemon_channel_name">Служба агента Antigravity</string>
+    <string name="daemon_channel_desc">Отображает статус активного root-процесса Antigravity</string>
+    <string name="completion_channel_name">Уведомления о завершении агента</string>
+    <string name="completion_channel_desc">Оповещает, когда агент заканчивает генерацию ответа</string>
+</resources>

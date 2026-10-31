@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Native Angular Superswag Emblem aligned upright like the Gemini Star (rot = 0 deg, no curves) -->
+    <path
+        android:fillType="evenOdd"
+        android:pathData="M 54,20 L 63.96,44.04 L 88,54 L 63.96,63.96 L 54,88 L 44.04,63.96 L 20,54 L 44.04,44.04 Z M 63.96,44.04 L 59.83,54 L 63.96,63.96 L 54,59.83 L 44.04,63.96 L 48.17,54 L 44.04,44.04 L 54,48.17 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="20"
+                android:startY="20"
+                android:endX="88"
+                android:endY="88">
+                <item android:offset="0.0" android:color="#00F0FF" />
+                <item android:offset="0.35" android:color="#3B82F6" />
+                <item android:offset="0.70" android:color="#8B5CF6" />
+                <item android:offset="1.0" android:color="#EF4444" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+</vector>
