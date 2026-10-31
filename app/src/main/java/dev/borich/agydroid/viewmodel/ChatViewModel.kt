@@ -277,6 +277,7 @@ class ChatViewModel @JvmOverloads constructor(
                     activeAccountEmail = activeEmail
                 )
             }
+            refreshAccounts()
         }
     }
 

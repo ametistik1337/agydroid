@@ -722,6 +722,30 @@ class AgyAccountManager {
         }
     }
 
+    suspend fun updateAccountAccessToken(email: String, newAccessToken: String): Unit = withContext(Dispatchers.IO) {
+        if (email.isBlank()) return@withContext
+        try {
+            val accOauth = "$ACCOUNTS_DIR/$email/oauth_creds.json"
+            val accStr = readRootFile(accOauth)
+            if (!accStr.isNullOrBlank()) {
+                val json = JsonParser.parseString(accStr).asJsonObject
+                json.addProperty("access_token", newAccessToken)
+                writeRootFile(accOauth, gson.toJson(json))
+            }
+            val activeEmail = getActiveEmail()
+            if (email.equals(activeEmail, ignoreCase = true)) {
+                val oauthStr = readRootFile(ACTIVE_OAUTH_PATH)
+                if (!oauthStr.isNullOrBlank()) {
+                    val json = JsonParser.parseString(oauthStr).asJsonObject
+                    json.addProperty("access_token", newAccessToken)
+                    writeRootFile(ACTIVE_OAUTH_PATH, gson.toJson(json))
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to update access token for $email", e)
+        }
+    }
+
     suspend fun getTokensForAccount(email: String): Pair<String?, String?> = withContext(Dispatchers.IO) {
         if (email.isBlank()) return@withContext Pair(null, null)
         try {

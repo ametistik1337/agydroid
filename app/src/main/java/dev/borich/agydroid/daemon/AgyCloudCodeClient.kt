@@ -417,7 +417,22 @@ class AgyCloudCodeClient(
                 val agentModelSorts = mutableListOf<String>()
                 if (root.has("agentModelSorts") && root.get("agentModelSorts").isJsonArray) {
                     for (el in root.getAsJsonArray("agentModelSorts")) {
-                        agentModelSorts.add(el.asString.trim())
+                        if (el.isJsonPrimitive) {
+                            agentModelSorts.add(el.asString.trim())
+                        } else if (el.isJsonObject) {
+                            val sortObj = el.asJsonObject
+                            if (sortObj.has("groups") && sortObj.get("groups").isJsonArray) {
+                                for (grp in sortObj.getAsJsonArray("groups")) {
+                                    if (grp.isJsonObject && grp.asJsonObject.has("modelIds") && grp.asJsonObject.get("modelIds").isJsonArray) {
+                                        for (mId in grp.asJsonObject.getAsJsonArray("modelIds")) {
+                                            if (mId.isJsonPrimitive) {
+                                                agentModelSorts.add(mId.asString.trim())
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 if (root.has("commandModelIds") && root.get("commandModelIds").isJsonArray) {
@@ -575,9 +590,17 @@ class AgyCloudCodeClient(
         val targetEmail = accountEmail ?: accountManager.getActiveEmail()
         val token = if (!targetEmail.isNullOrBlank() && targetEmail != accountManager.getActiveEmail()) {
             val (access, refresh) = accountManager.getTokensForAccount(targetEmail)
-            if (!access.isNullOrBlank() && testTokenValid(access)) access
-            else if (!refresh.isNullOrBlank()) refreshAccessToken(refresh)
-            else null
+            if (!access.isNullOrBlank() && testTokenValid(access)) {
+                access
+            } else if (!refresh.isNullOrBlank()) {
+                val refreshed = refreshAccessToken(refresh)
+                if (!refreshed.isNullOrBlank()) {
+                    accountManager.updateAccountAccessToken(targetEmail, refreshed)
+                }
+                refreshed
+            } else {
+                null
+            }
         } else {
             getValidAccessToken()
         } ?: return@withContext Pair("—", "—")
@@ -591,7 +614,10 @@ class AgyCloudCodeClient(
                 .build()
 
             httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext Pair("—", "—")
+                if (!resp.isSuccessful) {
+                    Log.w(TAG, "retrieveUserQuota failed for $targetEmail: HTTP ${resp.code} ${resp.message}")
+                    return@withContext Pair("—", "—")
+                }
                 val body = resp.body?.string() ?: return@withContext Pair("—", "—")
                 val root = JsonParser.parseString(body).asJsonObject
 
