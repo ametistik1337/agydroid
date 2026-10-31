@@ -22,12 +22,13 @@ class AgyApplication : Application() {
         super.onCreate()
         instance = this
 
-        // Configure libsu for root access
+        // Configure libsu for root access across Magisk, KernelSU, and APatch
         Shell.enableVerboseLogging = BuildConfig.DEBUG
         Shell.setDefaultBuilder(
             Shell.Builder.create()
                 .setFlags(Shell.FLAG_MOUNT_MASTER)
-                .setTimeout(15)
+                .setTimeout(25)
+                .setInitializers(dev.borich.agydroid.root.RootShellManager.FullRootShellInitializer::class.java)
         )
 
         createNotificationChannels()

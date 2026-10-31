@@ -92,10 +92,10 @@ fun ProjectPickerModalDialog(
                     ?: emptyList()
                 folderList = subs
             } else {
-                // Root fallback using su ls -1
-                val res = Shell.cmd("su -c 'ls -1p \"$path\" 2>&1'").exec()
+                // Root fallback using RootShellManager
+                val res = dev.borich.agydroid.root.RootShellManager.execute("ls -1p \"$path\" 2>&1")
                 if (res.isSuccess) {
-                    val lines = res.out
+                    val lines = res.stdout.lines()
                         .filter { it.endsWith("/") }
                         .map { it.removeSuffix("/") }
                         .filter { it.isNotBlank() && !it.startsWith("ls:") }
@@ -103,7 +103,7 @@ fun ProjectPickerModalDialog(
                     folderList = lines
                 } else {
                     folderList = emptyList()
-                    errorMessage = "Папка недоступна"
+                    errorMessage = if (res.stderr.isNotBlank()) res.stderr else "Ошибка доступа к каталогу"
                 }
             }
         } catch (e: Exception) {
@@ -460,7 +460,7 @@ fun ProjectPickerModalDialog(
                                         try {
                                             if (!dir.exists()) dir.mkdirs()
                                         } catch (_: Exception) {
-                                            Shell.cmd("su -c 'mkdir -p \"$newTarget\"'").exec()
+                                            dev.borich.agydroid.root.RootShellManager.execute("mkdir -p \"$newTarget\"")
                                         }
                                         showNewFolderInput = false
                                         newFolderName = ""

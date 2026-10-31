@@ -1277,9 +1277,9 @@ class AgyAccountManager {
     }
 
     private fun readRootFile(path: String): String? {
-        val res = Shell.cmd("cat $path 2>/dev/null").exec()
-        if (res.isSuccess && res.out.isNotEmpty()) {
-            return res.out.joinToString("\n")
+        val res = dev.borich.agydroid.root.RootShellManager.execute("cat \"$path\" 2>/dev/null")
+        if (res.exitCode == 0 && res.output.isNotEmpty()) {
+            return res.output
         }
         return try {
             val file = java.io.File(path)
@@ -1292,9 +1292,11 @@ class AgyAccountManager {
     }
 
     private fun writeRootFile(path: String, content: String): Boolean {
-        // Safe multiline write using base64
+        // Safe multiline write using base64 via RootShellManager with parent dir creation
         val b64 = Base64.encodeToString(content.toByteArray(), Base64.NO_WRAP)
-        val res = Shell.cmd("echo '$b64' | base64 -d > $path && chmod 600 $path").exec()
+        val dir = java.io.File(path).parent ?: "/data/local/tmp"
+        val cmd = "mkdir -p \"$dir\" && echo '$b64' | base64 -d > \"$path\" && chmod 600 \"$path\""
+        val res = dev.borich.agydroid.root.RootShellManager.execute(cmd)
         return res.isSuccess
     }
 }

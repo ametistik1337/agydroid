@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -241,6 +242,51 @@ fun ConfigModalDialog(
 
                 // Section 2: Permissions & Policy
                 ConfigSectionCard(title = "ПОЛИТИКА И ДОСТУП (PERMISSIONS & SECURITY)") {
+                    // Root Shell Status Row
+                    val rootStatus = remember { dev.borich.agydroid.root.RootShellManager.detectRoot(forceRefresh = true) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(if (rootStatus.isGranted) colors.accent.copy(alpha = 0.12f) else colors.surface)
+                            .border(1.dp, if (rootStatus.isGranted) colors.accent.copy(alpha = 0.4f) else colors.border, RoundedCornerShape(5.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Root Shell (${rootStatus.provider.displayName})",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (rootStatus.isGranted) colors.accent else colors.textMuted
+                            )
+                            Text(
+                                text = rootStatus.description,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.sp,
+                                color = colors.textMuted
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(if (rootStatus.isGranted) Color(0xFF10B981).copy(alpha = 0.2f) else Color(0xFFDC4646).copy(alpha = 0.2f))
+                                .border(1.dp, if (rootStatus.isGranted) Color(0xFF10B981) else Color(0xFFDC4646), RoundedCornerShape(3.dp))
+                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = if (rootStatus.isGranted) "ACTIVE" else "UNAVAILABLE",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 8.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (rootStatus.isGranted) Color(0xFF10B981) else Color(0xFFDC4646)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
                     Text(
                         text = "Политика выполнения тулов (toolPermission)",
                         fontFamily = FontFamily.Monospace,

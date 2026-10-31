@@ -490,32 +490,30 @@ class NativeMobileMcpServer(
             return McpToolResult.text("Command executed: $command\nexit code: 0")
         }
 
-        val (stdout, stderr, exitCode) = try {
-            if (useRoot) {
-                val res = Shell.cmd(command).exec()
-                Triple(res.out.joinToString("\n"), res.err.joinToString("\n"), res.code)
-            } else {
+        val res = if (useRoot) {
+            dev.borich.agydroid.root.RootShellManager.execute(command)
+        } else {
+            try {
                 val proc = ProcessBuilder("/system/bin/sh", "-c", command)
                     .redirectErrorStream(true)
                     .start()
                 val out = proc.inputStream.bufferedReader().readText()
                 val code = proc.waitFor()
-                Triple(out, "", code)
+                dev.borich.agydroid.root.CommandResult(out, "", code, isRoot = false)
+            } catch (e: Exception) {
+                dev.borich.agydroid.root.RootShellManager.execute(command)
             }
-        } catch (_: Exception) {
-            val res = Shell.cmd(command).exec()
-            Triple(res.out.joinToString("\n"), res.err.joinToString("\n"), res.code)
         }
 
         val output = buildString {
-            if (stdout.isNotEmpty()) appendLine(stdout.trim())
-            if (stderr.isNotEmpty()) appendLine("stderr: ${stderr.trim()}")
-            append("exit code: $exitCode")
+            if (res.stdout.isNotEmpty()) appendLine(res.stdout.trim())
+            if (res.stderr.isNotEmpty()) appendLine("stderr: ${res.stderr.trim()}")
+            append("exit code: ${res.exitCode}")
         }.trim()
 
         return McpToolResult(
             content = listOf(McpContent(type = "text", text = output)),
-            isError = exitCode != 0
+            isError = !res.isSuccess
         )
     }
 }

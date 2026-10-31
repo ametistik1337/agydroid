@@ -162,8 +162,16 @@ class MainActivity : ComponentActivity() {
 
         handleAuthRedirect(intent)
 
-        // Start Foreground Service
-        startService(Intent(this, AgyDaemonService::class.java))
+        // Start Foreground Service safely
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(Intent(this, AgyDaemonService::class.java))
+            } else {
+                startService(Intent(this, AgyDaemonService::class.java))
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("MainActivity", "Failed to start daemon service: ${e.message}")
+        }
 
         setContent {
             val settings by viewModel.settings.collectAsState()

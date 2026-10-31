@@ -59,6 +59,7 @@ data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
     val isStreaming: Boolean = false,
     val isRootGranted: Boolean = false,
+    val rootDescription: String = "",
     val isBinaryFound: Boolean = false,
     val binaryVersion: String = "",
     val availableModels: List<ModelOption> = AgyProcessManager.FALLBACK_MODELS,
@@ -282,7 +283,8 @@ class ChatViewModel @JvmOverloads constructor(
 
     fun checkSystemStatus() {
         viewModelScope.launch {
-            val root = processManager.checkRootAvailable()
+            val rootStatus = processManager.getRootStatus()
+            val root = rootStatus.isGranted
             val binary = processManager.checkBinaryExists()
             val ver = if (binary) processManager.getBinaryVersion() else "Не найден"
             val models = if (binary) processManager.fetchAvailableModels() else AgyProcessManager.FALLBACK_MODELS
@@ -307,6 +309,7 @@ class ChatViewModel @JvmOverloads constructor(
                 val isModelValid = models.any { m -> isModelSelected(m.id, it.selectedModel) }
                 it.copy(
                     isRootGranted = root,
+                    rootDescription = rootStatus.description,
                     isBinaryFound = binary,
                     binaryVersion = ver,
                     availableModels = models,

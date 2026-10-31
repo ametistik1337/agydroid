@@ -217,6 +217,22 @@ You have native tool execution capabilities on the device:
             sb.append("You can change the active project directory at any time using the `set_workspace` tool or `cd` command if requested by the user.\n")
             sb.append("</workspace_information>")
 
+            // 0.2 Root Shell Environment directive
+            val rootInfo = dev.borich.agydroid.root.RootShellManager.detectRoot(forceRefresh = false)
+            sb.append("\n\n<root_shell_environment>\n")
+            if (rootInfo.isGranted) {
+                sb.append("Root Privileges: GRANTED via ${rootInfo.provider.displayName} (${rootInfo.version})\n")
+                sb.append("Mount Namespace: ${if (rootInfo.isMountMasterSupported) "Global Mount Master (isolated storage bypassed, full access to /data/data and system partitions)" else "Standard Root"}\n")
+                if (rootInfo.selinuxContext.isNotBlank()) {
+                    sb.append("SELinux Context: ${rootInfo.selinuxContext}\n")
+                }
+                sb.append("Unified Root PATH: Magisk, KernelSU, APatch busybox, Termux (/data/data/com.termux/files/usr/bin), Android system and vendor tools.\n")
+                sb.append("You have full root privileges (`uid=0`, `gid=0`). You can execute any root commands via `run_command`, inspect any directory, read/write any file, run background daemons, and manage Android subsystems.\n")
+            } else {
+                sb.append("Root Privileges: NOT GRANTED (Standard unprivileged Android sandbox shell).\n")
+            }
+            sb.append("</root_shell_environment>")
+
             // 1. Check for live/external memory file /data/data/dev.borich.agydroid/files/MEMORY.md
             var externalLoaded = false
             try {
@@ -693,7 +709,7 @@ You have native tool execution capabilities on the device:
                         try {
                             dir.mkdirs()
                         } catch (_: Exception) {
-                            Shell.cmd("su -c 'mkdir -p \"$resolved\"'").exec()
+                            dev.borich.agydroid.root.RootShellManager.execute("mkdir -p \"$resolved\"")
                         }
                     }
                     workspaceChangeListener?.invoke(resolved)
@@ -713,34 +729,11 @@ You have native tool execution capabilities on the device:
                         workspaceChangeListener?.invoke(resolved)
                     }
 
-                    val effectiveCmd = if (defaultWorkspace.isNotBlank()) {
-                        "cd \"$defaultWorkspace\" 2>/dev/null; $cmd"
-                    } else {
-                        cmd
-                    }
-
-                    val (stdout, stderr, exitCode) = try {
-                        val shell = Shell.getShell()
-                        if (shell.isRoot) {
-                            val res = Shell.cmd(effectiveCmd).exec()
-                            Triple(res.out.joinToString("\n"), res.err.joinToString("\n"), res.code)
-                        } else {
-                            val proc = ProcessBuilder("su", "-c", effectiveCmd)
-                                .redirectErrorStream(true)
-                                .start()
-                            val outText = proc.inputStream.bufferedReader().readText()
-                            val code = proc.waitFor()
-                            Triple(outText, "", code)
-                        }
-                    } catch (e: Exception) {
-                        val res = Shell.cmd(effectiveCmd).exec()
-                        Triple(res.out.joinToString("\n"), res.err.joinToString("\n"), res.code)
-                    }
-
+                    val execRes = dev.borich.agydroid.root.RootShellManager.execute(cmd, defaultWorkspace)
                     buildString {
-                        if (stdout.isNotEmpty()) appendLine(stdout.trim())
-                        if (stderr.isNotEmpty()) appendLine("stderr: ${stderr.trim()}")
-                        append("exit code: $exitCode")
+                        if (execRes.stdout.isNotEmpty()) appendLine(execRes.stdout)
+                        if (execRes.stderr.isNotEmpty()) appendLine("stderr: ${execRes.stderr}")
+                        append("exit code: ${execRes.exitCode}")
                     }.trim()
                 }
 
@@ -755,9 +748,9 @@ You have native tool execution capabilities on the device:
                     if (file.exists() && file.canRead()) {
                         file.readText()
                     } else {
-                        // Fallback to root cat
-                        val res = Shell.cmd("cat \"$path\" 2>&1").exec()
-                        res.out.joinToString("\n")
+                        // Fallback to root cat via RootShellManager
+                        val res = dev.borich.agydroid.root.RootShellManager.execute("cat \"$path\" 2>&1")
+                        res.output
                     }
                 }
 
@@ -775,10 +768,10 @@ You have native tool execution capabilities on the device:
                         file.writeText(content)
                         "Successfully written ${content.length} characters to $path"
                     } catch (e: Exception) {
-                        // Fallback to base64 root write
+                        // Fallback to base64 root write via RootShellManager
                         val b64 = android.util.Base64.encodeToString(content.toByteArray(), android.util.Base64.NO_WRAP)
-                        val res = Shell.cmd("echo '$b64' | base64 -d > \"$path\"").exec()
-                        if (res.isSuccess) "Successfully written via root to $path" else "Failed to write: ${res.err.joinToString("\n")}"
+                        val res = dev.borich.agydroid.root.RootShellManager.execute("echo '$b64' | base64 -d > \"$path\"")
+                        if (res.isSuccess) "Successfully written via root to $path" else "Failed to write: ${res.stderr.ifBlank { res.stdout }}"
                     }
                 }
 
@@ -794,8 +787,8 @@ You have native tool execution capabilities on the device:
                         val list = file.listFiles()?.map { if (it.isDirectory) "${it.name}/" else it.name } ?: emptyList()
                         list.joinToString("\n")
                     } else {
-                        val res = Shell.cmd("ls -la \"$path\" 2>&1").exec()
-                        res.out.joinToString("\n")
+                        val res = dev.borich.agydroid.root.RootShellManager.execute("ls -la \"$path\" 2>&1")
+                        res.output
                     }
                 }
 

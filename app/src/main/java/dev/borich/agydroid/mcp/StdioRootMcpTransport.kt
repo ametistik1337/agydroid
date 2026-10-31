@@ -128,7 +128,7 @@ class StdioRootMcpTransport(
 
     private fun spawnRootProcess(): Process {
         val envPairs = mutableMapOf<String, String>()
-        envPairs["PATH"] = "$TERMUX_BIN_PATH:$LOCAL_TMP_BIN:/sbin:/system/sbin:/system/bin:/system/xbin"
+        envPairs["PATH"] = dev.borich.agydroid.root.RootShellManager.FULL_PATH
         envPairs["HOME"] = "/data/local/tmp"
         envPairs["TMPDIR"] = "/data/local/tmp"
         envPairs["PYTHONUNBUFFERED"] = "1"

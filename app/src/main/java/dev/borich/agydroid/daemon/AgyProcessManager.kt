@@ -92,12 +92,11 @@ class AgyProcessManager(
     }
 
     suspend fun checkRootAvailable(): Boolean = withContext(Dispatchers.IO) {
-        try {
-            Shell.isAppGrantedRoot() == true || Shell.getShell().isRoot
-        } catch (e: Exception) {
-            Log.e(TAG, "Error checking root access", e)
-            false
-        }
+        dev.borich.agydroid.root.RootShellManager.detectRoot(forceRefresh = true).isGranted
+    }
+
+    suspend fun getRootStatus(): dev.borich.agydroid.root.RootStatus = withContext(Dispatchers.IO) {
+        dev.borich.agydroid.root.RootShellManager.detectRoot(forceRefresh = false)
     }
 
     suspend fun checkBinaryExists(binaryPath: String = DEFAULT_BINARY_PATH): Boolean = withContext(Dispatchers.IO) {
