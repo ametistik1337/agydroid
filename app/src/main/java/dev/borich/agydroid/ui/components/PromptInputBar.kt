@@ -6,13 +6,21 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -119,6 +127,10 @@ fun PromptInputBar(
     val textInput = inputText ?: internalTextInput
     var historyIndex by remember { mutableStateOf(-1) }
     var savedDraft by remember { mutableStateOf("") }
+    val coroutineScope = rememberCoroutineScope()
+    val textOffsetY = remember { Animatable(0f) }
+    val textAlpha = remember { Animatable(1f) }
+    val textScale = remember { Animatable(1f) }
 
     val updateTextInput: (String) -> Unit = { newText ->
         if (onInputTextChange != null) {
@@ -357,7 +369,7 @@ fun PromptInputBar(
                     .weight(1f)
                     .padding(end = 8.dp)
                     .pointerInput(inputHistory, historyIndex, savedDraft, textInput) {
-                        val swipeThresholdPx = 56.dp.toPx()
+                        val swipeThresholdPx = 52.dp.toPx()
                         var dragAccumulator = 0f
                         var triggered = false
                         detectVerticalDragGestures(
@@ -367,15 +379,35 @@ fun PromptInputBar(
                             },
                             onDragEnd = {
                                 dragAccumulator = 0f
+                                if (!triggered) {
+                                    coroutineScope.launch {
+                                        launch { textOffsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)) }
+                                        launch { textAlpha.animateTo(1f, tween(100)) }
+                                        launch { textScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)) }
+                                    }
+                                }
                                 triggered = false
                             },
                             onDragCancel = {
                                 dragAccumulator = 0f
+                                coroutineScope.launch {
+                                    launch { textOffsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)) }
+                                    launch { textAlpha.animateTo(1f, tween(100)) }
+                                    launch { textScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)) }
+                                }
                                 triggered = false
                             },
                             onVerticalDrag = { change, dragAmount ->
                                 dragAccumulator += dragAmount
                                 if (!triggered) {
+                                    // Interactive tactile rubber-band spring resistance while dragging
+                                    val rubberBand = (dragAccumulator * 0.28f).coerceIn(-22f, 22f)
+                                    coroutineScope.launch {
+                                        textOffsetY.snapTo(rubberBand)
+                                        textAlpha.snapTo((1f - (kotlin.math.abs(rubberBand) / 50f)).coerceIn(0.65f, 1f))
+                                        textScale.snapTo((1f - (kotlin.math.abs(rubberBand) / 380f)).coerceIn(0.95f, 1f))
+                                    }
+
                                     if (dragAccumulator >= swipeThresholdPx) {
                                         // Swipe down: navigate backwards in time to previous messages
                                         triggered = true
@@ -385,21 +417,79 @@ fun PromptInputBar(
                                             }
                                             if (historyIndex + 1 < inputHistory.size) {
                                                 historyIndex++
-                                                updateTextInput(inputHistory[historyIndex])
+                                                val nextText = inputHistory[historyIndex]
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                coroutineScope.launch {
+                                                    // Fluid exit down
+                                                    launch { textAlpha.animateTo(0f, tween(65, easing = FastOutLinearInEasing)) }
+                                                    textOffsetY.animateTo(26f, tween(65, easing = FastOutLinearInEasing))
+
+                                                    // Update text
+                                                    updateTextInput(nextText)
+
+                                                    // Fluid entrance from top with spring bounce
+                                                    textOffsetY.snapTo(-24f)
+                                                    launch { textAlpha.animateTo(1f, tween(140, easing = LinearOutSlowInEasing)) }
+                                                    launch { textScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)) }
+                                                    textOffsetY.animateTo(
+                                                        0f,
+                                                        spring(
+                                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                            stiffness = Spring.StiffnessMediumLow
+                                                        )
+                                                    )
+                                                }
+                                            } else {
+                                                coroutineScope.launch {
+                                                    launch { textOffsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)) }
+                                                    launch { textAlpha.animateTo(1f, tween(100)) }
+                                                    launch { textScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)) }
+                                                }
                                             }
                                         }
                                     } else if (dragAccumulator <= -swipeThresholdPx) {
                                         // Swipe up: navigate forward in time towards uncommitted draft
                                         triggered = true
-                                        if (historyIndex > 0) {
-                                            historyIndex--
-                                            updateTextInput(inputHistory[historyIndex])
+                                        val targetText: String? = when {
+                                            historyIndex > 0 -> {
+                                                historyIndex--
+                                                inputHistory[historyIndex]
+                                            }
+                                            historyIndex == 0 -> {
+                                                historyIndex = -1
+                                                savedDraft
+                                            }
+                                            else -> null
+                                        }
+
+                                        if (targetText != null) {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        } else if (historyIndex == 0) {
-                                            historyIndex = -1
-                                            updateTextInput(savedDraft)
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            coroutineScope.launch {
+                                                // Fluid exit up
+                                                launch { textAlpha.animateTo(0f, tween(65, easing = FastOutLinearInEasing)) }
+                                                textOffsetY.animateTo(-26f, tween(65, easing = FastOutLinearInEasing))
+
+                                                // Update text
+                                                updateTextInput(targetText)
+
+                                                // Fluid entrance from bottom with spring bounce
+                                                textOffsetY.snapTo(24f)
+                                                launch { textAlpha.animateTo(1f, tween(140, easing = LinearOutSlowInEasing)) }
+                                                launch { textScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)) }
+                                                textOffsetY.animateTo(
+                                                    0f,
+                                                    spring(
+                                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                        stiffness = Spring.StiffnessMediumLow
+                                                    )
+                                                )
+                                            }
+                                        } else {
+                                            coroutineScope.launch {
+                                                launch { textOffsetY.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)) }
+                                                launch { textAlpha.animateTo(1f, tween(100)) }
+                                                launch { textScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)) }
+                                            }
                                         }
                                     }
                                 }
@@ -407,35 +497,73 @@ fun PromptInputBar(
                         )
                     }
             ) {
-                BasicTextField(
-                    value = textInput,
-                    onValueChange = { newVal ->
-                        if (historyIndex != -1) {
-                            historyIndex = -1
-                        }
-                        savedDraft = newVal
-                        updateTextInput(newVal)
-                    },
-                    textStyle = TextStyle(
-                        color = colors.textPrimary,
-                        fontSize = 14.5.sp,
-                        lineHeight = 19.sp
-                    ),
-                    cursorBrush = SolidColor(colors.accent),
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
-                    decorationBox = { innerTextField ->
-                        if (textInput.isEmpty()) {
+                        .graphicsLayer {
+                            translationY = textOffsetY.value
+                            alpha = textAlpha.value
+                            scaleX = textScale.value
+                            scaleY = textScale.value
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        BasicTextField(
+                            value = textInput,
+                            onValueChange = { newVal ->
+                                if (historyIndex != -1) {
+                                    historyIndex = -1
+                                }
+                                savedDraft = newVal
+                                updateTextInput(newVal)
+                            },
+                            textStyle = TextStyle(
+                                color = colors.textPrimary,
+                                fontSize = 14.5.sp,
+                                lineHeight = 19.sp
+                            ),
+                            cursorBrush = SolidColor(colors.accent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
+                            decorationBox = { innerTextField ->
+                                if (textInput.isEmpty()) {
+                                    Text(
+                                        text = if (pendingAttachments.isNotEmpty()) stringResource(R.string.prompt_hint_with_attachments) else stringResource(R.string.prompt_hint),
+                                        color = colors.textMuted,
+                                        fontSize = 14.sp
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        )
+                    }
+
+                    // Tactile history index tag (e.g. "[1/5]") when browsing prompt history
+                    AnimatedVisibility(
+                        visible = historyIndex >= 0 && inputHistory.isNotEmpty(),
+                        enter = fadeIn(tween(120)) + scaleIn(spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)),
+                        exit = fadeOut(tween(90)) + scaleOut(tween(90))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(start = 4.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(colors.accent.copy(alpha = 0.14f))
+                                .border(1.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(3.dp))
+                                .padding(horizontal = 4.5.dp, vertical = 1.dp)
+                        ) {
                             Text(
-                                text = if (pendingAttachments.isNotEmpty()) stringResource(R.string.prompt_hint_with_attachments) else stringResource(R.string.prompt_hint),
-                                color = colors.textMuted,
-                                fontSize = 14.sp
+                                text = "${historyIndex + 1}/${inputHistory.size}",
+                                color = colors.accent,
+                                fontSize = 9.sp,
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
                             )
                         }
-                        innerTextField()
                     }
-                )
+                }
             }
 
             // Microphone button (Drift Shell R_SMALL=5dp, 1px line border)

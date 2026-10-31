@@ -49,6 +49,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,6 +124,21 @@ object ToolFormatter {
         "install dependencies" to "Установка зависимостей",
         "update dependencies" to "Обновление зависимостей",
         "log inspection" to "Просмотр логов",
+        "inspect logs" to "Просмотр логов",
+        "view logs" to "Просмотр логов",
+        "read logs" to "Просмотр логов",
+        "checking logs" to "Просмотр логов",
+        "checking logcat" to "Просмотр логов",
+        "check logs" to "Просмотр логов",
+        "log check" to "Просмотр логов",
+        "read config" to "Чтение конфигурации",
+        "reading config" to "Чтение конфигурации",
+        "check config" to "Проверка конфигурации",
+        "read build config" to "Чтение конфигурации сборки",
+        "check status" to "Проверка статуса",
+        "system inspection" to "Просмотр системы",
+        "root command" to "Выполнение команды root",
+        "device status" to "Статус устройства",
         "device check" to "Проверка устройства",
         "adb command" to "Команда ADB",
         "subagent launch" to "Запуск субагента",
@@ -256,24 +272,130 @@ object ToolFormatter {
         }
     }
 
-    fun buildCompactDescription(tool: ToolCallInfo): String {
-        val verb = getActionVerb(tool.name)
-        val summary = tool.effectiveToolSummary
+    fun inferToolSummary(toolName: String, arguments: String): String {
+        val cleanName = toolName.lowercase().trim()
+        val json = try {
+            JsonParser.parseString(arguments).asJsonObject
+        } catch (_: Exception) { null }
 
-        if (!summary.isNullOrBlank()) {
-            val formattedSummary = translateOrFormatSummary(summary)
-            return if (formattedSummary.startsWith(verb, ignoreCase = true)) {
-                formattedSummary
-            } else {
-                "$verb: $formattedSummary"
+        val rawCmd = json?.get("command")?.asString
+            ?: json?.get("CommandLine")?.asString
+            ?: json?.get("cmd")?.asString
+            ?: if (!arguments.trim().startsWith("{")) arguments.trim() else ""
+
+        val rawPath = json?.get("path")?.asString
+            ?: json?.get("Path")?.asString
+            ?: json?.get("file")?.asString
+            ?: json?.get("target")?.asString
+            ?: json?.get("dir")?.asString
+            ?: ""
+
+        val cleanPath = rawPath.removeSuffix("/")
+        val fileName = cleanPath.substringAfterLast('/')
+
+        return when {
+            cleanName in setOf("run_command", "terminal", "shell", "bash", "exec", "shell_exec") -> {
+                val cmd = rawCmd.lowercase().trim()
+                when {
+                    cmd.contains("logcat") || cmd.contains("dmesg") || cmd.contains(".log") -> "Просмотр логов"
+                    cmd.startsWith("git status") -> "Проверка статуса Git"
+                    cmd.startsWith("git diff") -> "Просмотр diff в Git"
+                    cmd.startsWith("git log") -> "Просмотр истории Git"
+                    cmd.startsWith("git commit") || cmd.startsWith("git add") -> "Фиксация коммита в Git"
+                    cmd.startsWith("git branch") || cmd.startsWith("git checkout") || cmd.startsWith("git switch") -> "Переключение ветки Git"
+                    cmd.startsWith("git pull") || cmd.startsWith("git push") || cmd.startsWith("git fetch") -> "Синхронизация Git"
+                    cmd.contains("assemble") || cmd.contains("build") -> "Сборка проекта"
+                    cmd.contains("test") -> "Запуск тестов"
+                    cmd.contains("clean") -> "Очистка сборки"
+                    cmd.contains("adb devices") -> "Проверка устройств ADB"
+                    cmd.contains("pm install") || cmd.contains("adb install") -> "Установка пакета"
+                    cmd.contains("pm list") -> "Список пакетов Android"
+                    cmd.contains("am start") -> "Запуск активности Android"
+                    cmd.contains("am force-stop") -> "Остановка приложения"
+                    cmd.startsWith("ps") || cmd.startsWith("pidof") || cmd.startsWith("top") || cmd.startsWith("htop") -> "Мониторинг процессов"
+                    cmd.startsWith("kill") || cmd.startsWith("pkill") -> "Остановка процессов"
+                    cmd.startsWith("ls") -> "Просмотр каталога"
+                    cmd.startsWith("cat") || cmd.startsWith("head") || cmd.startsWith("tail") || cmd.startsWith("grep") || cmd.startsWith("find") -> {
+                        if (cmd.contains("log")) "Просмотр логов" else "Чтение файла"
+                    }
+                    cmd.startsWith("mkdir") || cmd.startsWith("touch") -> "Создание файлов"
+                    cmd.startsWith("rm") -> "Удаление файлов"
+                    cmd.startsWith("chmod") || cmd.startsWith("chown") -> "Изменение прав доступа"
+                    cmd.startsWith("curl") || cmd.startsWith("wget") || cmd.startsWith("ping") -> "Сетевой запрос"
+                    cmd.startsWith("su") -> "Выполнение команды root"
+                    cmd.isNotBlank() -> {
+                        val first = cmd.split(" ").firstOrNull()?.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() } ?: "Команда"
+                        "Выполнение $first"
+                    }
+                    else -> "Выполнение команды"
+                }
+            }
+            cleanName in setOf("read_file", "view_file", "cat") -> {
+                val pLower = cleanPath.lowercase()
+                when {
+                    pLower.contains(".log") || pLower.contains("logcat") || pLower.contains("dmesg") -> "Просмотр логов"
+                    pLower.contains("build.gradle") || pLower.contains("settings.gradle") || pLower.contains("pom.xml") -> "Чтение конфигурации сборки"
+                    pLower.contains("androidmanifest") -> "Просмотр манифеста Android"
+                    pLower.contains("config") || pLower.contains("settings") || pLower.endsWith(".json") || pLower.endsWith(".yaml") || pLower.endsWith(".toml") -> "Чтение конфигурации"
+                    pLower.contains("test") -> "Просмотр тестов"
+                    pLower.endsWith(".kt") || pLower.endsWith(".java") || pLower.endsWith(".rs") || pLower.endsWith(".go") || pLower.endsWith(".py") -> "Чтение исходного кода"
+                    fileName.isNotBlank() -> "Чтение файла $fileName"
+                    else -> "Чтение файла"
+                }
+            }
+            cleanName in setOf("write_file", "edit_file", "save_file", "create_file", "modify_file", "replace_file_content") -> {
+                val pLower = cleanPath.lowercase()
+                when {
+                    pLower.contains("build.gradle") || pLower.contains("settings.gradle") -> "Правка конфигурации сборки"
+                    pLower.contains("config") || pLower.contains("settings") || pLower.endsWith(".json") || pLower.endsWith(".yaml") || pLower.endsWith(".toml") -> "Правка конфигурации"
+                    pLower.contains("test") -> "Правка тестов"
+                    pLower.endsWith(".kt") || pLower.endsWith(".java") || pLower.endsWith(".rs") || pLower.endsWith(".go") || pLower.endsWith(".py") -> "Правка исходного кода"
+                    fileName.isNotBlank() -> "Запись файла $fileName"
+                    else -> "Запись файла"
+                }
+            }
+            cleanName in setOf("list_dir", "ls", "dir_list") -> {
+                if (fileName.isNotBlank()) "Просмотр каталога $fileName" else "Просмотр каталога"
+            }
+            cleanName in setOf("generate_image", "image_generation") -> "Генерация изображения"
+            cleanName in setOf("search_web", "web_search", "google_search") -> {
+                val q = json?.get("query")?.asString ?: ""
+                if (q.isNotBlank()) "Поиск в сети: $q" else "Поиск в сети"
+            }
+            cleanName in setOf("invoke_subagent") -> {
+                val role = json?.get("role")?.asString ?: json?.get("Role")?.asString ?: ""
+                if (role.isNotBlank()) "Запуск субагента: $role" else "Запуск субагента"
+            }
+            cleanName in setOf("send_message") -> "Отправка сообщения"
+            cleanName in setOf("manage_task") -> {
+                val act = json?.get("action")?.asString ?: json?.get("Action")?.asString ?: ""
+                if (act.isNotBlank()) "Управление задачей ($act)" else "Управление задачей"
+            }
+            else -> {
+                cleanName.replace('_', ' ').replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
             }
         }
+    }
 
+    fun resolveToolSummary(tool: ToolCallInfo): String {
+        val explicit = tool.effectiveToolSummary
+        if (!explicit.isNullOrBlank()) {
+            return translateOrFormatSummary(explicit)
+        }
+        return inferToolSummary(tool.name, tool.arguments)
+    }
+
+    fun buildCompactDescription(tool: ToolCallInfo): String {
+        val summary = resolveToolSummary(tool)
+        val verb = getActionVerb(tool.name)
+        if (summary.startsWith(verb, ignoreCase = true) || summary.contains(":")) {
+            return summary
+        }
         val detail = extractTargetDetail(tool.name, tool.arguments)
-        return if (!detail.isNullOrBlank()) {
-            "$verb: $detail"
+        return if (!detail.isNullOrBlank() && !summary.contains(detail)) {
+            "$summary ($detail)"
         } else {
-            verb
+            summary
         }
     }
 
@@ -285,7 +407,12 @@ object ToolFormatter {
             return if (!summary.isNullOrBlank()) {
                 translateOrFormatSummary(summary)
             } else {
-                getActionVerb(t.name)
+                val inferred = inferToolSummary(t.name, t.arguments)
+                if (inferred in setOf("Просмотр логов", "Проверка статуса Git", "Просмотр diff в Git", "Сборка проекта", "Запуск тестов")) {
+                    inferred
+                } else {
+                    getActionVerb(t.name)
+                }
             }
         }
 
@@ -308,22 +435,31 @@ object ToolFormatter {
         }
 
         val total = tools.size
-        val firstSummary = tools.firstNotNullOfOrNull { it.effectiveToolSummary }
-        if (!firstSummary.isNullOrBlank()) {
-            val translated = translateOrFormatSummary(firstSummary)
-            if (cmdCount == total && !translated.startsWith("Выполнение", ignoreCase = true)) {
-                return "$translated ($total)"
+        val firstExplicit = tools.firstNotNullOfOrNull { it.effectiveToolSummary }
+        val firstSummary = firstExplicit?.let { translateOrFormatSummary(it) } ?: ""
+        if (firstSummary.isNotBlank()) {
+            if (tools.all { it.effectiveToolSummary == firstExplicit }) {
+                return "$firstSummary ($total)"
             }
-            if (readCount == total && !translated.startsWith("Чтение", ignoreCase = true)) {
-                return "$translated ($total)"
+            if (cmdCount == total && !firstSummary.startsWith("Выполнение", ignoreCase = true)) {
+                return "$firstSummary ($total)"
             }
-            if (writeCount == total && !translated.startsWith("Правка", ignoreCase = true) && !translated.startsWith("Запись", ignoreCase = true)) {
-                return "$translated ($total)"
+            if (readCount == total && !firstSummary.startsWith("Чтение", ignoreCase = true)) {
+                return "$firstSummary ($total)"
+            }
+            if (writeCount == total && !firstSummary.startsWith("Правка", ignoreCase = true) && !firstSummary.startsWith("Запись", ignoreCase = true)) {
+                return "$firstSummary ($total)"
             }
         }
 
         return when {
-            cmdCount == total -> "Выполнение команд ($total)"
+            cmdCount == total -> {
+                if (firstSummary.isNotBlank() && !firstSummary.startsWith("Выполнение", ignoreCase = true)) {
+                    "$firstSummary ($total)"
+                } else {
+                    "Выполнение команд ($total)"
+                }
+            }
             readCount == total -> "Чтение файлов ($total)"
             writeCount == total -> "Правка файлов ($total)"
             searchCount == total -> "Поиск в проекте ($total)"
@@ -332,8 +468,8 @@ object ToolFormatter {
             writeCount > 0 && (readCount > 0 || searchCount > 0) -> "Анализ и правка кода ($total)"
             cmdCount > 0 && (writeCount > 0 || readCount > 0) -> "Сборка и изменение файлов ($total)"
             else -> {
-                if (!firstSummary.isNullOrBlank()) {
-                    "${translateOrFormatSummary(firstSummary)} ($total)"
+                if (firstSummary.isNotBlank()) {
+                    "$firstSummary ($total)"
                 } else {
                     "Выполнение операций ($total)"
                 }
@@ -794,7 +930,12 @@ fun StackedLowVerboseToolCard(
     val hasRejected = tools.any { it.status == ToolStatus.REJECTED }
     val hasError = tools.any { it.status == ToolStatus.ERROR }
 
-    var isExpanded by rememberSaveable(tools.map { it.id }.joinToString(",")) { mutableStateOf(hasAwaiting) }
+    var isExpanded by rememberSaveable { mutableStateOf(hasAwaiting) }
+    LaunchedEffect(hasAwaiting) {
+        if (hasAwaiting) {
+            isExpanded = true
+        }
+    }
 
     val rotationAngle by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,

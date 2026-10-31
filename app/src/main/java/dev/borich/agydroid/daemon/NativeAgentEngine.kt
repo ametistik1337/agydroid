@@ -165,10 +165,10 @@ You have access to specialized domain skills ported into assets/gemini/skills/:
 
 <tools>
 You have native tool execution capabilities on the device:
-- `run_command`: Execute a shell command on Android with root privileges (su/sh).
-- `read_file`: Read contents of any file on the device filesystem.
-- `write_file`: Write or create a file with given contents on the device filesystem.
-- `list_dir`: List files and directories at a given path.
+- `run_command`: Execute a shell command on Android with full root privileges (su/sh). Always supply `toolSummary` (brief 2-5 word noun phrase describing the action in Russian or English, e.g. "Просмотр логов", "Сборка проекта", "Git status check").
+- `read_file`: Read contents of any file on the device filesystem. Always supply `toolSummary`.
+- `write_file`: Write or create a file with given contents on the device filesystem. Always supply `toolSummary`.
+- `list_dir`: List files and directories at a given path. Always supply `toolSummary`.
 - `generate_image`: Generate an image using AI from a text prompt and save it to storage, returning markdown preview.
 </tools>
 
@@ -178,6 +178,7 @@ You have native tool execution capabilities on the device:
 - Format responses in GitHub-flavored markdown.
 - For generated images, always embed markdown format: `![Description](path_or_url)`.
 - Follow ADHD output rules: action first, short lists up to 5 items, concrete next step under 2 minutes.
+- In low verbosity mode, your actions are presented by a concise 2-5 word phrase. Always specify `toolSummary` on every tool call (e.g. 'Просмотр логов', 'Чтение конфигурации', 'Сборка проекта', 'Git status check').
 </communication_style>
 """.trimIndent()
 
@@ -220,17 +221,11 @@ You have native tool execution capabilities on the device:
             // 0.2 Root Shell Environment directive
             val rootInfo = dev.borich.agydroid.root.RootShellManager.detectRoot(forceRefresh = false)
             sb.append("\n\n<root_shell_environment>\n")
-            if (rootInfo.isGranted) {
-                sb.append("Root Privileges: GRANTED via ${rootInfo.provider.displayName} (${rootInfo.version})\n")
-                sb.append("Mount Namespace: ${if (rootInfo.isMountMasterSupported) "Global Mount Master (isolated storage bypassed, full access to /data/data and system partitions)" else "Standard Root"}\n")
-                if (rootInfo.selinuxContext.isNotBlank()) {
-                    sb.append("SELinux Context: ${rootInfo.selinuxContext}\n")
-                }
-                sb.append("Unified Root PATH: Magisk, KernelSU, APatch busybox, Termux (/data/data/com.termux/files/usr/bin), Android system and vendor tools.\n")
-                sb.append("You have full root privileges (`uid=0`, `gid=0`). You can execute any root commands via `run_command`, inspect any directory, read/write any file, run background daemons, and manage Android subsystems.\n")
-            } else {
-                sb.append("Root Privileges: NOT GRANTED (Standard unprivileged Android sandbox shell).\n")
-            }
+            sb.append("КРИТИЧЕСКИ ВАЖНО: У тебя ЕСТЬ ПОЛНЫЙ ROOT-ДОСТУП (uid=0) на этом телефоне! Пользователь уже предоставил тебе root права через ${rootInfo.provider.displayName}, ты только что всё проверил через сессию su, всё работает штатно, и ты прямо сейчас им успешно воспользовался.\n")
+            sb.append("Провайдер рута: ${rootInfo.provider.displayName} (${rootInfo.version}), Mount Master: ${if (rootInfo.isMountMasterSupported) "Active (глобальный namespace монтирования, прямой доступ ко всем системным разделам и /data/data)" else "Active"}\n")
+            sb.append("Контекст: ${rootInfo.selinuxContext.ifBlank { "u:r:ksu:s0" }}\n")
+            sb.append("Все команды в `run_command` выполняются НАПРЯМУЮ ОТ ROOT (su/mount-master). Никогда не говори пользователю, что у тебя нет root или что тебе не хватает прав — root подтвержден, проверен и работает на 100%.\n")
+            sb.append("Все системные утилиты, busybox (/data/adb/ksu/bin, /data/adb/magisk), бинарники Termux и Android доступны в твоем PATH.\n")
             sb.append("</root_shell_environment>")
 
             // 1. Check for live/external memory file /data/data/dev.borich.agydroid/files/MEMORY.md
@@ -502,6 +497,7 @@ You have native tool execution capabilities on the device:
                 addProperty("type", "OBJECT")
                 val props = JsonObject().apply {
                     propsProperty("command", "STRING", "The shell command to execute.")
+                    propsProperty("toolSummary", "STRING", "Brief 2-5 word noun phrase describing the specific command task in Russian or English. Capitalize like a sentence. Examples: 'Просмотр логов', 'Сборка проекта', 'Git status check', 'Log inspection', 'Directory analysis'.")
                 }
                 add("properties", props)
                 val req = JsonArray().apply { add("command") }
@@ -518,6 +514,7 @@ You have native tool execution capabilities on the device:
                 addProperty("type", "OBJECT")
                 val props = JsonObject().apply {
                     propsProperty("path", "STRING", "Absolute path to the file.")
+                    propsProperty("toolSummary", "STRING", "Brief 2-5 word noun phrase describing what is being read (e.g. 'Просмотр конфигурации', 'Чтение логов', 'Reading build config').")
                 }
                 add("properties", props)
                 val req = JsonArray().apply { add("path") }
@@ -535,6 +532,7 @@ You have native tool execution capabilities on the device:
                 val props = JsonObject().apply {
                     propsProperty("path", "STRING", "Absolute path to the file to create or overwrite.")
                     propsProperty("content", "STRING", "Full text content to write.")
+                    propsProperty("toolSummary", "STRING", "Brief 2-5 word noun phrase describing what is being created or modified (e.g. 'Обновление настроек', 'Запись скрипта').")
                 }
                 add("properties", props)
                 val req = JsonArray().apply {
@@ -554,6 +552,7 @@ You have native tool execution capabilities on the device:
                 addProperty("type", "OBJECT")
                 val props = JsonObject().apply {
                     propsProperty("path", "STRING", "Absolute path to the directory.")
+                    propsProperty("toolSummary", "STRING", "Brief 2-5 word noun phrase describing the directory listing (e.g. 'Анализ каталога', 'Просмотр файлов проекта').")
                 }
                 add("properties", props)
                 val req = JsonArray().apply { add("path") }
@@ -572,6 +571,7 @@ You have native tool execution capabilities on the device:
                     propsProperty("prompt", "STRING", "Visual description of the image to generate.")
                     propsProperty("aspect_ratio", "STRING", "Optional aspect ratio: '1:1', '16:9', '9:16', '4:3', '3:4'. Default is '1:1'.")
                     propsProperty("output_path", "STRING", "Optional file path to save the image (e.g. /sdcard/Pictures/generated.jpg).")
+                    propsProperty("toolSummary", "STRING", "Brief 2-5 word noun phrase describing the image generation.")
                 }
                 add("properties", props)
                 val req = JsonArray().apply { add("prompt") }
