@@ -47,7 +47,7 @@ class AgyCloudCodeClient(
                     lower.startsWith("code-") ||
                     lower.contains("tab_jump") ||
                     lower.contains("mquery") ||
-                    lower.contains("image") ||
+                    (lower.contains("image") && !lower.contains("flash-image")) ||
                     lower.contains("flash-lite") ||
                     lower.contains("2.5") ||
                     lower.contains("2-5") ||
@@ -66,6 +66,7 @@ class AgyCloudCodeClient(
             if (lowerId.contains("sonnet")) return 2
             if (lowerId.contains("opus")) return 3
             if (lowerId.contains("gpt-oss") || lowerId.contains("120b")) return 4
+            if (lowerId.contains("flash-image")) return 5
             return 10
         }
 
@@ -77,6 +78,7 @@ class AgyCloudCodeClient(
                 lowerId.contains("sonnet") -> "Claude Sonnet 4.6 (Thinking)"
                 lowerId.contains("opus") -> "Claude Opus 4.6 (Thinking)"
                 lowerId.contains("gpt-oss") || lowerId.contains("120b") -> "GPT-OSS 120B (Medium)"
+                lowerId.contains("flash-image") -> "Gemini 3.1 Flash Image"
                 lowerId.contains("3.8") && lowerId.contains("flash") -> "Gemini 3.8 Flash"
                 else -> rawDisplayName.ifBlank { id }
             }
@@ -110,6 +112,10 @@ class AgyCloudCodeClient(
 
     @Volatile
     private var cachedAccessToken: String? = null
+
+    fun invalidateTokenCache() {
+        cachedAccessToken = null
+    }
 
     @Volatile
     var activeTitleModel: String? = null
@@ -185,6 +191,7 @@ class AgyCloudCodeClient(
     sealed interface SseEvent {
         data class TextDelta(val text: String) : SseEvent
         data class ThoughtDelta(val thought: String) : SseEvent
+        data class ImageDelta(val mimeType: String, val base64Data: String) : SseEvent
         data class ToolCall(
             val id: String,
             val name: String,
@@ -343,6 +350,15 @@ class AgyCloudCodeClient(
                                                 thoughtSignature = thoughtSig
                                             )
                                         )
+                                    }
+                                    // 4. Inline image data (Gemini native image generation / gemini-3.1-flash-image)
+                                    if (partObj.has("inlineData")) {
+                                        val inline = partObj.getAsJsonObject("inlineData")
+                                        val mime = inline.get("mimeType")?.asString ?: "image/jpeg"
+                                        val b64 = inline.get("data")?.asString ?: ""
+                                        if (b64.isNotEmpty()) {
+                                            emit(SseEvent.ImageDelta(mime, b64))
+                                        }
                                     }
                                 }
                             }
@@ -555,8 +571,16 @@ class AgyCloudCodeClient(
     /**
      * Получить сводку квот пользователя через v1internal:retrieveUserQuotaSummary
      */
-    suspend fun retrieveUserQuota(): Pair<String, String> = withContext(Dispatchers.IO) {
-        val token = getValidAccessToken() ?: return@withContext Pair("—", "—")
+    suspend fun retrieveUserQuota(accountEmail: String? = null): Pair<String, String> = withContext(Dispatchers.IO) {
+        val targetEmail = accountEmail ?: accountManager.getActiveEmail()
+        val token = if (!targetEmail.isNullOrBlank() && targetEmail != accountManager.getActiveEmail()) {
+            val (access, refresh) = accountManager.getTokensForAccount(targetEmail)
+            if (!access.isNullOrBlank() && testTokenValid(access)) access
+            else if (!refresh.isNullOrBlank()) refreshAccessToken(refresh)
+            else null
+        } else {
+            getValidAccessToken()
+        } ?: return@withContext Pair("—", "—")
         try {
             val req = Request.Builder()
                 .url(QUOTA_URL)
@@ -649,9 +673,8 @@ class AgyCloudCodeClient(
                 val geminiPct = "${geminiWeekly.percentage}%"
                 val nonGeminiPct = "${otherWeekly.percentage}%"
 
-                val activeEmail = accountManager.getActiveEmail()
-                if (!activeEmail.isNullOrBlank()) {
-                    accountManager.updateAccountQuota(activeEmail, geminiPct, nonGeminiPct, quotaDetails)
+                if (!targetEmail.isNullOrBlank()) {
+                    accountManager.updateAccountQuota(targetEmail, geminiPct, nonGeminiPct, quotaDetails)
                 }
                 Pair(geminiPct, nonGeminiPct)
             }
@@ -773,20 +796,77 @@ class AgyCloudCodeClient(
     }
 
     /**
-     * Генерация изображения по текстовому описанию через Imagen 3 API.
-     * Эндпоинт: https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict
-     * При ошибке или недоступности выполняется fallback на альтернативный эндпоинт или Gemini multimodal generation.
+     * Нативная генерация изображения через модель gemini-3.1-flash-image
+     * в официальном Google Cloud Code streamGenerateContent API.
+     */
+    suspend fun generateImageNative(
+        prompt: String,
+        aspectRatio: String = "1:1"
+    ): ByteArray = withContext(Dispatchers.IO) {
+        val promptText = if (aspectRatio != "1:1" && !prompt.contains("aspect ratio", ignoreCase = true)) {
+            "$prompt (aspect ratio: $aspectRatio)"
+        } else {
+            prompt
+        }
+
+        val contents = listOf(
+            JsonObject().apply {
+                addProperty("role", "user")
+                val parts = JsonArray().apply {
+                    add(JsonObject().apply { addProperty("text", promptText) })
+                }
+                add("parts", parts)
+            }
+        )
+
+        var resultBytes: ByteArray? = null
+        var lastError: String? = null
+
+        streamGenerateContent(
+            model = "gemini-3.1-flash-image",
+            contents = contents,
+            project = DEFAULT_PROJECT
+        ).collect { event ->
+            when (event) {
+                is SseEvent.ImageDelta -> {
+                    val clean = event.base64Data.trim().replace("\n", "").replace("\r", "")
+                    resultBytes = try {
+                        android.util.Base64.decode(clean, android.util.Base64.DEFAULT)
+                    } catch (e: Exception) {
+                        java.util.Base64.getDecoder().decode(clean)
+                    }
+                }
+                is SseEvent.Error -> {
+                    lastError = event.message
+                }
+                else -> {}
+            }
+        }
+
+        resultBytes ?: throw IllegalStateException(lastError ?: "Не удалось получить изображение от модели gemini-3.1-flash-image")
+    }
+
+    /**
+     * Генерация изображения: приоритетно через нативную модель Gemini (gemini-3.1-flash-image),
+     * с автоматическим fallback на Imagen 3 API.
      */
     suspend fun generateImage(
         prompt: String,
         aspectRatio: String = "1:1"
     ): ByteArray = withContext(Dispatchers.IO) {
+        // 1. Приоритет: Нативная модель Cloud Code gemini-3.1-flash-image
+        try {
+            return@withContext generateImageNative(prompt, aspectRatio)
+        } catch (e: Exception) {
+            Log.w(TAG, "Native gemini-3.1-flash-image generation failed, trying Imagen 3 fallback", e)
+        }
+
         val token = getValidAccessToken()
             ?: throw IllegalStateException("Google OAuth токен не найден. Войдите в Google аккаунт в настройках.")
 
         val errors = mutableListOf<String>()
 
-        // 1. Попытка через Imagen 3.0 API (generate-002 и fast-generate-001)
+        // 2. Fallback через Imagen 3.0 API (generate-002 и fast-generate-001)
         val imagenEndpoints = listOf(
             "https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict",
             "https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-fast-generate-001:predict"

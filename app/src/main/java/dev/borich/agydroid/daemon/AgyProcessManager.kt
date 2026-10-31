@@ -167,8 +167,8 @@ class AgyProcessManager(
         }
     }
 
-    suspend fun retrieveUserQuota(): Pair<String, String> = withContext(Dispatchers.IO) {
-        cloudClient.retrieveUserQuota()
+    suspend fun retrieveUserQuota(accountEmail: String? = null): Pair<String, String> = withContext(Dispatchers.IO) {
+        cloudClient.retrieveUserQuota(accountEmail)
     }
 
     fun streamPrompt(

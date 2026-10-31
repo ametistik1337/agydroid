@@ -532,11 +532,12 @@ You have native tool execution capabilities on the device:
         // 5. generate_image
         funcs.add(JsonObject().apply {
             addProperty("name", "generate_image")
-            addProperty("description", "Generate an image using AI from a text prompt and save it to storage, returning markdown preview.")
+            addProperty("description", "Generate an image using Google's native Gemini image model (gemini-3.1-flash-image) from a text prompt and save it to storage, returning markdown preview.")
             val params = JsonObject().apply {
                 addProperty("type", "OBJECT")
                 val props = JsonObject().apply {
                     propsProperty("prompt", "STRING", "Visual description of the image to generate.")
+                    propsProperty("aspect_ratio", "STRING", "Optional aspect ratio: '1:1', '16:9', '9:16', '4:3', '3:4'. Default is '1:1'.")
                     propsProperty("output_path", "STRING", "Optional file path to save the image (e.g. /sdcard/Pictures/generated.jpg).")
                 }
                 add("properties", props)
@@ -739,40 +740,29 @@ You have native tool execution capabilities on the device:
 
                         targetFile.parentFile?.mkdirs()
 
-                        val encodedPrompt = URLEncoder.encode(prompt, "UTF-8")
-                        val url = URL("https://image.pollinations.ai/prompt/$encodedPrompt?width=1024&height=1024&nologo=true")
-                        val conn = url.openConnection() as HttpURLConnection
-                        conn.connectTimeout = 30000
-                        conn.readTimeout = 60000
-                        conn.instanceFollowRedirects = true
-                        conn.connect()
+                        val aspectRatio = args.get("aspect_ratio")?.asString
+                            ?: args.get("aspectRatio")?.asString
+                            ?: "1:1"
 
-                        if (conn.responseCode in 200..299) {
-                            val tempFile = File.createTempFile("pollination_", ".jpg")
-                            conn.inputStream.use { input ->
-                                FileOutputStream(tempFile).use { output ->
-                                    input.copyTo(output)
-                                }
-                            }
+                        val imageBytes = client.generateImage(prompt, aspectRatio)
+                        val tempFile = File.createTempFile("gemini_img_", ".jpg")
+                        FileOutputStream(tempFile).use { it.write(imageBytes) }
 
-                            var copySuccess = false
-                            try {
-                                tempFile.copyTo(targetFile, overwrite = true)
-                                copySuccess = true
-                            } catch (e: Exception) {
-                                val res = Shell.cmd("cp \"${tempFile.absolutePath}\" \"${targetFile.absolutePath}\" && chmod 644 \"${targetFile.absolutePath}\"").exec()
-                                copySuccess = res.isSuccess
-                            } finally {
-                                tempFile.delete()
-                            }
+                        var copySuccess = false
+                        try {
+                            tempFile.copyTo(targetFile, overwrite = true)
+                            copySuccess = true
+                        } catch (e: Exception) {
+                            val res = Shell.cmd("cp \"${tempFile.absolutePath}\" \"${targetFile.absolutePath}\" && chmod 644 \"${targetFile.absolutePath}\"").exec()
+                            copySuccess = res.isSuccess
+                        } finally {
+                            tempFile.delete()
+                        }
 
-                            if (copySuccess) {
-                                "Successfully generated image and saved to ${targetFile.absolutePath}\n\n![Generated Image](${targetFile.absolutePath})"
-                            } else {
-                                "Successfully downloaded image, but failed saving to ${targetFile.absolutePath}"
-                            }
+                        if (copySuccess) {
+                            "Successfully generated image with Gemini (gemini-3.1-flash-image) and saved to ${targetFile.absolutePath}\n\n![Generated Image](${targetFile.absolutePath})"
                         } else {
-                            "Failed to generate image: HTTP ${conn.responseCode} ${conn.responseMessage}"
+                            "Successfully generated image, but failed saving to ${targetFile.absolutePath}"
                         }
                     } catch (e: Exception) {
                         Log.e(TAG, "Error generating image", e)
@@ -892,6 +882,38 @@ You have native tool execution capabilities on the device:
                                 )
                             )
                         )
+                    }
+
+                    is AgyCloudCodeClient.SseEvent.ImageDelta -> {
+                        try {
+                            val picturesDir = File("/sdcard/Pictures/AgyDroid").apply { mkdirs() }
+                            val targetFile = File(picturesDir, "img_${System.currentTimeMillis()}.jpg")
+                            val clean = event.base64Data.trim().replace("\n", "").replace("\r", "")
+                            val decoded = try {
+                                android.util.Base64.decode(clean, android.util.Base64.DEFAULT)
+                            } catch (e: Exception) {
+                                java.util.Base64.getDecoder().decode(clean)
+                            }
+                            FileOutputStream(targetFile).use { it.write(decoded) }
+                            val imgMarkdown = "\n\n![Generated Image](${targetFile.absolutePath})\n\n"
+                            currentTurnText += imgMarkdown
+                            totalResponseText += imgMarkdown
+                            stepIndex++
+                            emit(
+                                StreamOutputEnvelope(
+                                    event = "step_update",
+                                    stepUpdate = StreamStepUpdate(
+                                        conversationId = effectiveConvId,
+                                        stepIndex = stepIndex,
+                                        state = "ACTIVE",
+                                        stepType = "agent_response",
+                                        textDelta = imgMarkdown
+                                    )
+                                )
+                            )
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Failed to persist stream ImageDelta", e)
+                        }
                     }
 
                     is AgyCloudCodeClient.SseEvent.TextDelta -> {

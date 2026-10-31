@@ -38,6 +38,7 @@ class AgyAccountManager {
         const val ACCOUNTS_JSON = "$BASE_DIR/google_accounts.json"
         const val ACTIVE_SECRET_PATH = "$BASE_DIR/secret.json"
         const val ACTIVE_OAUTH_PATH = "$BASE_DIR/oauth_creds.json"
+        const val QUOTAS_CACHE_FILE = "$BASE_DIR/account_quotas.json"
         const val HOST_OAUTH_PATH = "/home/ametist1337/.gemini/oauth_creds.json"
         const val HOST_ACCOUNTS_PATH = "/home/ametist1337/.gemini/google_accounts.json"
 
@@ -456,6 +457,59 @@ class AgyAccountManager {
         if (details != null) {
             accountQuotaDetails[email] = details
         }
+        saveQuotasCache()
+    }
+
+    private fun saveQuotasCache() {
+        try {
+            val root = JsonObject()
+            val quotasObj = JsonObject()
+            accountQuotas.forEach { (email, pair) ->
+                val pObj = JsonObject()
+                pObj.addProperty("gemini", pair.first)
+                pObj.addProperty("nonGemini", pair.second)
+                quotasObj.add(email, pObj)
+            }
+            root.add("quotas", quotasObj)
+
+            val detailsObj = JsonObject()
+            accountQuotaDetails.forEach { (email, details) ->
+                detailsObj.add(email, gson.toJsonTree(details))
+            }
+            root.add("details", detailsObj)
+
+            writeRootFile(QUOTAS_CACHE_FILE, gson.toJson(root))
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to save quotas cache", e)
+        }
+    }
+
+    private fun loadQuotasCache() {
+        try {
+            val content = readRootFile(QUOTAS_CACHE_FILE) ?: return
+            val root = JsonParser.parseString(content).asJsonObject
+            if (root.has("quotas")) {
+                val qObj = root.getAsJsonObject("quotas")
+                for (entry in qObj.entrySet()) {
+                    val p = entry.value.asJsonObject
+                    accountQuotas[entry.key] = Pair(
+                        p.get("gemini")?.asString ?: "—",
+                        p.get("nonGemini")?.asString ?: "—"
+                    )
+                }
+            }
+            if (root.has("details")) {
+                val dObj = root.getAsJsonObject("details")
+                for (entry in dObj.entrySet()) {
+                    val det = gson.fromJson(entry.value, QuotaDetails::class.java)
+                    if (det != null) {
+                        accountQuotaDetails[entry.key] = det
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to load quotas cache", e)
+        }
     }
 
     fun getAccountQuota(email: String): Pair<String, String>? {
@@ -488,6 +542,9 @@ class AgyAccountManager {
     suspend fun getAccounts(): List<GoogleAccount> = withContext(Dispatchers.IO) {
         try {
             ensureInitialized()
+            if (accountQuotas.isEmpty() && accountQuotaDetails.isEmpty()) {
+                loadQuotasCache()
+            }
             val accountsJsonStr = readRootFile(ACCOUNTS_JSON) ?: return@withContext emptyList()
             val jsonRoot = JsonParser.parseString(accountsJsonStr).asJsonObject
 
@@ -665,36 +722,72 @@ class AgyAccountManager {
         }
     }
 
+    suspend fun getTokensForAccount(email: String): Pair<String?, String?> = withContext(Dispatchers.IO) {
+        if (email.isBlank()) return@withContext Pair(null, null)
+        try {
+            // 1. Check account directory
+            val accOauth = readRootFile("$ACCOUNTS_DIR/$email/oauth_creds.json")
+            if (!accOauth.isNullOrBlank()) {
+                val json = JsonParser.parseString(accOauth).asJsonObject
+                val access = json.get("access_token")?.asString
+                val refresh = json.get("refresh_token")?.asString
+                if (!access.isNullOrBlank() || !refresh.isNullOrBlank()) {
+                    return@withContext Pair(access, refresh)
+                }
+            }
+            // 2. Check credentials directory
+            val credOauth = readRootFile("$BASE_DIR/credentials/$email.json")
+            if (!credOauth.isNullOrBlank()) {
+                val json = JsonParser.parseString(credOauth).asJsonObject
+                val access = json.get("access_token")?.asString
+                val refresh = json.get("refresh_token")?.asString
+                if (!access.isNullOrBlank() || !refresh.isNullOrBlank()) {
+                    return@withContext Pair(access, refresh)
+                }
+            }
+            // 3. Fallback to active tokens if matching active
+            if (email.equals(getActiveEmail(), ignoreCase = true)) {
+                return@withContext getActiveTokens()
+            }
+            Pair(null, null)
+        } catch (e: Exception) {
+            Log.w(TAG, "Error getting tokens for $email", e)
+            Pair(null, null)
+        }
+    }
+
     suspend fun switchAccount(email: String): Boolean = withContext(Dispatchers.IO) {
         Log.i(TAG, "Switching active Google account to: $email")
         try {
             ensureInitialized()
             val accountDir = "$ACCOUNTS_DIR/$email"
 
-            // If account has saved secret, restore it to active paths
+            // 1. Restore secret.json if available
             val hasAccountSecret = Shell.cmd("test -f $accountDir/secret.json && echo YES || echo NO").exec().out.any { it.contains("YES") }
             if (hasAccountSecret) {
                 Shell.cmd("cp -f $accountDir/secret.json $ACTIVE_SECRET_PATH").exec()
                 Shell.cmd("chmod 600 $ACTIVE_SECRET_PATH").exec()
             }
 
+            // 2. Restore oauth_creds.json if available in account dir
             val hasAccountOauth = Shell.cmd("test -f $accountDir/oauth_creds.json && echo YES || echo NO").exec().out.any { it.contains("YES") }
             if (hasAccountOauth) {
                 Shell.cmd("cp -f $accountDir/oauth_creds.json $ACTIVE_OAUTH_PATH").exec()
                 Shell.cmd("chmod 600 $ACTIVE_OAUTH_PATH").exec()
             }
 
+            // 3. Restore credentials from credentials/
             val credPath = "$BASE_DIR/credentials/$email.json"
             val hasCredFile = Shell.cmd("test -f $credPath && echo YES || echo NO").exec().out.any { it.contains("YES") }
             if (hasCredFile) {
                 Shell.cmd("cp -f $credPath $ACTIVE_OAUTH_PATH").exec()
                 Shell.cmd("chmod 600 $ACTIVE_OAUTH_PATH").exec()
+                Shell.cmd("mkdir -p $accountDir && cp -f $credPath $accountDir/oauth_creds.json && chmod 600 $accountDir/oauth_creds.json").exec()
             }
 
             // Update google_accounts.json
             updateAccountsFile(activeEmail = email)
 
-            // Touch secret_daemon socket or notify if needed (daemon reads file per request)
             Log.i(TAG, "Account switched successfully to $email")
             true
         } catch (e: Exception) {

@@ -290,11 +290,14 @@ class ChatViewModel @JvmOverloads constructor(
                     activeAccountEmail = activeEmail
                 )
             }
-            if (!activeEmail.isNullOrBlank()) {
-                processManager.retrieveUserQuota()
-                val updatedAccounts = accountManager.getAccounts()
-                _uiState.update { it.copy(accounts = updatedAccounts) }
+            // Fetch quota for each account with credentials
+            for (acc in accounts) {
+                if (acc.hasCredentials) {
+                    processManager.retrieveUserQuota(acc.email)
+                }
             }
+            val updatedAccounts = accountManager.getAccounts()
+            _uiState.update { it.copy(accounts = updatedAccounts) }
         }
     }
 
@@ -327,6 +330,7 @@ class ChatViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val success = accountManager.switchAccount(email)
             if (success) {
+                processManager.cloudClient.invalidateTokenCache()
                 val accounts = accountManager.getAccounts()
                 _uiState.update {
                     it.copy(
@@ -336,6 +340,7 @@ class ChatViewModel @JvmOverloads constructor(
                         errorBanner = null
                     )
                 }
+                refreshAccounts()
             } else {
                 _uiState.update {
                     it.copy(errorBanner = "Не удалось переключить аккаунт на $email")
