@@ -380,24 +380,39 @@ fun MainScreen(viewModel: ChatViewModel) {
                             singleLine = true,
                             textStyle = TextStyle(
                                 color = colors.textPrimary,
-                                fontSize = 12.5.sp,
+                                fontSize = 13.sp,
+                                lineHeight = 16.sp,
                                 fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Normal
+                                fontWeight = FontWeight.Normal,
+                                platformStyle = @Suppress("DEPRECATION") androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                                lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                                    alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                                    trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.Both
+                                )
                             ),
                             cursorBrush = SolidColor(colors.accent),
                             modifier = Modifier.weight(1f),
                             decorationBox = { innerTextField ->
-                                if (uiState.searchQuery.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.search_sessions_hint),
-                                        color = colors.textMuted,
-                                        fontSize = 12.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    if (uiState.searchQuery.isEmpty()) {
+                                        Text(
+                                            text = stringResource(R.string.search_sessions_hint),
+                                            color = colors.textMuted,
+                                            fontSize = 13.sp,
+                                            lineHeight = 16.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = TextStyle(
+                                                platformStyle = @Suppress("DEPRECATION") androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                                            )
+                                        )
+                                    }
+                                    innerTextField()
                                 }
-                                innerTextField()
                             }
                         )
                         if (uiState.searchQuery.isNotEmpty()) {
