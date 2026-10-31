@@ -412,8 +412,9 @@ class ChatViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val success = accountManager.removeAccount(email)
             if (success) {
-                val accounts = accountManager.getAccounts()
-                val activeEmail = accountManager.getActiveEmail()
+                val accounts = accountManager.getAccounts().filter { !it.email.equals(email, ignoreCase = true) }
+                val activeEmail = accountManager.getActiveEmail()?.takeIf { !it.equals(email, ignoreCase = true) }
+                    ?: accounts.firstOrNull()?.email
                 _uiState.update {
                     it.copy(
                         accounts = accounts,

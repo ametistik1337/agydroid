@@ -11,6 +11,7 @@ import com.topjohnwu.superuser.Shell
 import dev.borich.agydroid.AgyApplication
 import dev.borich.agydroid.model.GoogleAccount
 import dev.borich.agydroid.model.QuotaDetails
+import dev.borich.agydroid.root.RootShellManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
@@ -607,47 +608,50 @@ class AgyAccountManager {
                 }
             }
 
-            // 3. Check for any account folders in ACCOUNTS_DIR
-            val dirsOut = Shell.cmd("ls -1 $ACCOUNTS_DIR 2>/dev/null").exec().out
-            for (dirName in dirsOut) {
-                val email = dirName.trim()
-                if (email.contains("@") && !seenEmails.contains(email)) {
-                    val hasCreds = hasCredentialsFor(email)
-                    val cached = accountQuotas[email]
-                    val details = accountQuotaDetails[email] ?: QuotaDetails()
-                    resultList.add(
-                        GoogleAccount(
-                            email = email,
-                            isActive = false,
-                            hasCredentials = hasCreds,
-                            geminiQuota = cached?.first ?: if (hasCreds) "100%" else "—",
-                            nonGeminiQuota = cached?.second ?: if (hasCreds) "100%" else "—",
-                            quotaDetails = details
+            // 3. Fallback discovery from disk ONLY if google_accounts.json has no accounts
+            if (resultList.isEmpty()) {
+                val dirsRes = RootShellManager.execute("ls -1 \"$ACCOUNTS_DIR\" 2>/dev/null")
+                val dirsOut = if (dirsRes.stdout.isNotBlank()) dirsRes.stdout.lines() else emptyList()
+                for (dirName in dirsOut) {
+                    val email = dirName.trim()
+                    if (email.contains("@") && !seenEmails.contains(email)) {
+                        val hasCreds = hasCredentialsFor(email)
+                        val cached = accountQuotas[email]
+                        val details = accountQuotaDetails[email] ?: QuotaDetails()
+                        resultList.add(
+                            GoogleAccount(
+                                email = email,
+                                isActive = false,
+                                hasCredentials = hasCreds,
+                                geminiQuota = cached?.first ?: if (hasCreds) "100%" else "—",
+                                nonGeminiQuota = cached?.second ?: if (hasCreds) "100%" else "—",
+                                quotaDetails = details
+                            )
                         )
-                    )
-                    seenEmails.add(email)
+                        seenEmails.add(email)
+                    }
                 }
-            }
 
-            // 4. Check for any account credentials in credentials/
-            val credsFiles = Shell.cmd("ls -1 $BASE_DIR/credentials 2>/dev/null").exec().out
-            for (fileName in credsFiles) {
-                val email = fileName.removeSuffix(".json").trim()
-                if (email.contains("@") && !seenEmails.contains(email)) {
-                    val hasCreds = hasCredentialsFor(email)
-                    val cached = accountQuotas[email]
-                    val details = accountQuotaDetails[email] ?: QuotaDetails()
-                    resultList.add(
-                        GoogleAccount(
-                            email = email,
-                            isActive = false,
-                            hasCredentials = hasCreds,
-                            geminiQuota = cached?.first ?: if (hasCreds) "100%" else "—",
-                            nonGeminiQuota = cached?.second ?: if (hasCreds) "100%" else "—",
-                            quotaDetails = details
+                val credsRes = RootShellManager.execute("ls -1 \"$BASE_DIR/credentials\" 2>/dev/null")
+                val credsFiles = if (credsRes.stdout.isNotBlank()) credsRes.stdout.lines() else emptyList()
+                for (fileName in credsFiles) {
+                    val email = fileName.removeSuffix(".json").trim()
+                    if (email.contains("@") && !seenEmails.contains(email)) {
+                        val hasCreds = hasCredentialsFor(email)
+                        val cached = accountQuotas[email]
+                        val details = accountQuotaDetails[email] ?: QuotaDetails()
+                        resultList.add(
+                            GoogleAccount(
+                                email = email,
+                                isActive = false,
+                                hasCredentials = hasCreds,
+                                geminiQuota = cached?.first ?: if (hasCreds) "100%" else "—",
+                                nonGeminiQuota = cached?.second ?: if (hasCreds) "100%" else "—",
+                                quotaDetails = details
+                            )
                         )
-                    )
-                    seenEmails.add(email)
+                        seenEmails.add(email)
+                    }
                 }
             }
 
@@ -789,26 +793,22 @@ class AgyAccountManager {
             val accountDir = "$ACCOUNTS_DIR/$email"
 
             // 1. Restore secret.json if available
-            val hasAccountSecret = Shell.cmd("test -f $accountDir/secret.json && echo YES || echo NO").exec().out.any { it.contains("YES") }
+            val hasAccountSecret = RootShellManager.execute("test -f \"$accountDir/secret.json\" && echo YES || echo NO").stdout.contains("YES")
             if (hasAccountSecret) {
-                Shell.cmd("cp -f $accountDir/secret.json $ACTIVE_SECRET_PATH").exec()
-                Shell.cmd("chmod 600 $ACTIVE_SECRET_PATH").exec()
+                RootShellManager.execute("cp -f \"$accountDir/secret.json\" \"$ACTIVE_SECRET_PATH\" && chmod 600 \"$ACTIVE_SECRET_PATH\"")
             }
 
             // 2. Restore oauth_creds.json if available in account dir
-            val hasAccountOauth = Shell.cmd("test -f $accountDir/oauth_creds.json && echo YES || echo NO").exec().out.any { it.contains("YES") }
+            val hasAccountOauth = RootShellManager.execute("test -f \"$accountDir/oauth_creds.json\" && echo YES || echo NO").stdout.contains("YES")
             if (hasAccountOauth) {
-                Shell.cmd("cp -f $accountDir/oauth_creds.json $ACTIVE_OAUTH_PATH").exec()
-                Shell.cmd("chmod 600 $ACTIVE_OAUTH_PATH").exec()
+                RootShellManager.execute("cp -f \"$accountDir/oauth_creds.json\" \"$ACTIVE_OAUTH_PATH\" && chmod 600 \"$ACTIVE_OAUTH_PATH\"")
             }
 
             // 3. Restore credentials from credentials/
             val credPath = "$BASE_DIR/credentials/$email.json"
-            val hasCredFile = Shell.cmd("test -f $credPath && echo YES || echo NO").exec().out.any { it.contains("YES") }
+            val hasCredFile = RootShellManager.execute("test -f \"$credPath\" && echo YES || echo NO").stdout.contains("YES")
             if (hasCredFile) {
-                Shell.cmd("cp -f $credPath $ACTIVE_OAUTH_PATH").exec()
-                Shell.cmd("chmod 600 $ACTIVE_OAUTH_PATH").exec()
-                Shell.cmd("mkdir -p $accountDir && cp -f $credPath $accountDir/oauth_creds.json && chmod 600 $accountDir/oauth_creds.json").exec()
+                RootShellManager.execute("cp -f \"$credPath\" \"$ACTIVE_OAUTH_PATH\" && chmod 600 \"$ACTIVE_OAUTH_PATH\" && mkdir -p \"$accountDir\" && cp -f \"$credPath\" \"$accountDir/oauth_creds.json\" && chmod 600 \"$accountDir/oauth_creds.json\"")
             }
 
             // Update google_accounts.json
@@ -903,7 +903,7 @@ class AgyAccountManager {
             }
 
             val accountDir = "$ACCOUNTS_DIR/$email"
-            Shell.cmd("mkdir -p $accountDir").exec()
+            RootShellManager.execute("mkdir -p \"$accountDir\"")
 
             // Save secret.json if constructed
             if (!secretJsonContent.isNullOrBlank()) {
@@ -1089,7 +1089,8 @@ class AgyAccountManager {
             val credFile = "$BASE_DIR/credentials/$target.json"
 
             // 1. Physically delete account directory and credential files on root shell
-            Shell.cmd("rm -rf \"$accountDir\" \"$credFile\"").exec()
+            val rmRes = RootShellManager.execute("rm -rf \"$accountDir\" \"$credFile\"")
+            Log.i(TAG, "removeAccount rm result: code=${rmRes.exitCode}, out=${rmRes.output}")
 
             // 2. Clear quota in-memory caches and persist updated cache to disk
             accountQuotas.remove(target)
@@ -1108,7 +1109,7 @@ class AgyAccountManager {
                     switchAccount(newActive)
                 } else {
                     // No accounts left, clean active session credentials
-                    Shell.cmd("rm -f $ACTIVE_OAUTH_PATH $ACTIVE_SECRET_PATH").exec()
+                    RootShellManager.execute("rm -f \"$ACTIVE_OAUTH_PATH\" \"$ACTIVE_SECRET_PATH\"")
                 }
             }
 
@@ -1116,6 +1117,8 @@ class AgyAccountManager {
             AgyApplication.instance?.let { ctx ->
                 val localCred = File(ctx.filesDir, "credentials/$target.json")
                 if (localCred.exists()) localCred.delete()
+                val localAccountDir = File(ctx.filesDir, "accounts/$target")
+                if (localAccountDir.exists()) localAccountDir.deleteRecursively()
             }
 
             Log.i(TAG, "Successfully removed account: $target (wasActive: $wasActive, new active: $newActive)")
@@ -1177,7 +1180,7 @@ class AgyAccountManager {
     // ─── Helpers ─────────────────────────────────────────────────────────────
 
     private fun ensureInitialized() {
-        Shell.cmd("mkdir -p $ACCOUNTS_DIR").exec()
+        RootShellManager.execute("mkdir -p \"$ACCOUNTS_DIR\"")
 
         // Check if accounts/ directory is empty, but we have active credentials
         val existingAccountsJson = readRootFile(ACCOUNTS_JSON)
@@ -1190,11 +1193,9 @@ class AgyAccountManager {
 
                 if (!active.isNullOrBlank()) {
                     val activeDir = "$ACCOUNTS_DIR/$active"
-                    val activeDirExists = Shell.cmd("test -d $activeDir && echo YES || echo NO").exec().out.any { it.contains("YES") }
+                    val activeDirExists = RootShellManager.execute("test -d \"$activeDir\" && echo YES || echo NO").stdout.contains("YES")
                     if (!activeDirExists) {
-                        Shell.cmd("mkdir -p $activeDir").exec()
-                        Shell.cmd("test -f $ACTIVE_SECRET_PATH && cp $ACTIVE_SECRET_PATH $activeDir/secret.json").exec()
-                        Shell.cmd("test -f $ACTIVE_OAUTH_PATH && cp $ACTIVE_OAUTH_PATH $activeDir/oauth_creds.json").exec()
+                        RootShellManager.execute("mkdir -p \"$activeDir\" && test -f \"$ACTIVE_SECRET_PATH\" && cp \"$ACTIVE_SECRET_PATH\" \"$activeDir/secret.json\"; test -f \"$ACTIVE_OAUTH_PATH\" && cp \"$ACTIVE_OAUTH_PATH\" \"$activeDir/oauth_creds.json\"")
                         Log.i(TAG, "Migrated initial active credentials to $activeDir")
                     }
                 }
@@ -1206,15 +1207,15 @@ class AgyAccountManager {
 
     private fun hasCredentialsFor(email: String): Boolean {
         if (email.isBlank()) return false
-        val check = Shell.cmd("test -f $ACCOUNTS_DIR/$email/secret.json -o -f $ACCOUNTS_DIR/$email/oauth_creds.json -o -f $BASE_DIR/credentials/$email.json && echo YES || echo NO").exec()
-        if (check.out.any { it.contains("YES") }) return true
+        val check = RootShellManager.execute("test -f \"$ACCOUNTS_DIR/$email/secret.json\" -o -f \"$ACCOUNTS_DIR/$email/oauth_creds.json\" -o -f \"$BASE_DIR/credentials/$email.json\" && echo YES || echo NO")
+        if (check.stdout.contains("YES")) return true
         val activeEmail = runCatching {
             val str = readRootFile(ACCOUNTS_JSON) ?: return@runCatching null
             JsonParser.parseString(str).asJsonObject.get("active")?.asString
         }.getOrNull()
         if (activeEmail.equals(email, ignoreCase = true)) {
-            val activeCheck = Shell.cmd("test -f $ACTIVE_OAUTH_PATH -o -f $ACTIVE_SECRET_PATH && echo YES || echo NO").exec()
-            return activeCheck.out.any { it.contains("YES") }
+            val activeCheck = RootShellManager.execute("test -f \"$ACTIVE_OAUTH_PATH\" -o -f \"$ACTIVE_SECRET_PATH\" && echo YES || echo NO")
+            return activeCheck.stdout.contains("YES")
         }
         return false
     }

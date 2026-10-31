@@ -110,7 +110,7 @@ object RootShellManager {
      * Detects root availability, root provider (Magisk/KernelSU/APatch), version, and capabilities.
      */
     fun detectRoot(forceRefresh: Boolean = false): RootStatus {
-        if (!forceRefresh && cachedStatus != null) {
+        if (!forceRefresh && cachedStatus != null && cachedStatus!!.isGranted) {
             return cachedStatus!!
         }
 
@@ -250,7 +250,11 @@ object RootShellManager {
 
         // Strategy 1: libsu persistent shell
         try {
-            val shell = Shell.getShell()
+            var shell = Shell.getCachedShell()
+            if (shell == null || !shell.isRoot) {
+                shell?.close()
+                shell = Shell.getShell()
+            }
             if (shell.isRoot) {
                 val res = Shell.cmd(effectiveCmd).exec()
                 return CommandResult(
@@ -265,7 +269,7 @@ object RootShellManager {
         }
 
         // Strategy 2: Direct ProcessBuilder with su (--mount-master or -c)
-        val rootStatus = detectRoot(forceRefresh = false)
+        val rootStatus = detectRoot(forceRefresh = (cachedStatus?.isGranted != true))
         if (rootStatus.isGranted) {
             val suInvocations = mutableListOf<List<String>>()
             if (rootStatus.isMountMasterSupported) {
