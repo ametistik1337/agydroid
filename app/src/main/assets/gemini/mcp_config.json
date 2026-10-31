@@ -1,0 +1,26 @@
+{
+  "mcpServers": {
+    "mobile": {
+      "type": "native",
+      "description": "Android Native In-Process MCP Server (device_info, clipboard, files, shell)",
+      "enabled": true
+    },
+    "node_sample": {
+      "type": "stdio",
+      "description": "External Node.js MCP server running via Termux/libsu root shell",
+      "command": "node",
+      "args": ["/data/local/tmp/mcp-server.js"],
+      "env": {
+        "PATH": "/data/data/com.termux/files/usr/bin:/system/bin:/system/xbin:/data/local/tmp",
+        "NODE_PATH": "/data/data/com.termux/files/usr/lib/node_modules"
+      },
+      "enabled": false
+    },
+    "sse_sample": {
+      "type": "sse",
+      "description": "Remote SSE MCP server",
+      "url": "http://127.0.0.1:8080/sse",
+      "enabled": false
+    }
+  }
+}

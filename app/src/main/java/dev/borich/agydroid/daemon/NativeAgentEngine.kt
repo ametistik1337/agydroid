@@ -36,7 +36,8 @@ import java.util.UUID
 
 class NativeAgentEngine(
     private val client: AgyCloudCodeClient = AgyCloudCodeClient(),
-    private val bufferManager: BufferManager? = null
+    private val bufferManager: BufferManager? = null,
+    val mcpClientManager: dev.borich.agydroid.mcp.McpClientManager = dev.borich.agydroid.mcp.McpClientManager()
 ) {
 
     private fun resolveBufferManager(): BufferManager? {
@@ -62,7 +63,9 @@ class NativeAgentEngine(
             "write_file",
             "edit_file",
             "replace_file_content",
-            "delete_file"
+            "delete_file",
+            "file_write",
+            "clipboard_write"
         )
 
         private val DESTRUCTIVE_SHELL_PATTERNS = listOf(
@@ -81,10 +84,19 @@ class NativeAgentEngine(
         )
 
         fun isToolAllowedInPlanMode(name: String, argsJson: String): Boolean {
-            if (WRITE_TOOLS.contains(name)) return false
-            if (name == "run_command") {
+            val baseName = if (name.startsWith("mcp__")) {
+                name.substringAfterLast("__")
+            } else {
+                name
+            }
+            if (WRITE_TOOLS.contains(baseName)) return false
+            if (baseName == "run_command" || baseName == "shell_exec") {
                 val cmd = try {
-                    JsonParser.parseString(argsJson).asJsonObject.get("command")?.asString ?: ""
+                    val obj = JsonParser.parseString(argsJson).asJsonObject
+                    obj.get("command")?.asString
+                        ?: obj.get("cmd")?.asString
+                        ?: obj.get("script")?.asString
+                        ?: ""
                 } catch (e: Exception) {
                     ""
                 }
@@ -265,6 +277,11 @@ You have native tool execution capabilities on the device:
         conversationHistories.remove(conversationId)
     }
 
+    fun getHistory(conversationId: String): List<JsonObject> {
+        val history = conversationHistories[conversationId] ?: return emptyList()
+        return synchronized(history) { history.toList() }
+    }
+
     private fun readFileBytes(path: String, uriString: String?): ByteArray? {
         return try {
             val file = File(path)
@@ -366,7 +383,26 @@ You have native tool execution capabilities on the device:
         }
         val history = mutableListOf<JsonObject>()
         for (msg in messages) {
-            if (msg.role == MessageRole.USER) {
+            if (msg.role == MessageRole.SYSTEM) {
+                if (msg.content.isNotEmpty()) {
+                    history.add(JsonObject().apply {
+                        addProperty("role", "user")
+                        val parts = JsonArray()
+                        parts.add(JsonObject().apply {
+                            addProperty("text", "[System Context / Compaction Summary]:\n${msg.content}")
+                        })
+                        add("parts", parts)
+                    })
+                    history.add(JsonObject().apply {
+                        addProperty("role", "model")
+                        val parts = JsonArray()
+                        parts.add(JsonObject().apply {
+                            addProperty("text", "Understood. I have absorbed the context summary and will continue from this state.")
+                        })
+                        add("parts", parts)
+                    })
+                }
+            } else if (msg.role == MessageRole.USER) {
                 if (msg.content.isNotEmpty() || msg.safeAttachments.isNotEmpty()) {
                     history.add(JsonObject().apply {
                         addProperty("role", "user")
@@ -415,7 +451,7 @@ You have native tool execution capabilities on the device:
         conversationHistories[conversationId] = java.util.Collections.synchronizedList(history)
     }
 
-    private fun getToolDefinitions(): JsonArray {
+    private suspend fun getToolDefinitions(): JsonArray {
         val toolsArray = JsonArray()
         val funcs = JsonArray()
 
@@ -504,6 +540,25 @@ You have native tool execution capabilities on the device:
             add("parameters", params)
         })
 
+        // Dynamic MCP Tools from McpClientManager
+        try {
+            val mcpTools = mcpClientManager.listAllTools()
+            val registered = mutableSetOf("run_command", "read_file", "write_file", "list_dir", "generate_image")
+            for (tool in mcpTools) {
+                if (!registered.contains(tool.name)) {
+                    funcs.add(dev.borich.agydroid.mcp.McpToolConverter.toCloudCodeToolDeclaration(tool))
+                    registered.add(tool.name)
+                }
+                val prefixedName = mcpClientManager.getPrefixedNameForTool(tool.name)
+                if (prefixedName != null && !registered.contains(prefixedName)) {
+                    funcs.add(dev.borich.agydroid.mcp.McpToolConverter.toCloudCodeToolDeclaration(tool.copy(name = prefixedName)))
+                    registered.add(prefixedName)
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Error collecting MCP tools: ${e.message}")
+        }
+
         toolsArray.add(JsonObject().apply {
             add("functionDeclarations", funcs)
         })
@@ -527,6 +582,15 @@ You have native tool execution capabilities on the device:
         if (executionMode == ExecutionMode.PLAN && !isToolAllowedInPlanMode(name, argsJson)) {
             Log.w(TAG, "Tool execution blocked in PLAN mode: $name")
             return@withContext PLAN_BLOCKED_MESSAGE
+        }
+
+        if (name.startsWith("mcp__") || mcpClientManager.hasTool(name)) {
+            val mcpResult = mcpClientManager.executeTool(name, argsJson)
+            return@withContext if (mcpResult.isError) {
+                mcpResult.textOutput.ifBlank { "Error executing $name" }
+            } else {
+                mcpResult.textOutput
+            }
         }
         try {
             val args = try {
@@ -693,13 +757,18 @@ You have native tool execution capabilities on the device:
         val effectiveConvId = conversationId ?: UUID.randomUUID().toString()
 
         // 1. Emit init event
+        val allToolsList = mutableListOf("run_command", "read_file", "write_file", "list_dir", "generate_image")
+        try {
+            allToolsList.addAll(mcpClientManager.listAllTools().map { it.name })
+        } catch (_: Exception) {}
+
         emit(
             StreamOutputEnvelope(
                 event = "init",
                 conversationId = effectiveConvId,
                 init = StreamInitData(
                     cwd = workspace,
-                    tools = listOf("run_command", "read_file", "write_file", "list_dir", "generate_image"),
+                    tools = allToolsList.distinct(),
                     permissionMode = "dangerously-skip-permissions"
                 )
             )
@@ -812,11 +881,16 @@ You have native tool execution capabilities on the device:
                         )
                     }
 
+                    is AgyCloudCodeClient.SseEvent.UsageUpdate -> {
+                        promptTokens = event.promptTokens.toInt()
+                        candidateTokens = event.candidateTokens.toInt()
+                    }
+
                     is AgyCloudCodeClient.SseEvent.Finished -> {
                         isFinished = true
                         finishReason = event.finishReason
-                        promptTokens = event.promptTokens
-                        candidateTokens = event.candidateTokens
+                        promptTokens = event.promptTokens.toInt()
+                        candidateTokens = event.candidateTokens.toInt()
                     }
 
                     is AgyCloudCodeClient.SseEvent.Error -> {

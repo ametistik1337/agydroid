@@ -151,6 +151,14 @@ data class AgentSession(
     val executionMode: ExecutionMode = ExecutionMode.AUTO
 )
 
+enum class CompactionState {
+    IDLE,
+    EVALUATING,
+    COMPACTING,
+    COMPACTED,
+    FAILED
+}
+
 data class TokenAccounting(
     val promptTokens: Long = 0L,
     val candidateTokens: Long = 0L,
@@ -161,7 +169,11 @@ data class TokenAccounting(
         get() = if (maxTokens > 0) (totalTokens.toFloat() / maxTokens).coerceIn(0f, 1f) else 0f
     val percentage: Int
         get() = (usageRatio * 100).toInt()
+    val utilizationPercent: Float
+        get() = if (maxTokens > 0) (totalTokens.toFloat() / maxTokens.toFloat()) * 100f else 0f
     val isNearThreshold: Boolean
+        get() = totalTokens >= 750_000L
+    val isThresholdReached: Boolean
         get() = totalTokens >= 750_000L
 }
 

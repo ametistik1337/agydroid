@@ -403,7 +403,7 @@ class ToolApprovalGateAdversarialTest {
     // =========================================================================
 
     @Test
-    fun testStreamPromptAcceptEditsModeEmitsAwaitingApprovalAndExecutesWhenApproved() = runTest {
+    fun testStreamPromptAcceptEditsModeEmitsAwaitingApprovalAndExecutesWhenApproved() = runBlocking(Dispatchers.Default) {
         val mockClient = mockk<AgyCloudCodeClient>()
         val toolCallId = "sse-call-1"
         val toolArgs = "{\"path\": \"/sdcard/approved.txt\", \"content\": \"approved content\"}"

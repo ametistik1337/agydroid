@@ -13,12 +13,16 @@ import dev.borich.agydroid.daemon.AgyProcessManager
 import dev.borich.agydroid.daemon.AgyProcessManager.Companion.EVENT_PATCHED_OK
 import dev.borich.agydroid.daemon.AgyProcessManager.Companion.EVENT_PATCHING
 import dev.borich.agydroid.daemon.AgyProcessManager.Companion.EVENT_PATCH_FAIL
+import dev.borich.agydroid.daemon.CompactionEngine
+import dev.borich.agydroid.daemon.CompactionResult
+import dev.borich.agydroid.daemon.DefaultCompactionEngine
 import dev.borich.agydroid.daemon.DefaultToolApprovalGate
 import dev.borich.agydroid.daemon.SessionRepository
 import dev.borich.agydroid.daemon.ToolApprovalGate
 import dev.borich.agydroid.model.AgentSession
 import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.model.ChatMessage
+import dev.borich.agydroid.model.CompactionState
 import dev.borich.agydroid.model.EffortLevel
 import dev.borich.agydroid.model.ExecutionMode
 import dev.borich.agydroid.model.GoogleAccount
@@ -77,7 +81,8 @@ data class ChatUiState(
     val candidateTokens: Long = 0L,
     val totalTokenCount: Long = 0L,
     val sessionTurns: Int = 0,
-    val executionMode: ExecutionMode = ExecutionMode.AUTO
+    val executionMode: ExecutionMode = ExecutionMode.AUTO,
+    val compactionState: CompactionState = CompactionState.IDLE
 ) {
     val tokenAccounting: TokenAccounting
         get() = TokenAccounting(
@@ -96,7 +101,12 @@ class ChatViewModel @JvmOverloads constructor(
     application: Application,
     private val accountManager: AgyAccountManager = AgyAccountManager(),
     private val processManager: AgyProcessManager = AgyProcessManager(accountManager),
-    private val sessionRepository: SessionRepository = SessionRepository(application)
+    private val sessionRepository: SessionRepository = SessionRepository(application),
+    val compactionEngine: CompactionEngine = DefaultCompactionEngine(
+        cloudClient = processManager.cloudClient,
+        thresholdTokens = 750_000L,
+        targetKeepTurns = 4
+    )
 ) : AndroidViewModel(application) {
 
     val bufferManager: BufferManager = BufferManager(application)
@@ -116,6 +126,7 @@ class ChatViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             loadSessions()
             checkSystemStatus()
+            processManager.initializeMcp(application)
         }
     }
 
@@ -787,11 +798,8 @@ class ChatViewModel @JvmOverloads constructor(
             // Очищаем историю в нативном движке
             processManager.clearConversation(currentSession.conversationId)
 
-            // Сбрасываем сообщения и токены с сохранением всех метаданных сессии
+            // Сбрасываем сообщения с сохранением учета токенов и всех метаданных сессии (F16)
             val updatedSession = currentSession.copy(
-                promptTokens = 0L,
-                candidateTokens = 0L,
-                totalTokens = 0L,
                 sessionTurns = 0,
                 updatedAt = System.currentTimeMillis()
             )
@@ -801,36 +809,123 @@ class ChatViewModel @JvmOverloads constructor(
                 state.copy(
                     sessions = state.sessions.map { if (it.id == currentId) updatedSession else it },
                     messages = emptyList(),
-                    promptTokenCount = 0L,
-                    candidateTokens = 0L,
-                    totalTokenCount = 0L,
                     sessionTurns = 0,
                     errorBanner = null,
-                    patchingBanner = null
+                    patchingBanner = null,
+                    accountBanner = "История диалога очищена. Метаданные и учет токенов сохранены."
                 )
             }
         }
     }
 
     fun compactCurrentSession() {
-        val currentMessages = _uiState.value.messages
+        val state = _uiState.value
+        val currentMessages = state.messages
         if (currentMessages.isEmpty()) {
             _uiState.update { it.copy(errorBanner = "Нет сообщений для сжатия контекста.") }
             return
         }
-        if (_uiState.value.isStreaming) {
+        if (state.isStreaming) {
             _uiState.update { it.copy(errorBanner = "Нельзя сжать контекст во время генерации ответа.") }
             return
         }
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(patchingBanner = "Выполняется сжатие контекста...") }
-            delay(400)
+        if (currentMessages.size <= compactionEngine.targetKeepTurns) {
             _uiState.update {
-                it.copy(
-                    patchingBanner = null,
-                    accountBanner = "Контекст оптимизирован: сохранены последние ходы диалога."
-                )
+                it.copy(accountBanner = "Диалог слишком короткий (сохраняются последние ${compactionEngine.targetKeepTurns} хода). Сжатие не требуется.")
+            }
+            return
+        }
+
+        val currentId = state.currentSessionId ?: return
+        val currentSession = state.sessions.find { it.id == currentId } ?: return
+
+        viewModelScope.launch(Dispatchers.Default) {
+            _uiState.update { it.copy(patchingBanner = "Выполняется сжатие контекста...", compactionState = CompactionState.COMPACTING) }
+            try {
+                val convId = currentSession.conversationId ?: currentSession.id
+                val result = compactionEngine.forceCompact(convId, currentMessages)
+                if (result.compacted && result.summary != null) {
+                    applyCompactionResult(convId, result)
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            patchingBanner = null,
+                            compactionState = CompactionState.IDLE,
+                            accountBanner = "Сжатие не требуется или не изменило размер контекста."
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("ChatViewModel", "Manual /compact failed", e)
+                _uiState.update {
+                    it.copy(
+                        patchingBanner = null,
+                        compactionState = CompactionState.FAILED,
+                        errorBanner = "Ошибка сжатия контекста: ${e.message}"
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun applyCompactionResult(conversationId: String, result: CompactionResult) {
+        val keepCount = compactionEngine.targetKeepTurns
+        val currentMessages = _uiState.value.messages
+        val keptTurns = currentMessages.takeLast(keepCount)
+        val summaryMessage = ChatMessage(
+            role = MessageRole.SYSTEM,
+            content = result.summary!!
+        )
+        val compactedList = listOf(summaryMessage) + keptTurns
+
+        // Sync in-memory agent engine history
+        processManager.rewindConversation(conversationId, compactedList)
+
+        val curId = _uiState.value.currentSessionId
+        val currentSession = _uiState.value.sessions.find { it.id == curId }
+        val promptPortion = (result.tokensAfter * 0.8).toLong()
+        val candPortion = (result.tokensAfter * 0.2).toLong()
+
+        val updatedSession = currentSession?.copy(
+            totalTokens = result.tokensAfter,
+            promptTokens = promptPortion,
+            candidateTokens = candPortion,
+            sessionTurns = compactedList.size,
+            updatedAt = System.currentTimeMillis()
+        )
+
+        _uiState.update { state ->
+            val updatedSessions = if (updatedSession != null) {
+                state.sessions.map { if (it.id == curId) updatedSession else it }
+            } else state.sessions
+
+            state.copy(
+                sessions = updatedSessions,
+                messages = compactedList,
+                totalTokenCount = result.tokensAfter,
+                promptTokenCount = promptPortion,
+                candidateTokens = candPortion,
+                sessionTurns = compactedList.size,
+                patchingBanner = null,
+                compactionState = CompactionState.IDLE,
+                accountBanner = "Контекст оптимизирован: сжато ${result.originalTurnCount - keepCount} ходов, сохранено резюме и $keepCount последних хода."
+            )
+        }
+
+        if (updatedSession != null) {
+            sessionRepository.saveSession(updatedSession, compactedList)
+        }
+    }
+
+    private fun evaluateAutomatedCompaction(conversationId: String) {
+        val currentTokens = _uiState.value.totalTokenCount
+        val messages = _uiState.value.messages
+        if (currentTokens >= compactionEngine.thresholdTokens && messages.size > compactionEngine.targetKeepTurns) {
+            viewModelScope.launch(Dispatchers.Default) {
+                val result = compactionEngine.maybeCompact(conversationId, currentTokens, messages)
+                if (result.compacted && result.summary != null) {
+                    applyCompactionResult(conversationId, result)
+                }
             }
         }
     }
@@ -1310,6 +1405,13 @@ class ChatViewModel @JvmOverloads constructor(
                     sessionRepository.updateSessionMetadata(curSession)
                 }
             }
+
+            if (envelope.result?.status == "SUCCESS") {
+                val effectiveConvId = envelope.conversationId ?: envelope.result.conversationId ?: curSession?.conversationId
+                if (!effectiveConvId.isNullOrEmpty()) {
+                    evaluateAutomatedCompaction(effectiveConvId)
+                }
+            }
         }
 
 
@@ -1403,5 +1505,11 @@ class ChatViewModel @JvmOverloads constructor(
         }
 
         return restoredText
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        approvalGate.clear()
+        processManager.shutdownMcp()
     }
 }

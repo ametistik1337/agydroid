@@ -191,7 +191,24 @@ class AgyCloudCodeClient(
             val argsJson: String,
             val thoughtSignature: String? = null
         ) : SseEvent
-        data class Finished(val finishReason: String?, val promptTokens: Int, val candidateTokens: Int) : SseEvent
+        data class UsageUpdate(
+            val promptTokens: Long,
+            val candidateTokens: Long,
+            val totalTokens: Long
+        ) : SseEvent
+        data class Finished @JvmOverloads constructor(
+            val finishReason: String?,
+            val promptTokens: Long,
+            val candidateTokens: Long,
+            val totalTokens: Long = promptTokens + candidateTokens
+        ) : SseEvent {
+            constructor(finishReason: String?, promptTokens: Int, candidateTokens: Int) : this(
+                finishReason = finishReason,
+                promptTokens = promptTokens.toLong(),
+                candidateTokens = candidateTokens.toLong(),
+                totalTokens = (promptTokens + candidateTokens).toLong()
+            )
+        }
         data class Error(val message: String) : SseEvent
     }
 
@@ -260,6 +277,9 @@ class AgyCloudCodeClient(
 
             val reader = BufferedReader(InputStreamReader(source))
             var line: String?
+            var lastPromptTokens = 0L
+            var lastCandidateTokens = 0L
+            var lastTotalTokens = 0L
             while (reader.readLine().also { line = it } != null) {
                 val l = line?.trim() ?: continue
                 if (l.isEmpty() || !l.startsWith("data: ")) continue
@@ -270,6 +290,19 @@ class AgyCloudCodeClient(
                 try {
                     val root = JsonParser.parseString(jsonStr).asJsonObject
                     val respObj = root.getAsJsonObject("response") ?: continue
+
+                    // Continuous token accounting from usageMetadata (Milestone 4 / F14)
+                    val usage = respObj.getAsJsonObject("usageMetadata")
+                    if (usage != null) {
+                        val pTok = usage.get("promptTokenCount")?.asLong ?: 0L
+                        val cTok = usage.get("candidatesTokenCount")?.asLong ?: 0L
+                        val tTok = usage.get("totalTokenCount")?.asLong ?: (pTok + cTok)
+                        lastPromptTokens = pTok
+                        lastCandidateTokens = cTok
+                        lastTotalTokens = tTok
+                        emit(SseEvent.UsageUpdate(pTok, cTok, tTok))
+                    }
+
                     val candidates = respObj.getAsJsonArray("candidates")
                     if (candidates != null && candidates.size() > 0) {
                         val candidate = candidates[0].asJsonObject
@@ -316,10 +349,7 @@ class AgyCloudCodeClient(
                         }
 
                         if (!finishReason.isNullOrBlank()) {
-                            val usage = respObj.getAsJsonObject("usageMetadata")
-                            val promptTok = usage?.get("promptTokenCount")?.asInt ?: 0
-                            val candTok = usage?.get("candidatesTokenCount")?.asInt ?: 0
-                            emit(SseEvent.Finished(finishReason, promptTok, candTok))
+                            emit(SseEvent.Finished(finishReason, lastPromptTokens, lastCandidateTokens, lastTotalTokens))
                         }
                     }
                 } catch (e: Exception) {

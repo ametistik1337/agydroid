@@ -21,8 +21,17 @@ import kotlinx.coroutines.withContext
 class AgyProcessManager(
     val accountManager: AgyAccountManager = AgyAccountManager(),
     val cloudClient: AgyCloudCodeClient = AgyCloudCodeClient(accountManager),
-    private val agentEngine: NativeAgentEngine = NativeAgentEngine(cloudClient)
+    val mcpClientManager: dev.borich.agydroid.mcp.McpClientManager = dev.borich.agydroid.mcp.McpClientManager(),
+    private val agentEngine: NativeAgentEngine = NativeAgentEngine(cloudClient, null, mcpClientManager)
 ) {
+
+    suspend fun initializeMcp(context: android.content.Context? = null) = withContext(Dispatchers.IO) {
+        mcpClientManager.initializeFromConfig(context)
+    }
+
+    fun shutdownMcp() {
+        mcpClientManager.close()
+    }
 
     companion object {
         private const val TAG = "AgyProcessManager"
