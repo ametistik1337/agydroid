@@ -1,11 +1,17 @@
 package dev.borich.agydroid.ui.components
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,40 +27,51 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import dev.borich.agydroid.R
 import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.model.EffortLevel
+import dev.borich.agydroid.model.modelSupportsEffort
 import dev.borich.agydroid.ui.theme.LocalAppColors
+import dev.borich.agydroid.voice.VoiceState
+import dev.borich.agydroid.voice.rememberVoiceToTextManager
 
 fun formatShortModelName(modelId: String): String {
     val lower = modelId.lowercase()
     return when {
-        lower.contains("3.8") -> "gemini-3.8"
-        lower.contains("gemini-3") || lower.contains("gemini-3.0") -> "gemini-3"
-        lower.contains("2.5") -> "gemini-2.5"
-        lower.contains("sonnet") -> "claude-sonnet"
-        lower.contains("opus") -> "claude-opus"
-        lower.contains("gpt-oss") || lower.contains("120b") -> "gpt-oss-120b"
-        else -> modelId.take(12)
+        lower.contains("3.8") && lower.contains("flash") -> "gemini-3.8-flash"
+        lower.contains("3.8") && lower.contains("pro") -> "gemini-3.8-pro"
+        (lower.contains("3-7") || lower.contains("3.7")) && lower.contains("sonnet") -> "claude-3.7"
+        (lower.contains("3-5") || lower.contains("3.5")) && lower.contains("sonnet") -> "claude-3.5"
+        lower.startsWith("gemini-3.8") -> "gemini-3.8-flash"
+        lower.contains("sonnet") -> "claude-3.5"
+        else -> modelId.removeSuffix("-low").removeSuffix("-medium").removeSuffix("-high").take(18)
     }
 }
 
@@ -72,9 +89,12 @@ fun PromptInputBar(
     onSendMessage: (String, List<BufferItem>) -> Unit,
     onCancelStreaming: () -> Unit,
     onOpenModelSheet: () -> Unit,
+    focusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val colors = LocalAppColors.current
+
     var internalTextInput by remember { mutableStateOf("") }
     val textInput = inputText ?: internalTextInput
     val updateTextInput: (String) -> Unit = { newText ->
@@ -86,7 +106,72 @@ fun PromptInputBar(
     }
     val canSend = textInput.isNotBlank() || pendingAttachments.isNotEmpty()
 
-    val supportsEffort = selectedModel.contains("3.8")
+    var hasAudioPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    var textBeforeSpeech by remember { mutableStateOf("") }
+
+    val voiceManager = rememberVoiceToTextManager(
+        onPartialResult = { partial ->
+            if (partial.isNotBlank()) {
+                val combined = if (textBeforeSpeech.isEmpty()) {
+                    partial
+                } else {
+                    "$textBeforeSpeech $partial"
+                }
+                updateTextInput(combined)
+            }
+        },
+        onFinalResult = { finalResult ->
+            if (finalResult.isNotBlank()) {
+                val combined = if (textBeforeSpeech.isEmpty()) {
+                    finalResult
+                } else {
+                    "$textBeforeSpeech $finalResult"
+                }
+                updateTextInput(combined)
+                textBeforeSpeech = combined
+            }
+        },
+        onError = { errorMsg ->
+            Toast.makeText(context, errorMsg, Toast.LENGTH_SHORT).show()
+        }
+    )
+
+    val voiceState by voiceManager.state.collectAsState()
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        hasAudioPermission = isGranted
+        if (isGranted) {
+            textBeforeSpeech = textInput.trimEnd()
+            voiceManager.startListening()
+        } else {
+            Toast.makeText(context, context.getString(R.string.voice_permission_required), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val normalizedRms = if (voiceState is VoiceState.Listening) {
+        val rms = (voiceState as VoiceState.Listening).rmsDb
+        ((rms + 2f) / 12f).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    val pulseScale by animateFloatAsState(
+        targetValue = if (voiceState is VoiceState.Listening) 1f + 0.16f * normalizedRms else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "micPulseScale"
+    )
+
+    val supportsEffort = modelSupportsEffort(selectedModel)
     val targetFraction = if (supportsEffort) {
         when (selectedEffort) {
             EffortLevel.LOW -> 0.33f
@@ -121,10 +206,12 @@ fun PromptInputBar(
             Spacer(modifier = Modifier.height(6.dp))
         }
 
-        // Control chips: Model selection pill
+        // Control chips: Model selection pill + Voice status badge
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(bottom = 6.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp)
         ) {
             // Model Pill with effort progress fill (lighter gray from left to right)
             Box(
@@ -142,7 +229,7 @@ fun PromptInputBar(
                         drawContent()
                     }
                     .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                    .clickable { onOpenModelSheet() }
+                    .tactileClickable(pressedScale = 0.96f) { onOpenModelSheet() }
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Row(
@@ -163,6 +250,10 @@ fun PromptInputBar(
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            VoiceStatusBadge(voiceState = voiceState)
         }
 
         // Prompt input field and action buttons
@@ -177,7 +268,7 @@ fun PromptInputBar(
                     .clip(RoundedCornerShape(5.dp))
                     .background(if (pendingAttachments.isNotEmpty()) colors.accent.copy(alpha = 0.15f) else colors.surfaceVariant)
                     .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                    .clickable { onAttachClick() },
+                    .tactileClickable(pressedScale = 0.95f) { onAttachClick() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -201,7 +292,8 @@ fun PromptInputBar(
                 cursorBrush = SolidColor(colors.accent),
                 modifier = Modifier
                     .weight(1f)
-                    .padding(end = 8.dp),
+                    .padding(end = 8.dp)
+                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
                 decorationBox = { innerTextField ->
                     if (textInput.isEmpty()) {
                         Text(
@@ -214,7 +306,66 @@ fun PromptInputBar(
                 }
             )
 
-            // Send / Stop button (Drift Shell R_SMALL=5dp)
+            // Microphone button (Drift Shell R_SMALL=5dp, 1px line border)
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .graphicsLayer {
+                        scaleX = pulseScale
+                        scaleY = pulseScale
+                    }
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(
+                        when {
+                            voiceState is VoiceState.Listening -> colors.accent
+                            voiceState is VoiceState.Error -> Color(0xFFDC4646)
+                            voiceState is VoiceState.Recognizing -> colors.accent.copy(alpha = 0.2f)
+                            else -> colors.surfaceVariant
+                        }
+                    )
+                    .border(
+                        1.dp,
+                        when {
+                            voiceState is VoiceState.Listening -> colors.accent
+                            voiceState is VoiceState.Error -> Color(0xFFDC4646)
+                            voiceState is VoiceState.Recognizing -> colors.accent
+                            else -> colors.border
+                        },
+                        RoundedCornerShape(5.dp)
+                    )
+                    .clickable {
+                        when (voiceState) {
+                            is VoiceState.Listening, is VoiceState.Recognizing -> {
+                                voiceManager.stopListening()
+                            }
+                            else -> {
+                                if (hasAudioPermission) {
+                                    textBeforeSpeech = textInput.trimEnd()
+                                    voiceManager.startListening()
+                                } else {
+                                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            }
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Mic,
+                    contentDescription = stringResource(R.string.voice_input),
+                    tint = when {
+                        voiceState is VoiceState.Listening -> colors.onAccent
+                        voiceState is VoiceState.Error -> Color.White
+                        voiceState is VoiceState.Recognizing -> colors.accent
+                        else -> colors.textPrimary
+                    },
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            // Send / Stop button (Drift Shell R_SMALL=5dp) with tactile press scale 0.95f
             Box(
                 modifier = Modifier
                     .size(32.dp)
@@ -225,12 +376,20 @@ fun PromptInputBar(
                         else colors.surfaceVariant
                     )
                     .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                    .clickable {
+                    .tactileClickable(
+                        pressedScale = 0.95f,
+                        enabled = isStreaming || canSend
+                    ) {
+                        if (voiceState is VoiceState.Listening || voiceState is VoiceState.Recognizing) {
+                            voiceManager.stopListening()
+                        }
                         if (isStreaming) {
                             onCancelStreaming()
                         } else if (canSend) {
-                            onSendMessage(textInput, pendingAttachments)
+                            val textToSend = textInput
+                            val attachmentsToSend = pendingAttachments.toList()
                             updateTextInput("")
+                            onSendMessage(textToSend, attachmentsToSend)
                         }
                     },
                 contentAlignment = Alignment.Center
@@ -240,6 +399,107 @@ fun PromptInputBar(
                     contentDescription = if (isStreaming) stringResource(R.string.stop) else stringResource(R.string.send),
                     tint = if (isStreaming) Color.White else if (canSend) colors.onAccent else colors.textMuted,
                     modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceStatusBadge(
+    voiceState: VoiceState,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalAppColors.current
+
+    when (voiceState) {
+        is VoiceState.Idle -> {}
+        is VoiceState.Listening -> {
+            val normalized = ((voiceState.rmsDb + 2f) / 12f).coerceIn(0f, 1f)
+            val activeSegments = (normalized * 5).toInt().coerceIn(1, 5)
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(colors.surfaceVariant)
+                    .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(5.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier.height(10.dp)
+                ) {
+                    for (i in 1..5) {
+                        val isLit = i <= activeSegments
+                        val segmentHeight = (4 + i * 1.2f).dp
+                        Box(
+                            modifier = Modifier
+                                .width(2.5.dp)
+                                .height(segmentHeight)
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(if (isLit) colors.accent else colors.border)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = stringResource(R.string.voice_listening),
+                    color = colors.accent,
+                    fontSize = 10.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+        is VoiceState.Recognizing -> {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(colors.surfaceVariant)
+                    .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(colors.accent)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = stringResource(R.string.voice_recognizing),
+                    color = colors.textMuted,
+                    fontSize = 10.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+        is VoiceState.Error -> {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = modifier
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Color(0xFFDC4646).copy(alpha = 0.15f))
+                    .border(1.dp, Color(0xFFDC4646), RoundedCornerShape(5.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(RoundedCornerShape(1.dp))
+                        .background(Color(0xFFDC4646))
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = voiceState.message,
+                    color = Color(0xFFDC4646),
+                    fontSize = 10.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium
                 )
             }
         }

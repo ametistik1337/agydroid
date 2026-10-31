@@ -51,44 +51,26 @@ class AgyCloudCodeClient(
             val lowerId = id.lowercase()
             val lowerName = displayName.lowercase()
 
-            // 1. Gemini 3.8 Flash (High, Medium, Low)
+            // 1. Gemini 3.8 Flash
             if ((lowerId.contains("3.8") && lowerId.contains("flash")) ||
-                (lowerName.contains("3.8") && lowerName.contains("flash")) ||
-                lowerId.startsWith("gemini-3.8")) {
-                return when {
-                    lowerId.contains("high") || lowerName.contains("high") -> 10
-                    lowerId.contains("medium") || lowerId.contains("med") || lowerName.contains("medium") -> 11
-                    lowerId.contains("low") || lowerName.contains("low") -> 12
-                    else -> 13
-                }
+                (lowerName.contains("3.8") && lowerName.contains("flash"))) {
+                return 10
             }
 
-            // 2. Gemini 3 Flash
-            if ((lowerId.contains("gemini-3-flash") || lowerId.contains("gemini-3.0-flash") ||
-                 lowerName.contains("gemini 3 flash") || lowerName.contains("gemini 3.0 flash")) &&
-                !lowerId.contains("3.8") && !lowerName.contains("3.8")) {
+            // 2. Gemini 3.8 Pro
+            if ((lowerId.contains("3.8") && lowerId.contains("pro")) ||
+                (lowerName.contains("3.8") && lowerName.contains("pro"))) {
                 return 20
             }
 
-            // 3. Gemini 2.5 Flash Thinking
-            if ((lowerId.contains("2.5") && (lowerId.contains("flash") || lowerId.contains("thinking"))) ||
-                (lowerName.contains("2.5") && (lowerName.contains("flash") || lowerName.contains("thinking")))) {
+            // 3. Claude 3.5 Sonnet
+            if ((lowerId.contains("3-5") || lowerId.contains("3.5")) && lowerId.contains("sonnet")) {
                 return 30
             }
 
-            // 4. Claude Sonnet 4.6 (Thinking)
-            if (lowerId.contains("sonnet") || lowerName.contains("sonnet")) {
+            // 4. Claude 3.7 Sonnet
+            if ((lowerId.contains("3-7") || lowerId.contains("3.7")) && lowerId.contains("sonnet")) {
                 return 40
-            }
-
-            // 5. Claude Opus 4.6 (Thinking)
-            if (lowerId.contains("opus") || lowerName.contains("opus")) {
-                return 50
-            }
-
-            // 6. GPT-OSS 120B (Medium)
-            if (lowerId.contains("gpt-oss") || lowerName.contains("gpt-oss") || lowerName.contains("gpt oss") || lowerId.contains("120b")) {
-                return 60
             }
 
             return null
@@ -101,39 +83,32 @@ class AgyCloudCodeClient(
                 return rawDisplayName
             }
             return when {
-                lowerId.contains("3.8") && lowerId.contains("high") -> "Gemini 3.8 Flash (High)"
-                lowerId.contains("3.8") && (lowerId.contains("med") || lowerId.contains("medium")) -> "Gemini 3.8 Flash (Medium)"
-                lowerId.contains("3.8") && lowerId.contains("low") -> "Gemini 3.8 Flash (Low)"
+                lowerId.contains("3.8") && lowerId.contains("pro") -> "Gemini 3.8 Pro"
                 lowerId.contains("3.8") -> "Gemini 3.8 Flash"
-                lowerId.contains("gemini-3") || lowerId.contains("gemini-3.0") -> "Gemini 3 Flash"
-                lowerId.contains("2.5") -> "Gemini 2.5 Flash Thinking"
-                lowerId.contains("sonnet") -> "Claude Sonnet 4.6 (Thinking)"
-                lowerId.contains("opus") -> "Claude Opus 4.6 (Thinking)"
-                lowerId.contains("gpt-oss") || lowerId.contains("120b") -> "GPT-OSS 120B (Medium)"
+                (lowerId.contains("3-7") || lowerId.contains("3.7")) && lowerId.contains("sonnet") -> "Claude 3.7 Sonnet"
+                (lowerId.contains("3-5") || lowerId.contains("3.5")) && lowerId.contains("sonnet") -> "Claude 3.5 Sonnet"
+                lowerId.contains("sonnet") -> "Claude 3.5 Sonnet"
                 else -> rawDisplayName.ifBlank { id }
             }
         }
 
         fun filterAndSortModels(models: List<ModelOption>): List<ModelOption> {
             val list = mutableListOf<ModelOption>()
-            val hasGemini38 = models.any { it.id.contains("3.8") }
-            if (hasGemini38) {
-                list.add(ModelOption("gemini-3.8-flash", "Gemini 3.8 Flash", "Флагманский агент с настраиваемым уровнем рассуждений", supportsEffort = true))
+            val hasGemini38Flash = models.any { it.id.contains("3.8") && (it.id.contains("flash") || !it.id.contains("pro")) }
+            if (hasGemini38Flash || models.isEmpty()) {
+                list.add(ModelOption("gemini-3.8-flash", "Gemini 3.8 Flash", "Агент с настраиваемым уровнем рассуждений", supportsEffort = true))
             }
-            if (models.any { it.id.contains("gemini-3-flash") || it.id.contains("gemini-3.0-flash") }) {
-                list.add(ModelOption("gemini-3-flash", "Gemini 3 Flash", "Быстрая мультимодальная модель", supportsEffort = false))
+            val hasGemini38Pro = models.any { it.id.contains("3.8") && it.id.contains("pro") }
+            if (hasGemini38Pro || models.isEmpty()) {
+                list.add(ModelOption("gemini-3.8-pro", "Gemini 3.8 Pro", "Продвинутая модель для сложных инженерных задач", supportsEffort = true))
             }
-            if (models.any { it.id.contains("2.5") }) {
-                list.add(ModelOption("gemini-2.5-flash-thinking", "Gemini 2.5 Flash Thinking", "Модель с глубокими рассуждениями", supportsEffort = false))
+            val hasClaude35 = models.any { (it.id.contains("3-5") || it.id.contains("3.5")) && it.id.contains("sonnet") }
+            if (hasClaude35 || models.isEmpty()) {
+                list.add(ModelOption("claude-3-5-sonnet", "Claude 3.5 Sonnet", "Anthropic агентская модель для кодинга", supportsEffort = false))
             }
-            if (models.any { it.id.contains("sonnet") }) {
-                list.add(ModelOption("claude-sonnet-4-6", "Claude Sonnet 4.6 (Thinking)", "Anthropic агентская модель", supportsEffort = false))
-            }
-            if (models.any { it.id.contains("opus") }) {
-                list.add(ModelOption("claude-opus-4-6-thinking", "Claude Opus 4.6 (Thinking)", "Глубокая архитектурная модель", supportsEffort = false))
-            }
-            if (models.any { it.id.contains("gpt-oss") || it.id.contains("120b") }) {
-                list.add(ModelOption("gpt-oss-120b-medium", "GPT-OSS 120B (Medium)", "Открытая базовая агентская модель", supportsEffort = false))
+            val hasClaude37 = models.any { (it.id.contains("3-7") || it.id.contains("3.7")) && it.id.contains("sonnet") }
+            if (hasClaude37 || models.isEmpty()) {
+                list.add(ModelOption("claude-3-7-sonnet", "Claude 3.7 Sonnet", "Anthropic флагманская гибридная модель", supportsEffort = false))
             }
             return if (list.isNotEmpty()) list else AgyProcessManager.FALLBACK_MODELS
         }

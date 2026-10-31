@@ -7,7 +7,9 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.topjohnwu.superuser.Shell
+import dev.borich.agydroid.model.ChatMessage
 import dev.borich.agydroid.model.EffortLevel
+import dev.borich.agydroid.model.MessageRole
 import dev.borich.agydroid.model.StreamInitData
 import dev.borich.agydroid.model.StreamOutputEnvelope
 import dev.borich.agydroid.model.StreamResult
@@ -44,6 +46,79 @@ Guidelines:
     }
 
     private val gson = Gson()
+    private val conversationHistories = java.util.concurrent.ConcurrentHashMap<String, MutableList<JsonObject>>()
+
+    fun truncateConversation(conversationId: String, maxItems: Int) {
+        val history = conversationHistories[conversationId] ?: return
+        synchronized(history) {
+            while (history.size > maxItems && history.isNotEmpty()) {
+                history.removeAt(history.size - 1)
+            }
+        }
+    }
+
+    fun clearConversation(conversationId: String) {
+        conversationHistories.remove(conversationId)
+    }
+
+    fun syncHistoryFromMessages(conversationId: String, messages: List<ChatMessage>) {
+        if (messages.isEmpty()) {
+            conversationHistories.remove(conversationId)
+            return
+        }
+        val history = mutableListOf<JsonObject>()
+        for (msg in messages) {
+            if (msg.role == MessageRole.USER) {
+                if (msg.content.isNotEmpty()) {
+                    history.add(JsonObject().apply {
+                        addProperty("role", "user")
+                        val parts = JsonArray().apply {
+                            add(JsonObject().apply { addProperty("text", msg.content) })
+                        }
+                        add("parts", parts)
+                    })
+                }
+            } else if (msg.role == MessageRole.ASSISTANT) {
+                if (msg.content.isNotEmpty() || msg.safeToolCalls.isNotEmpty()) {
+                    history.add(JsonObject().apply {
+                        addProperty("role", "model")
+                        val parts = JsonArray()
+                        if (msg.content.isNotEmpty()) {
+                            parts.add(JsonObject().apply { addProperty("text", msg.content) })
+                        }
+                        msg.safeToolCalls.forEach { tc ->
+                            val fc = JsonObject().apply {
+                                addProperty("name", tc.name)
+                                add("args", try {
+                                    JsonParser.parseString(tc.arguments).asJsonObject
+                                } catch (e: Exception) { JsonObject() })
+                            }
+                            parts.add(JsonObject().apply { add("functionCall", fc) })
+                        }
+                        add("parts", parts)
+                    })
+                    if (msg.safeToolCalls.isNotEmpty()) {
+                        val fnParts = JsonArray()
+                        msg.safeToolCalls.forEach { tc ->
+                            val fnObj = JsonObject().apply {
+                                addProperty("name", tc.name)
+                                val respObj = JsonObject().apply {
+                                    addProperty("result", tc.output ?: "")
+                                }
+                                add("response", respObj)
+                            }
+                            fnParts.add(JsonObject().apply { add("functionResponse", fnObj) })
+                        }
+                        history.add(JsonObject().apply {
+                            addProperty("role", "user")
+                            add("parts", fnParts)
+                        })
+                    }
+                }
+            }
+        }
+        conversationHistories[conversationId] = java.util.Collections.synchronizedList(history)
+    }
 
     private fun getToolDefinitions(): JsonArray {
         val toolsArray = JsonArray()
@@ -219,7 +294,7 @@ Guidelines:
      */
     fun streamPrompt(
         prompt: String,
-        model: String = "gemini-3.8-flash-high",
+        model: String = "gemini-3.8-flash-medium",
         effort: EffortLevel = EffortLevel.MEDIUM,
         workspace: String = "/data/local/tmp",
         conversationId: String? = null
@@ -239,7 +314,9 @@ Guidelines:
             )
         )
 
-        val conversationContents = mutableListOf<JsonObject>()
+        val conversationContents = conversationHistories.getOrPut(effectiveConvId) {
+            java.util.Collections.synchronizedList(mutableListOf())
+        }
 
         // Initial user prompt
         conversationContents.add(JsonObject().apply {
@@ -265,10 +342,17 @@ Guidelines:
             var promptTokens = 0
             var candidateTokens = 0
 
-            val effectiveModel = if (model.startsWith("gemini-3.8") && !model.endsWith("-low") && !model.endsWith("-medium") && !model.endsWith("-high")) {
-                "gemini-3.8-flash-${effort.flagValue}"
-            } else {
-                model
+            val effectiveModel = when {
+                model.startsWith("gemini-3.8-pro") && !model.endsWith("-low") && !model.endsWith("-medium") && !model.endsWith("-high") -> {
+                    "gemini-3.8-pro-${effort.flagValue}"
+                }
+                model.startsWith("gemini-3.8-flash") && !model.endsWith("-low") && !model.endsWith("-medium") && !model.endsWith("-high") -> {
+                    "gemini-3.8-flash-${effort.flagValue}"
+                }
+                model.startsWith("gemini-3.8") && !model.endsWith("-low") && !model.endsWith("-medium") && !model.endsWith("-high") -> {
+                    "${model}-${effort.flagValue}"
+                }
+                else -> model
             }
 
             // Stream one turn from Google Cloud Code
@@ -317,6 +401,10 @@ Guidelines:
                     is AgyCloudCodeClient.SseEvent.ToolCall -> {
                         currentToolCalls.add(event)
                         stepIndex++
+                        val parsedSummary = try {
+                            JsonParser.parseString(event.argsJson).asJsonObject.get("toolSummary")?.asString
+                                ?: JsonParser.parseString(event.argsJson).asJsonObject.get("tool_summary")?.asString
+                        } catch (e: Exception) { null }
                         emit(
                             StreamOutputEnvelope(
                                 event = "step_update",
@@ -326,7 +414,8 @@ Guidelines:
                                     state = "ACTIVE",
                                     stepType = "tool_call",
                                     toolName = event.name,
-                                    toolArgs = event.argsJson
+                                    toolArgs = event.argsJson,
+                                    toolSummary = parsedSummary
                                 )
                             )
                         )
@@ -392,6 +481,11 @@ Guidelines:
                     val output = executeTool(tc.name, tc.argsJson, workspace)
                     stepIndex++
 
+                    val parsedSummary = try {
+                        JsonParser.parseString(tc.argsJson).asJsonObject.get("toolSummary")?.asString
+                            ?: JsonParser.parseString(tc.argsJson).asJsonObject.get("tool_summary")?.asString
+                    } catch (e: Exception) { null }
+
                     // Emit tool completion event to UI
                     emit(
                         StreamOutputEnvelope(
@@ -403,7 +497,8 @@ Guidelines:
                                 stepType = "tool_call",
                                 toolName = tc.name,
                                 toolArgs = tc.argsJson,
-                                toolOutput = output
+                                toolOutput = output,
+                                toolSummary = parsedSummary
                             )
                         )
                     )

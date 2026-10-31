@@ -2,6 +2,7 @@ package dev.borich.agydroid.daemon
 
 import android.util.Log
 import com.topjohnwu.superuser.Shell
+import dev.borich.agydroid.model.ChatMessage
 import dev.borich.agydroid.model.EffortLevel
 import dev.borich.agydroid.model.ModelOption
 import dev.borich.agydroid.model.StreamOutputEnvelope
@@ -32,11 +33,9 @@ class AgyProcessManager(
         // Authoritative fallback models from Antigravity backend
         val FALLBACK_MODELS = listOf(
             ModelOption("gemini-3.8-flash", "Gemini 3.8 Flash", "Агент с настраиваемым уровнем рассуждений", supportsEffort = true),
-            ModelOption("gemini-3-flash", "Gemini 3 Flash", "Быстрая флагманская мультимодальная модель", supportsEffort = false),
-            ModelOption("gemini-2.5-flash-thinking", "Gemini 2.5 Flash Thinking", "Модель с глубокими рассуждениями", supportsEffort = false),
-            ModelOption("claude-sonnet-4-6", "Claude Sonnet 4.6 (Thinking)", "Anthropic агентская модель", supportsEffort = false),
-            ModelOption("claude-opus-4-6-thinking", "Claude Opus 4.6 (Thinking)", "Глубокая архитектурная модель", supportsEffort = false),
-            ModelOption("gpt-oss-120b-medium", "GPT-OSS 120B (Medium)", "Открытая базовая агентская модель", supportsEffort = false)
+            ModelOption("gemini-3.8-pro", "Gemini 3.8 Pro", "Продвинутая модель для сложных инженерных задач", supportsEffort = true),
+            ModelOption("claude-3-5-sonnet", "Claude 3.5 Sonnet", "Anthropic агентская модель для кодинга", supportsEffort = false),
+            ModelOption("claude-3-7-sonnet", "Claude 3.7 Sonnet", "Anthropic флагманская гибридная модель", supportsEffort = false)
         )
 
         const val EVENT_PATCHING   = "eligibility_patching"
@@ -91,10 +90,28 @@ class AgyProcessManager(
         // Отмена активного запроса при остановке службы
     }
 
+    fun rewindConversation(conversationId: String?, remainingMessages: List<ChatMessage>) {
+        if (!conversationId.isNullOrEmpty()) {
+            agentEngine.syncHistoryFromMessages(conversationId, remainingMessages)
+        }
+    }
+
+    fun truncateConversation(conversationId: String?, maxItems: Int) {
+        if (!conversationId.isNullOrEmpty()) {
+            agentEngine.truncateConversation(conversationId, maxItems)
+        }
+    }
+
+    fun clearConversation(conversationId: String?) {
+        if (!conversationId.isNullOrEmpty()) {
+            agentEngine.clearConversation(conversationId)
+        }
+    }
+
     fun streamPrompt(
         prompt: String,
         binaryPath: String = DEFAULT_BINARY_PATH,
-        model: String = "gemini-3.8-flash-high",
+        model: String = "gemini-3.8-flash-medium",
         effort: EffortLevel = EffortLevel.MEDIUM,
         workspace: String = "/data/local/tmp/workspace",
         bufferDir: String? = null,

@@ -37,15 +37,21 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.core.content.ContextCompat
 import android.Manifest
 import android.content.pm.PackageManager
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -55,6 +61,7 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -67,30 +74,53 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.borich.agydroid.R
+import dev.borich.agydroid.model.AgentSession
+import dev.borich.agydroid.model.ChatMessage
 import dev.borich.agydroid.model.EffortLevel
+import dev.borich.agydroid.model.SearchMatchTier
+import dev.borich.agydroid.model.SessionSearchResult
+import dev.borich.agydroid.model.isModelSelected
+import dev.borich.agydroid.model.modelSupportsEffort
 import dev.borich.agydroid.service.AgyDaemonService
 import dev.borich.agydroid.ui.camera.CameraCaptureScreen
 import dev.borich.agydroid.ui.components.AccountBottomSheet
 import dev.borich.agydroid.ui.components.AttachmentSourceSheet
 import dev.borich.agydroid.ui.components.BufferPreviewDialog
+import dev.borich.agydroid.ui.components.FilePathInputDialog
+import dev.borich.agydroid.ui.components.EmptyChatState
 import dev.borich.agydroid.ui.components.MessageCard
 import dev.borich.agydroid.ui.components.PromptInputBar
+import dev.borich.agydroid.ui.components.RewindConfirmationDialog
 import dev.borich.agydroid.ui.components.SettingsSheet
 import dev.borich.agydroid.ui.components.SuperswagAvatar
+import dev.borich.agydroid.ui.components.tactileClickable
 import dev.borich.agydroid.ui.theme.AgyDroidTheme
+import dev.borich.agydroid.ui.theme.DriftDanger
 import dev.borich.agydroid.ui.theme.LocalAppColors
 import dev.borich.agydroid.viewmodel.ChatViewModel
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -125,6 +155,8 @@ class MainActivity : ComponentActivity() {
 fun MainScreen(viewModel: ChatViewModel) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val uiState by viewModel.uiState.collectAsState()
     val settings by viewModel.settings.collectAsState()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -133,9 +165,21 @@ fun MainScreen(viewModel: ChatViewModel) {
     var showModelPicker by remember { mutableStateOf(false) }
     var showAccountSheet by remember { mutableStateOf(false) }
     var showAttachmentSheet by remember { mutableStateOf(false) }
+    var showPathInputDialog by remember { mutableStateOf(false) }
     var showCameraScreen by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var sessionToDelete by remember { mutableStateOf<AgentSession?>(null) }
     var promptInputText by remember { mutableStateOf("") }
+    var rewindTargetMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    val focusRequester = remember { FocusRequester() }
+    val sessionDateFormat = remember { SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()) }
+
+    LaunchedEffect(drawerState.isOpen, drawerState.targetValue) {
+        if (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open) {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -159,9 +203,36 @@ fun MainScreen(viewModel: ChatViewModel) {
         }
     }
 
-    LaunchedEffect(uiState.messages.size, uiState.messages.lastOrNull()?.content?.length) {
-        if (uiState.messages.isNotEmpty()) {
+    LaunchedEffect(uiState.messages.size) {
+        if (uiState.messages.isNotEmpty() && uiState.targetScrollMessageId == null) {
             listState.animateScrollToItem(uiState.messages.size - 1)
+        }
+    }
+
+    val lastContentLength = uiState.messages.lastOrNull()?.content?.length ?: 0
+    LaunchedEffect(lastContentLength) {
+        if (uiState.isStreaming && uiState.messages.isNotEmpty() && uiState.targetScrollMessageId == null) {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val total = listState.layoutInfo.totalItemsCount
+            if (lastVisible >= total - 2) {
+                listState.animateScrollToItem(uiState.messages.size - 1)
+            }
+        }
+    }
+
+    LaunchedEffect(uiState.targetScrollMessageId, uiState.messages) {
+        val targetId = uiState.targetScrollMessageId ?: return@LaunchedEffect
+        val targetIndex = uiState.messages.indexOfFirst { it.id == targetId }
+        if (targetIndex >= 0) {
+            listState.animateScrollToItem(targetIndex)
+            viewModel.clearTargetScrollMessage()
+        }
+    }
+
+    LaunchedEffect(uiState.highlightedMessageId) {
+        if (uiState.highlightedMessageId != null) {
+            kotlinx.coroutines.delay(2500)
+            viewModel.clearHighlightedMessage()
         }
     }
 
@@ -177,6 +248,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                         .fillMaxSize()
                         .padding(16.dp)
                         .statusBarsPadding()
+                        .navigationBarsPadding()
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -222,7 +294,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                             .clip(RoundedCornerShape(8.dp))
                             .background(colors.surface)
                             .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-                            .clickable {
+                            .tactileClickable(pressedScale = 0.97f) {
                                 viewModel.createNewSession()
                                 scope.launch { drawerState.close() }
                             }
@@ -253,64 +325,238 @@ fun MainScreen(viewModel: ChatViewModel) {
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    // Persistent sessions list
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    // Search field in Drift Shell RS R=8dp style
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.surface)
+                            .border(
+                                width = 1.dp,
+                                color = if (uiState.searchQuery.isNotEmpty()) colors.accent else colors.border,
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(uiState.sessions) { session ->
-                            val isSelected = session.id == uiState.currentSessionId
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isSelected) colors.surfaceVariant else colors.surface)
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (isSelected) colors.accent else colors.border,
-                                        shape = RoundedCornerShape(8.dp)
-                                    )
-                                    .clickable {
-                                        viewModel.switchSession(session.id)
-                                        scope.launch { drawerState.close() }
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = stringResource(R.string.search_sessions_hint),
+                            tint = if (uiState.searchQuery.isNotEmpty()) colors.accent else colors.textMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        BasicTextField(
+                            value = uiState.searchQuery,
+                            onValueChange = { viewModel.onSearchQueryChange(it) },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = colors.textPrimary,
+                                fontSize = 12.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Normal
+                            ),
+                            cursorBrush = SolidColor(colors.accent),
+                            modifier = Modifier.weight(1f),
+                            decorationBox = { innerTextField ->
+                                if (uiState.searchQuery.isEmpty()) {
                                     Text(
-                                        text = session.title,
-                                        color = if (isSelected) colors.accent else colors.textPrimary,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                        text = stringResource(R.string.search_sessions_hint),
+                                        color = colors.textMuted,
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = session.model.replace("gemini-", "").replace("-", " "),
-                                        color = colors.textMuted,
-                                        fontSize = 10.5.sp
-                                    )
                                 }
-                                if (uiState.sessions.size > 1) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(26.dp)
-                                            .clip(RoundedCornerShape(5.dp))
-                                            .background(if (isSelected) colors.surface else colors.surfaceVariant)
-                                            .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                                        .clickable { viewModel.deleteSession(session.id) },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.DeleteOutline,
-                                            contentDescription = stringResource(R.string.delete_session),
-                                            tint = if (isSelected) colors.accent.copy(alpha = 0.85f) else colors.textMuted,
-                                            modifier = Modifier.size(15.dp)
+                                innerTextField()
+                            }
+                        )
+                        if (uiState.searchQuery.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .clickable { viewModel.clearSearch() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.search_clear),
+                                    tint = colors.textMuted,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    if (uiState.searchQuery.isNotBlank()) {
+                        if (uiState.isSearching) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.search_in_progress),
+                                    color = colors.textMuted,
+                                    fontSize = 12.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        } else if (uiState.searchResults.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.search_no_results),
+                                    color = colors.textMuted,
+                                    fontSize = 12.5.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        } else {
+                            val titleResults = remember(uiState.searchResults) {
+                                uiState.searchResults.filter { it.tier == SearchMatchTier.TITLE }
+                            }
+                            val userResults = remember(uiState.searchResults) {
+                                uiState.searchResults.filter { it.tier == SearchMatchTier.USER }
+                            }
+                            val assistantResults = remember(uiState.searchResults) {
+                                uiState.searchResults.filter { it.tier == SearchMatchTier.ASSISTANT }
+                            }
+
+                            LazyColumn(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (titleResults.isNotEmpty()) {
+                                    item {
+                                        SearchTierSectionHeader(
+                                            title = stringResource(R.string.search_section_titles),
+                                            count = titleResults.size
                                         )
+                                    }
+                                    items(titleResults) { result ->
+                                        SearchResultCard(
+                                            result = result,
+                                            onClick = {
+                                                viewModel.selectSearchResult(result) {
+                                                    scope.launch { drawerState.close() }
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                                if (userResults.isNotEmpty()) {
+                                    item {
+                                        SearchTierSectionHeader(
+                                            title = stringResource(R.string.search_section_user),
+                                            count = userResults.size
+                                        )
+                                    }
+                                    items(userResults) { result ->
+                                        SearchResultCard(
+                                            result = result,
+                                            onClick = {
+                                                viewModel.selectSearchResult(result) {
+                                                    scope.launch { drawerState.close() }
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                                if (assistantResults.isNotEmpty()) {
+                                    item {
+                                        SearchTierSectionHeader(
+                                            title = stringResource(R.string.search_section_assistant),
+                                            count = assistantResults.size
+                                        )
+                                    }
+                                    items(assistantResults) { result ->
+                                        SearchResultCard(
+                                            result = result,
+                                            onClick = {
+                                                viewModel.selectSearchResult(result) {
+                                                    scope.launch { drawerState.close() }
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        // Persistent sessions list
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(uiState.sessions) { session ->
+                                val isSelected = session.id == uiState.currentSessionId
+                                val sessionTime = if (session.updatedAt > 0) session.updatedAt else session.createdAt
+                                val dateFormatted = remember(sessionTime) { sessionDateFormat.format(Date(sessionTime)) }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isSelected) colors.surfaceVariant else colors.surface)
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (isSelected) colors.accent else colors.border,
+                                            shape = RoundedCornerShape(8.dp)
+                                        )
+                                        .clickable {
+                                            viewModel.switchSession(session.id)
+                                            scope.launch { drawerState.close() }
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = session.title,
+                                            color = if (isSelected) colors.accent else colors.textPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = dateFormatted,
+                                            color = colors.textMuted,
+                                            fontSize = 10.5.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    if (uiState.sessions.size > 1) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(if (isSelected) colors.surface else colors.surfaceVariant)
+                                                .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+                                                .clickable { sessionToDelete = session },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.DeleteOutline,
+                                                contentDescription = stringResource(R.string.delete_session),
+                                                tint = if (isSelected) colors.accent.copy(alpha = 0.85f) else colors.textMuted,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -378,24 +624,6 @@ fun MainScreen(viewModel: ChatViewModel) {
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Engine info in drawer footer
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.surface)
-                            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-                            .padding(10.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.engine_version, uiState.binaryVersion),
-                            color = colors.textMuted,
-                            fontSize = 11.sp
-                        )
-                    }
                 }
             }
         }
@@ -410,7 +638,11 @@ fun MainScreen(viewModel: ChatViewModel) {
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                    IconButton(onClick = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                        scope.launch { drawerState.open() }
+                    }) {
                         Icon(
                             imageVector = Icons.Default.Menu,
                             contentDescription = stringResource(R.string.menu),
@@ -441,7 +673,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                             .clip(CircleShape)
                             .background(colors.surfaceVariant)
                             .border(1.dp, colors.border, CircleShape)
-                            .clickable {
+                            .tactileClickable(pressedScale = 0.95f) {
                                 viewModel.createNewSession()
                             },
                         contentAlignment = Alignment.Center
@@ -522,21 +754,24 @@ fun MainScreen(viewModel: ChatViewModel) {
                         item {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(260.dp),
+                                    .fillParentMaxSize()
+                                    .padding(vertical = 16.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = "agydroid",
-                                    color = colors.textPrimary,
-                                    fontSize = 26.sp,
-                                    fontWeight = FontWeight.Bold
+                                EmptyChatState(
+                                    onSelectHint = { hint ->
+                                        promptInputText = hint
+                                    }
                                 )
                             }
                         }
                     }
 
-                    items(uiState.messages) { message ->
+                    items(
+                        items = uiState.messages,
+                        key = { it.id }
+                    ) { message ->
+                        val isHighlighted = message.id == uiState.highlightedMessageId
                         MessageCard(
                             message = message,
                             onToggleThinking = { viewModel.toggleThinkingCollapse(message.id) },
@@ -557,9 +792,15 @@ fun MainScreen(viewModel: ChatViewModel) {
                                     Toast.makeText(context, context.getString(R.string.failed_to_share, e.message ?: ""), Toast.LENGTH_SHORT).show()
                                 }
                             },
+                            onRequestRewind = { targetMsg ->
+                                rewindTargetMessage = targetMsg
+                            },
                             onEditPrompt = { text ->
                                 promptInputText = text
-                            }
+                            },
+                            modifier = if (isHighlighted) {
+                                Modifier.border(1.5.dp, colors.accent, RoundedCornerShape(8.dp))
+                            } else Modifier
                         )
                     }
                 }
@@ -576,11 +817,12 @@ fun MainScreen(viewModel: ChatViewModel) {
                     onRemoveAttachment = { item -> viewModel.removePendingAttachment(item) },
                     onClickAttachment = { item -> viewModel.setPreviewBufferItem(item) },
                     onSendMessage = { prompt, attachments ->
-                        viewModel.sendMessage(prompt, attachments)
                         promptInputText = ""
+                        viewModel.sendMessage(prompt, attachments)
                     },
                     onCancelStreaming = { viewModel.cancelActiveRun() },
                     onOpenModelSheet = { showModelPicker = true },
+                    focusRequester = focusRequester,
                     modifier = Modifier.padding(12.dp)
                 )
             }
@@ -605,9 +847,9 @@ fun MainScreen(viewModel: ChatViewModel) {
         }
 
         if (showModelPicker) {
-            val currentModelOption = uiState.availableModels.find { it.id == uiState.selectedModel }
-                ?: dev.borich.agydroid.daemon.AgyProcessManager.FALLBACK_MODELS.find { it.id == uiState.selectedModel }
-            val supportsEffort = currentModelOption?.supportsEffort ?: uiState.selectedModel.contains("3.8")
+            val currentModelOption = uiState.availableModels.find { isModelSelected(it.id, uiState.selectedModel) }
+                ?: dev.borich.agydroid.daemon.AgyProcessManager.FALLBACK_MODELS.find { isModelSelected(it.id, uiState.selectedModel) }
+            val supportsEffort = currentModelOption?.supportsEffort ?: modelSupportsEffort(uiState.selectedModel)
 
             ModalBottomSheet(
                 onDismissRequest = { showModelPicker = false },
@@ -721,7 +963,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(uiState.availableModels) { model ->
-                            val isSelected = model.id == uiState.selectedModel
+                            val isSelected = isModelSelected(model.id, uiState.selectedModel)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -766,7 +1008,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                                     }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = model.id,
+                                        text = if (isSelected && model.supportsEffort) uiState.selectedModel else model.id,
                                         color = colors.textMuted,
                                         fontSize = 11.5.sp
                                     )
@@ -797,6 +1039,20 @@ fun MainScreen(viewModel: ChatViewModel) {
                 },
                 onFilesClick = {
                     filePickerLauncher.launch(arrayOf("*/*"))
+                },
+                onEnterPathClick = {
+                    showPathInputDialog = true
+                }
+            )
+        }
+
+        if (showPathInputDialog) {
+            FilePathInputDialog(
+                bufferManager = viewModel.bufferManager,
+                onDismiss = { showPathInputDialog = false },
+                onConfirm = { path ->
+                    viewModel.addPathAttachment(path)
+                    showPathInputDialog = false
                 }
             )
         }
@@ -859,5 +1115,214 @@ fun MainScreen(viewModel: ChatViewModel) {
                 onDismiss = { showSettingsSheet = false }
             )
         }
+
+        sessionToDelete?.let { session ->
+            AlertDialog(
+                onDismissRequest = { sessionToDelete = null },
+                modifier = Modifier.border(1.dp, colors.border, RoundedCornerShape(12.dp)),
+                containerColor = colors.surface,
+                title = {
+                    Text(
+                        text = stringResource(R.string.delete_dialog_title),
+                        color = colors.textPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
+                text = {
+                    Text(
+                        text = stringResource(R.string.delete_dialog_message),
+                        color = colors.textMuted,
+                        fontSize = 13.5.sp
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            viewModel.deleteSession(session.id)
+                            sessionToDelete = null
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DriftDanger,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.delete_dialog_confirm),
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 13.sp
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { sessionToDelete = null },
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cancel),
+                            color = colors.textMuted,
+                            fontSize = 13.sp
+                        )
+                    }
+                },
+                shape = RoundedCornerShape(12.dp)
+            )
+        }
+
+        rewindTargetMessage?.let { targetMsg ->
+            RewindConfirmationDialog(
+                message = targetMsg,
+                onConfirm = {
+                    rewindTargetMessage = null
+                    val restoredText = viewModel.rewindToMessage(targetMsg.id)
+                    if (restoredText != null) {
+                        promptInputText = restoredText
+                    }
+                    scope.launch {
+                        kotlinx.coroutines.delay(100)
+                        focusRequester.requestFocus()
+                        keyboardController?.show()
+                    }
+                },
+                onDismiss = {
+                    rewindTargetMessage = null
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun SearchTierSectionHeader(title: String, count: Int) {
+    val colors = LocalAppColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 2.dp, start = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title.lowercase(),
+            color = colors.textMuted,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = FontFamily.Monospace
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(3.dp))
+                .background(colors.surfaceVariant)
+                .padding(horizontal = 4.dp, vertical = 1.dp)
+        ) {
+            Text(
+                text = count.toString(),
+                color = colors.textMuted,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace
+            )
+        }
+    }
+}
+
+@Composable
+fun SearchResultCard(
+    result: SessionSearchResult,
+    onClick: () -> Unit
+) {
+    val colors = LocalAppColors.current
+    val (badgeBg, badgeColor, badgeTextRes) = when (result.tier) {
+        SearchMatchTier.TITLE -> Triple(
+            colors.accent.copy(alpha = 0.18f),
+            colors.accent,
+            R.string.search_tier_title
+        )
+        SearchMatchTier.USER -> Triple(
+            colors.surfaceVariant,
+            colors.textPrimary,
+            R.string.search_tier_user
+        )
+        SearchMatchTier.ASSISTANT -> Triple(
+            colors.surfaceVariant,
+            colors.textMuted,
+            R.string.search_tier_assistant
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(badgeBg)
+                    .border(0.5.dp, badgeColor.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    text = stringResource(badgeTextRes),
+                    color = badgeColor,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = result.sessionTitle,
+                color = colors.textPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(modifier = Modifier.height(3.dp))
+        val annotatedSnippet = remember(result.snippet, result.matchStart, result.matchEnd, colors.accent) {
+            buildAnnotatedString {
+                val text = result.snippet
+                val s = result.matchStart
+                val e = result.matchEnd
+                if (s in 0 until text.length && e in (s + 1)..text.length) {
+                    append(text.substring(0, s))
+                    withStyle(
+                        style = SpanStyle(
+                            color = colors.accent,
+                            fontWeight = FontWeight.Bold,
+                            background = colors.accent.copy(alpha = 0.18f)
+                        )
+                    ) {
+                        append(text.substring(s, e))
+                    }
+                    if (e < text.length) {
+                        append(text.substring(e))
+                    }
+                } else {
+                    append(text)
+                }
+            }
+        }
+        Text(
+            text = annotatedSnippet,
+            color = colors.textMuted,
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

@@ -4,7 +4,20 @@
     <!-- Navigation &amp; Sessions -->
     <string name="drawer_sessions_title">agydroid Sessions</string>
     <string name="new_chat">New Chat</string>
+    <string name="search_sessions_hint">Search chats and messages…</string>
+    <string name="search_in_progress">Searching…</string>
+    <string name="search_no_results">No matches found</string>
+    <string name="search_clear">Clear search</string>
+    <string name="search_tier_title">CHAT</string>
+    <string name="search_tier_user">YOU</string>
+    <string name="search_tier_assistant">AGENT</string>
+    <string name="search_section_titles">Chats</string>
+    <string name="search_section_user">Prompts</string>
+    <string name="search_section_assistant">Responses</string>
     <string name="delete_session">Delete session</string>
+    <string name="delete_dialog_title">Delete this chat?</string>
+    <string name="delete_dialog_message">This action cannot be undone.</string>
+    <string name="delete_dialog_confirm">Delete</string>
     <string name="no_account_selected">No account selected</string>
     <string name="quota_gemini">Gemini: %1$s</string>
     <string name="quota_non_gemini">Non-Gemini: %1$s</string>
@@ -32,6 +45,11 @@
     <string name="prompt_copied_to_edit">Prompt copied for editing</string>
     <string name="stop">Stop</string>
     <string name="send">Send</string>
+    <string name="voice_input">Voice input</string>
+    <string name="voice_listening">listening…</string>
+    <string name="voice_recognizing">recognizing…</string>
+    <string name="voice_permission_required">Audio recording permission required</string>
+    <string name="voice_not_available">Speech recognition unavailable</string>
 
     <!-- Chat &amp; Thinking -->
     <string name="thinking">Thinking…</string>
@@ -95,6 +113,21 @@
     <string name="source_gallery_desc">Photos &amp; videos</string>
     <string name="source_files">Files</string>
     <string name="source_files_desc">Documents</string>
+    <string name="source_path">Enter Path</string>
+    <string name="source_path_desc">Direct path</string>
+
+    <string name="path_dialog_title">Enter File Path</string>
+    <string name="path_dialog_subtitle">Absolute path to file on device</string>
+    <string name="path_dialog_hint">/sdcard/Download/file.pdf</string>
+    <string name="path_dialog_popular_folders">Quick Folders</string>
+    <string name="path_dialog_suggestions">Suggestions</string>
+    <string name="path_dialog_status_not_found">File not found</string>
+    <string name="path_dialog_status_is_dir">Directory (select a file)</string>
+    <string name="path_dialog_status_valid">File ready to attach</string>
+    <string name="path_dialog_status_unreadable">Permission denied</string>
+    <string name="path_dialog_status_too_large">File exceeds 500 MB</string>
+    <string name="path_dialog_attach">Attach</string>
+    <string name="path_dialog_cancel">Cancel</string>
 
     <!-- Camera &amp; Editor -->
     <string name="camera_permission_required">Camera permission required</string>
@@ -115,4 +148,12 @@
     <string name="daemon_channel_desc">Shows the active Antigravity root process status</string>
     <string name="completion_channel_name">Agent Completion Alerts</string>
     <string name="completion_channel_desc">Notifies when agent finishes generating a response</string>
+
+    <!-- Empty State -->
+    <string name="empty_state_tag">terminal agent</string>
+    <string name="empty_state_slogan">Enter a prompt or attach files for analysis</string>
+    <string name="empty_quick_start_title">[quick start]</string>
+    <string name="empty_hint_code">Analyze project files and structure</string>
+    <string name="empty_hint_research">Search solutions and architecture</string>
+    <string name="empty_hint_logs">Diagnostics and system logs</string>
 </resources>

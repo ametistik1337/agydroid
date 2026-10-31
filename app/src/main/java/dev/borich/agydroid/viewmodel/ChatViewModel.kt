@@ -20,13 +20,18 @@ import dev.borich.agydroid.model.EffortLevel
 import dev.borich.agydroid.model.GoogleAccount
 import dev.borich.agydroid.model.MessageRole
 import dev.borich.agydroid.model.ModelOption
+import dev.borich.agydroid.model.SessionSearchResult
 import dev.borich.agydroid.model.ToolCallInfo
 import dev.borich.agydroid.model.ToolStatus
+import dev.borich.agydroid.model.isModelSelected
 import dev.borich.agydroid.service.AgyDaemonService
 import dev.borich.agydroid.settings.AppLanguage
 import dev.borich.agydroid.settings.AppSettings
 import dev.borich.agydroid.settings.AppTheme
 import dev.borich.agydroid.settings.SettingsManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,7 +47,7 @@ data class ChatUiState(
     val isBinaryFound: Boolean = false,
     val binaryVersion: String = "",
     val availableModels: List<ModelOption> = AgyProcessManager.FALLBACK_MODELS,
-    val selectedModel: String = "gemini-3.8-flash-high",
+    val selectedModel: String = "gemini-3.8-flash-medium",
     val selectedEffort: EffortLevel = EffortLevel.MEDIUM,
     val errorBanner: String? = null,
     val patchingBanner: String? = null,
@@ -50,7 +55,12 @@ data class ChatUiState(
     val activeAccountEmail: String? = null,
     val accountBanner: String? = null,
     val pendingAttachments: List<BufferItem> = emptyList(),
-    val previewBufferItem: BufferItem? = null
+    val previewBufferItem: BufferItem? = null,
+    val searchQuery: String = "",
+    val searchResults: List<SessionSearchResult> = emptyList(),
+    val isSearching: Boolean = false,
+    val targetScrollMessageId: String? = null,
+    val highlightedMessageId: String? = null
 )
 
 class ChatViewModel @JvmOverloads constructor(
@@ -84,11 +94,13 @@ class ChatViewModel @JvmOverloads constructor(
         if (savedSessions.isNotEmpty()) {
             val activeSession = savedSessions.first()
             val messages = sessionRepository.getMessages(activeSession.id)
+            val isModelValid = AgyProcessManager.FALLBACK_MODELS.any { isModelSelected(it.id, activeSession.model) }
+            val effectiveModel = if (isModelValid) activeSession.model else "gemini-3.8-flash-${activeSession.effort.flagValue}"
             _uiState.update {
                 it.copy(
                     sessions = savedSessions,
                     currentSessionId = activeSession.id,
-                    selectedModel = activeSession.model,
+                    selectedModel = effectiveModel,
                     selectedEffort = activeSession.effort,
                     messages = messages
                 )
@@ -116,7 +128,7 @@ class ChatViewModel @JvmOverloads constructor(
             val binary = processManager.checkBinaryExists()
             val ver = if (binary) processManager.getBinaryVersion() else "Не найден"
             val models = if (binary) processManager.fetchAvailableModels() else AgyProcessManager.FALLBACK_MODELS
-            val defaultModel = models.firstOrNull()?.id ?: "gemini-3.8-flash-high"
+            val defaultModel = "gemini-3.8-flash-${_uiState.value.selectedEffort.flagValue}"
 
             // Pre-check patch state; apply if UNPATCHED (silent)
             if (binary && root) {
@@ -127,12 +139,13 @@ class ChatViewModel @JvmOverloads constructor(
             val activeEmail = accountManager.getActiveEmail()
 
             _uiState.update {
+                val isModelValid = models.any { m -> isModelSelected(m.id, it.selectedModel) }
                 it.copy(
                     isRootGranted = root,
                     isBinaryFound = binary,
                     binaryVersion = ver,
                     availableModels = models,
-                    selectedModel = if (models.any { m -> m.id == it.selectedModel }) it.selectedModel else defaultModel,
+                    selectedModel = if (isModelValid) it.selectedModel else defaultModel,
                     accounts = accounts,
                     activeAccountEmail = activeEmail
                 )
@@ -224,15 +237,20 @@ class ChatViewModel @JvmOverloads constructor(
 
     fun selectModel(modelId: String) {
         val mappedEffort = when {
-            modelId.contains("3.8") && modelId.contains("high") -> EffortLevel.HIGH
-            modelId.contains("3.8") && (modelId.contains("medium") || modelId.contains("med")) -> EffortLevel.MEDIUM
-            modelId.contains("3.8") && modelId.contains("low") -> EffortLevel.LOW
+            modelId.contains("high") -> EffortLevel.HIGH
+            modelId.contains("medium") || modelId.contains("med") -> EffortLevel.MEDIUM
+            modelId.contains("low") -> EffortLevel.LOW
             else -> _uiState.value.selectedEffort
         }
-        _uiState.update { it.copy(selectedModel = modelId, selectedEffort = mappedEffort) }
+        val targetModel = when {
+            modelId.startsWith("gemini-3.8-flash") -> "gemini-3.8-flash-${mappedEffort.flagValue}"
+            modelId.startsWith("gemini-3.8-pro") -> "gemini-3.8-pro-${mappedEffort.flagValue}"
+            else -> modelId
+        }
+        _uiState.update { it.copy(selectedModel = targetModel, selectedEffort = mappedEffort) }
         val curId = _uiState.value.currentSessionId ?: return
         val session = _uiState.value.sessions.find { it.id == curId } ?: return
-        val updated = session.copy(model = modelId, effort = mappedEffort, updatedAt = System.currentTimeMillis())
+        val updated = session.copy(model = targetModel, effort = mappedEffort, updatedAt = System.currentTimeMillis())
         _uiState.update { state ->
             state.copy(sessions = state.sessions.map { if (it.id == curId) updated else it })
         }
@@ -243,14 +261,10 @@ class ChatViewModel @JvmOverloads constructor(
 
     fun selectEffort(effort: EffortLevel) {
         val currentModel = _uiState.value.selectedModel
-        val targetModel = if (currentModel.startsWith("gemini-3.8-flash")) {
-            when (effort) {
-                EffortLevel.LOW -> "gemini-3.8-flash-low"
-                EffortLevel.MEDIUM -> "gemini-3.8-flash-medium"
-                EffortLevel.HIGH -> "gemini-3.8-flash-high"
-            }
-        } else {
-            currentModel
+        val targetModel = when {
+            currentModel.startsWith("gemini-3.8-flash") -> "gemini-3.8-flash-${effort.flagValue}"
+            currentModel.startsWith("gemini-3.8-pro") -> "gemini-3.8-pro-${effort.flagValue}"
+            else -> currentModel
         }
 
         _uiState.update { it.copy(selectedEffort = effort, selectedModel = targetModel) }
@@ -340,6 +354,63 @@ class ChatViewModel @JvmOverloads constructor(
         }
     }
 
+    private var searchJob: Job? = null
+
+    fun onSearchQueryChange(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+        searchJob?.cancel()
+        if (query.isBlank()) {
+            _uiState.update { it.copy(searchResults = emptyList(), isSearching = false) }
+            return
+        }
+        _uiState.update { it.copy(isSearching = true) }
+        searchJob = viewModelScope.launch {
+            delay(120)
+            val results = sessionRepository.searchSessions(query)
+            _uiState.update { it.copy(searchResults = results, isSearching = false) }
+        }
+    }
+
+    fun clearSearch() {
+        searchJob?.cancel()
+        _uiState.update { it.copy(searchQuery = "", searchResults = emptyList(), isSearching = false) }
+    }
+
+    fun selectSearchResult(result: SessionSearchResult, onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            if (result.sessionId != _uiState.value.currentSessionId) {
+                val session = _uiState.value.sessions.find { it.id == result.sessionId }
+                val messages = sessionRepository.getMessages(result.sessionId)
+                _uiState.update {
+                    it.copy(
+                        currentSessionId = result.sessionId,
+                        selectedModel = session?.model ?: it.selectedModel,
+                        selectedEffort = session?.effort ?: it.selectedEffort,
+                        messages = messages,
+                        targetScrollMessageId = result.messageId,
+                        highlightedMessageId = result.messageId
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        targetScrollMessageId = result.messageId,
+                        highlightedMessageId = result.messageId
+                    )
+                }
+            }
+            onComplete()
+        }
+    }
+
+    fun clearTargetScrollMessage() {
+        _uiState.update { it.copy(targetScrollMessageId = null) }
+    }
+
+    fun clearHighlightedMessage() {
+        _uiState.update { it.copy(highlightedMessageId = null) }
+    }
+
     fun addAttachment(uri: Uri) {
         viewModelScope.launch {
             try {
@@ -347,6 +418,22 @@ class ChatViewModel @JvmOverloads constructor(
                 _uiState.update { it.copy(pendingAttachments = it.pendingAttachments + item) }
             } catch (e: Exception) {
                 _uiState.update { it.copy(errorBanner = "Не удалось прикрепить файл: ${e.message}") }
+            }
+        }
+    }
+
+    fun addPathAttachment(path: String, onComplete: (() -> Unit)? = null, onError: ((String) -> Unit)? = null) {
+        viewModelScope.launch {
+            try {
+                val cleanedPath = path.trim().removePrefix("file://").removeSurrounding("\"").removeSurrounding("'")
+                val file = java.io.File(cleanedPath)
+                val item = bufferManager.importLocalFile(file)
+                _uiState.update { it.copy(pendingAttachments = it.pendingAttachments + item) }
+                onComplete?.invoke()
+            } catch (e: Exception) {
+                val errorMsg = e.localizedMessage ?: "Не удалось прикрепить файл"
+                _uiState.update { it.copy(errorBanner = errorMsg) }
+                onError?.invoke(errorMsg)
             }
         }
     }
@@ -550,7 +637,8 @@ class ChatViewModel @JvmOverloads constructor(
                                     val existing = newTools[existingIndex]
                                     newTools[existingIndex] = existing.copy(
                                         output = (existing.output ?: "") + (step.toolOutput ?: ""),
-                                        status = if (step.state == "DONE") ToolStatus.COMPLETED else ToolStatus.RUNNING
+                                        status = if (step.state == "DONE") ToolStatus.COMPLETED else ToolStatus.RUNNING,
+                                        toolSummary = step.toolSummary ?: existing.toolSummary
                                     )
                                 } else {
                                     newTools.add(
@@ -558,7 +646,8 @@ class ChatViewModel @JvmOverloads constructor(
                                             name = step.toolName,
                                             arguments = step.toolArgs ?: "",
                                             output = step.toolOutput,
-                                            status = ToolStatus.RUNNING
+                                            status = ToolStatus.RUNNING,
+                                            toolSummary = step.toolSummary
                                         )
                                     )
                                 }
@@ -630,5 +719,61 @@ class ChatViewModel @JvmOverloads constructor(
     fun cancelActiveRun() {
         processManager.cancelActiveProcess()
         _uiState.update { it.copy(isStreaming = false) }
+    }
+
+    /**
+     * Полноценный откат диалога (Undo / Rewind как в agy binary).
+     * - Находит индекс выбранного сообщения.
+     * - Если это сообщение пользователя: удаляет все сообщения после него (и само сообщение, если редактируется),
+     *   возвращает текст промпта в поле ввода и восстанавливает вложения в буфер.
+     * - Если это ответ ассистента: удаляет все сообщения после него.
+     * - Синхронно сохраняет усеченную сессию на диске (sessionRepository.saveSession).
+     * - Синхронизирует историю NativeAgentEngine.
+     */
+    fun rewindToMessage(messageId: String): String? {
+        val currentMessages = _uiState.value.messages
+        val index = currentMessages.indexOfFirst { it.id == messageId }
+        if (index < 0) return null
+
+        val targetMessage = currentMessages[index]
+
+        if (_uiState.value.isStreaming) {
+            cancelActiveRun()
+        }
+
+        val (truncatedMessages, restoredText) = if (targetMessage.role == MessageRole.USER) {
+            val remaining = currentMessages.take(index)
+            if (targetMessage.safeAttachments.isNotEmpty()) {
+                _uiState.update { it.copy(pendingAttachments = targetMessage.safeAttachments) }
+            }
+            Pair(remaining, targetMessage.content)
+        } else {
+            val remaining = currentMessages.take(index + 1)
+            Pair(remaining, null)
+        }
+
+        val curId = _uiState.value.currentSessionId
+        val currentSession = _uiState.value.sessions.find { it.id == curId }
+        val updatedSession = currentSession?.copy(updatedAt = System.currentTimeMillis())
+
+        _uiState.update { state ->
+            state.copy(
+                messages = truncatedMessages,
+                sessions = if (curId != null && updatedSession != null) {
+                    state.sessions.map { s -> if (s.id == curId) updatedSession else s }
+                } else state.sessions,
+                isStreaming = false,
+                errorBanner = null
+            )
+        }
+
+        if (updatedSession != null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                sessionRepository.saveSession(updatedSession, truncatedMessages)
+            }
+            processManager.rewindConversation(updatedSession.conversationId, truncatedMessages)
+        }
+
+        return restoredText
     }
 }

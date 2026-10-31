@@ -72,7 +72,7 @@ fun ThinkingCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onToggleCollapse() },
+                .tactileClickable(pressedScale = 0.98f) { onToggleCollapse() },
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(

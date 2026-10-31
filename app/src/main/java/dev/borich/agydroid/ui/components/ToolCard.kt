@@ -1,37 +1,330 @@
 package dev.borich.agydroid.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.gson.GsonBuilder
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import dev.borich.agydroid.R
 import dev.borich.agydroid.model.ToolCallInfo
 import dev.borich.agydroid.model.ToolStatus
 import dev.borich.agydroid.ui.theme.GeminiAmber
 import dev.borich.agydroid.ui.theme.LocalAppColors
+
+object ToolFormatter {
+    private val summaryTranslations = mapOf(
+        "git status check" to "Проверка статуса Git",
+        "git status" to "Проверка статуса Git",
+        "git diff check" to "Просмотр diff в Git",
+        "git diff" to "Просмотр diff в Git",
+        "git commit" to "Фиксация коммита в Git",
+        "git branch check" to "Проверка ветки Git",
+        "git log check" to "Просмотр истории Git",
+        "unit test execution" to "Запуск модульных тестов",
+        "test execution" to "Запуск тестов",
+        "test execution check" to "Проверка тестов",
+        "run tests" to "Запуск тестов",
+        "run test" to "Запуск тестов",
+        "test run" to "Запуск тестов",
+        "package build" to "Сборка пакета",
+        "project build" to "Сборка проекта",
+        "build project" to "Сборка проекта",
+        "gradle build" to "Сборка Gradle",
+        "dev server startup" to "Запуск сервера разработки",
+        "dev server start" to "Запуск сервера разработки",
+        "dev server shutdown" to "Остановка сервера разработки",
+        "directory analysis" to "Анализ каталога",
+        "codebase search" to "Поиск по кодовой базе",
+        "codebase exploration" to "Изучение кодовой базы",
+        "code search" to "Поиск в коде",
+        "web search" to "Поиск в сети",
+        "search web" to "Поиск в сети",
+        "file search" to "Поиск файлов",
+        "read file" to "Чтение файла",
+        "file read" to "Чтение файла",
+        "write file" to "Запись файла",
+        "file write" to "Запись файла",
+        "edit file" to "Правка файла",
+        "file edit" to "Правка файла",
+        "list files" to "Список файлов",
+        "inspect directory" to "Осмотр каталога",
+        "check build" to "Проверка сборки",
+        "compile project" to "Компиляция проекта",
+        "compile kotlin" to "Компиляция Kotlin",
+        "compile debug kotlin" to "Компиляция Kotlin (debug)",
+        "install dependencies" to "Установка зависимостей",
+        "update dependencies" to "Обновление зависимостей",
+        "log inspection" to "Просмотр логов",
+        "device check" to "Проверка устройства",
+        "adb command" to "Команда ADB",
+        "shell exec" to "Выполнение shell",
+        "subagent launch" to "Запуск субагента",
+        "launch subagent" to "Запуск субагента",
+        "send message" to "Отправка сообщения",
+        "task management" to "Управление задачей"
+    )
+
+    fun translateOrFormatSummary(summary: String): String {
+        val trimmed = summary.trim()
+        val lower = trimmed.lowercase()
+        val directMatch = summaryTranslations[lower]
+        if (directMatch != null) return directMatch
+
+        for ((en, ru) in summaryTranslations) {
+            if (lower.startsWith(en)) {
+                val remainder = trimmed.substring(en.length).trimStart(':', '-', ' ')
+                return if (remainder.isNotEmpty()) "$ru: $remainder" else ru
+            }
+        }
+        return trimmed.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+    }
+
+    fun getActionVerb(toolName: String): String {
+        return when (toolName.lowercase()) {
+            "run_command", "terminal", "shell", "bash", "exec", "shell_exec" -> "Запуск команды"
+            "read_file", "cat", "view_file" -> "Чтение файла"
+            "write_file", "save_file", "create_file" -> "Запись файла"
+            "edit_file", "modify_file", "update_file" -> "Правка файла"
+            "search_web", "web_search", "google_search" -> "Поиск в сети"
+            "list_dir", "ls", "dir_list" -> "Просмотр каталога"
+            "code_search", "grep_search", "file_search", "find_files" -> "Поиск в проекте"
+            "manage_task" -> "Управление задачей"
+            "send_message" -> "Отправка сообщения"
+            "invoke_subagent" -> "Запуск субагента"
+            "fetch_web_page", "browser_navigate" -> "Загрузка страницы"
+            else -> {
+                if (toolName.startsWith("browser_")) "Действие в браузере"
+                else toolName.replace('_', ' ')
+            }
+        }
+    }
+
+    fun extractTargetDetail(toolName: String, argsStr: String): String? {
+        if (argsStr.isBlank()) return null
+        return try {
+            val json = JsonParser.parseString(argsStr).asJsonObject
+            when (toolName.lowercase()) {
+                "run_command", "terminal", "shell", "bash", "exec", "shell_exec" -> {
+                    val cmd = json.get("command")?.asString
+                        ?: json.get("CommandLine")?.asString
+                        ?: json.get("cmd")?.asString
+                        ?: json.get("input")?.asString
+                    cmd?.replace(Regex("\\s+"), " ")?.trim()
+                }
+                "read_file", "write_file", "edit_file", "cat", "view_file", "save_file", "create_file", "modify_file", "update_file" -> {
+                    val path = json.get("path")?.asString
+                        ?: json.get("Path")?.asString
+                        ?: json.get("file_path")?.asString
+                        ?: json.get("filePath")?.asString
+                        ?: json.get("target")?.asString
+                    path?.let { extractFileNameOrShortPath(it) }
+                }
+                "search_web", "web_search", "google_search" -> {
+                    json.get("query")?.asString
+                        ?: json.get("q")?.asString
+                        ?: json.get("search_query")?.asString
+                }
+                "list_dir", "ls", "dir_list" -> {
+                    val path = json.get("path")?.asString
+                        ?: json.get("Path")?.asString
+                        ?: json.get("dir")?.asString
+                    path?.let { extractFileNameOrShortPath(it) }
+                }
+                "code_search", "grep_search", "file_search", "find_files" -> {
+                    json.get("query")?.asString
+                        ?: json.get("pattern")?.asString
+                        ?: json.get("path")?.asString
+                }
+                "manage_task" -> {
+                    json.get("action")?.asString ?: json.get("Action")?.asString
+                }
+                "send_message" -> {
+                    json.get("recipient")?.asString ?: json.get("Recipient")?.asString
+                }
+                "invoke_subagent" -> {
+                    json.get("role")?.asString
+                        ?: json.get("Role")?.asString
+                        ?: json.get("typeName")?.asString
+                        ?: json.get("TypeName")?.asString
+                }
+                else -> {
+                    json.get("command")?.asString
+                        ?: json.get("CommandLine")?.asString
+                        ?: json.get("path")?.asString
+                        ?: json.get("Path")?.asString
+                        ?: json.get("query")?.asString
+                        ?: json.get("name")?.asString
+                }
+            }
+        } catch (e: Exception) {
+            val trimmed = argsStr.trim()
+            if (!trimmed.startsWith("{") && trimmed.length < 80) trimmed else null
+        }
+    }
+
+    private fun extractFileNameOrShortPath(path: String): String {
+        val clean = path.trim().removeSuffix("/")
+        val lastSlash = clean.lastIndexOf('/')
+        return if (lastSlash >= 0 && lastSlash < clean.length - 1) {
+            clean.substring(lastSlash + 1)
+        } else {
+            clean
+        }
+    }
+
+    fun buildCompactDescription(tool: ToolCallInfo): String {
+        val verb = getActionVerb(tool.name)
+        val summary = tool.effectiveToolSummary
+
+        if (!summary.isNullOrBlank()) {
+            val formattedSummary = translateOrFormatSummary(summary)
+            return if (formattedSummary.startsWith(verb, ignoreCase = true)) {
+                formattedSummary
+            } else {
+                "$verb: $formattedSummary"
+            }
+        }
+
+        val detail = extractTargetDetail(tool.name, tool.arguments)
+        return if (!detail.isNullOrBlank()) {
+            "$verb: $detail"
+        } else {
+            verb
+        }
+    }
+
+    fun formatInvocation(tool: ToolCallInfo): String {
+        val argsStr = tool.arguments.trim()
+        val summary = tool.effectiveToolSummary?.let { translateOrFormatSummary(it) }
+        val headerPrefix = if (!summary.isNullOrBlank()) "# $summary\n" else ""
+
+        if (argsStr.isBlank()) return "${headerPrefix}$ ${tool.name}"
+
+        return try {
+            val elem = JsonParser.parseString(argsStr)
+            if (elem.isJsonObject) {
+                val obj = elem.asJsonObject
+                when (tool.name.lowercase()) {
+                    "run_command", "terminal", "shell", "bash", "exec", "shell_exec" -> {
+                        val cmd = obj.get("command")?.asString
+                            ?: obj.get("CommandLine")?.asString
+                            ?: obj.get("cmd")?.asString
+                            ?: obj.get("input")?.asString
+                        if (!cmd.isNullOrBlank()) "${headerPrefix}$ $cmd" else "${headerPrefix}$ ${tool.name}"
+                    }
+                    "read_file", "cat", "view_file" -> {
+                        val path = obj.get("path")?.asString ?: obj.get("Path")?.asString
+                        if (!path.isNullOrBlank()) "${headerPrefix}$ read_file $path" else "${headerPrefix}$ ${tool.name}"
+                    }
+                    "write_file", "save_file", "create_file" -> {
+                        val path = obj.get("path")?.asString ?: obj.get("Path")?.asString
+                        if (!path.isNullOrBlank()) "${headerPrefix}$ write_file $path" else "${headerPrefix}$ ${tool.name}"
+                    }
+                    "edit_file", "modify_file", "update_file" -> {
+                        val path = obj.get("path")?.asString ?: obj.get("Path")?.asString
+                        if (!path.isNullOrBlank()) "${headerPrefix}$ edit_file $path" else "${headerPrefix}$ ${tool.name}"
+                    }
+                    "search_web", "web_search", "google_search" -> {
+                        val query = obj.get("query")?.asString ?: obj.get("q")?.asString
+                        if (!query.isNullOrBlank()) "${headerPrefix}$ search_web \"$query\"" else "${headerPrefix}$ ${tool.name}"
+                    }
+                    "list_dir", "ls", "dir_list" -> {
+                        val path = obj.get("path")?.asString ?: obj.get("Path")?.asString
+                        if (!path.isNullOrBlank()) "${headerPrefix}$ ls -la $path" else "${headerPrefix}$ ${tool.name}"
+                    }
+                    else -> "${headerPrefix}$ ${tool.name}"
+                }
+            } else {
+                "${headerPrefix}$ $argsStr"
+            }
+        } catch (e: Exception) {
+            "${headerPrefix}$ ${tool.name} $argsStr"
+        }
+    }
+
+    fun formatFullArguments(rawArgs: String, toolName: String): String? {
+        if (rawArgs.isBlank() || rawArgs == "{}") return null
+        return try {
+            val json = JsonParser.parseString(rawArgs)
+            if (!json.isJsonObject) return rawArgs
+
+            val obj = json.asJsonObject
+            if (toolName in setOf("run_command", "terminal", "shell", "bash", "exec", "shell_exec")) {
+                val nonCmdKeys = obj.keySet().filter { it !in setOf("command", "CommandLine", "toolSummary", "tool_summary") }
+                if (nonCmdKeys.isEmpty()) return null
+            }
+
+            val displayObj = JsonObject()
+            for ((key, value) in obj.entrySet()) {
+                if (key in setOf("toolSummary", "tool_summary")) continue
+                if (key in setOf("content", "Replacement", "Target") && value.isJsonPrimitive && value.asString.length > 120) {
+                    displayObj.addProperty(key, "${value.asString.take(80)}... [всего ${value.asString.length} симв.]")
+                } else {
+                    displayObj.add(key, value)
+                }
+            }
+            if (displayObj.size() == 0) return null
+
+            GsonBuilder().setPrettyPrinting().create().toJson(displayObj)
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
 
 @Composable
 fun ToolCard(
@@ -39,38 +332,55 @@ fun ToolCard(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalAppColors.current
+    val context = LocalContext.current
+    var isExpanded by rememberSaveable(tool.id) { mutableStateOf(false) }
+
+    val rotationAngle by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        label = "arrowRotation"
+    )
+
+    val compactDescription = ToolFormatter.buildCompactDescription(tool)
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(colors.surface)
             .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-            .padding(10.dp)
     ) {
+        // Compact Header Row: 1 neat row with icon, action, status indicator and expand arrow
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .tactileClickable(pressedScale = 0.98f) { isExpanded = !isExpanded }
+                .padding(horizontal = 10.dp, vertical = 7.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.Terminal,
                 contentDescription = null,
                 tint = colors.accent,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(7.dp))
+            Text(
+                text = compactDescription,
+                color = colors.textPrimary,
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = tool.name,
-                color = colors.accent,
-                fontSize = 12.sp,
-                fontFamily = FontFamily.Monospace
-            )
-            Spacer(modifier = Modifier.weight(1f))
 
             when (tool.status) {
                 ToolStatus.RUNNING -> {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(13.dp),
+                        strokeWidth = 1.8.dp,
                         color = GeminiAmber
                     )
                 }
@@ -79,46 +389,157 @@ fun ToolCard(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = stringResource(R.string.tool_done),
                         tint = Color(0xFF10B981),
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                 }
                 ToolStatus.ERROR -> {
                     Icon(
                         imageVector = Icons.Default.Error,
                         contentDescription = stringResource(R.string.tool_error),
-                        tint = Color(0xFFEF4444),
-                        modifier = Modifier.size(16.dp)
+                        tint = Color(0xFFDC4646),
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
-        }
 
-        if (tool.arguments.isNotEmpty()) {
-            Text(
-                text = "$ ${tool.arguments}",
-                color = colors.textPrimary,
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier.padding(top = 4.dp)
+            Spacer(modifier = Modifier.width(6.dp))
+
+            Icon(
+                imageVector = Icons.Default.KeyboardArrowDown,
+                contentDescription = if (isExpanded) "Свернуть" else "Развернуть",
+                tint = colors.textMuted,
+                modifier = Modifier
+                    .size(16.dp)
+                    .rotate(rotationAngle)
             )
         }
 
-        if (!tool.output.isNullOrEmpty()) {
-            Box(
+        // Expanded Terminal: AnimatedVisibility with full arguments and command output
+        AnimatedVisibility(
+            visible = isExpanded,
+            enter = expandVertically(
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+            ) + fadeIn(animationSpec = tween(durationMillis = 200)),
+            exit = shrinkVertically(
+                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(durationMillis = 150))
+        ) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(colors.bg)
-                    .padding(6.dp)
+                    .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
             ) {
-                Text(
-                    text = tool.output,
-                    color = colors.textMuted,
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    maxLines = 8
-                )
+                val formattedInvocation = ToolFormatter.formatInvocation(tool)
+                val fullArgsJson = ToolFormatter.formatFullArguments(tool.arguments, tool.name)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(colors.bg)
+                        .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+                        .padding(8.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            SelectionContainer(modifier = Modifier.weight(1f)) {
+                                Column {
+                                    if (formattedInvocation.isNotEmpty()) {
+                                        Text(
+                                            text = formattedInvocation,
+                                            color = colors.accent,
+                                            fontSize = 11.5.sp,
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    }
+                                    if (fullArgsJson != null) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = fullArgsJson,
+                                            color = colors.textMuted,
+                                            fontSize = 10.5.sp,
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    }
+                                }
+                            }
+
+                            val copyText = buildString {
+                                if (formattedInvocation.isNotEmpty()) appendLine(formattedInvocation)
+                                if (fullArgsJson != null) appendLine(fullArgsJson)
+                                if (!tool.output.isNullOrEmpty()) {
+                                    appendLine()
+                                    append(tool.output)
+                                }
+                            }.trim()
+
+                            if (copyText.isNotEmpty()) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(colors.surfaceVariant)
+                                        .border(1.dp, colors.border, RoundedCornerShape(4.dp))
+                                        .tactileClickable(pressedScale = 0.95f) {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            clipboard.setPrimaryClip(ClipData.newPlainText("tool_output", copyText))
+                                            Toast.makeText(context, context.getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT).show()
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ContentCopy,
+                                        contentDescription = stringResource(R.string.copy),
+                                        tint = colors.textMuted,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (!tool.output.isNullOrEmpty()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(colors.border)
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            SelectionContainer {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 260.dp)
+                                        .verticalScroll(rememberScrollState())
+                                ) {
+                                    Text(
+                                        text = tool.output,
+                                        color = colors.textPrimary,
+                                        fontSize = 10.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        lineHeight = 14.5.sp
+                                    )
+                                }
+                            }
+                        } else if (tool.status == ToolStatus.RUNNING) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Выполняется...",
+                                color = colors.textMuted,
+                                fontSize = 10.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontStyle = FontStyle.Italic
+                            )
+                        }
+                    }
+                }
             }
         }
     }

@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,6 +83,8 @@ fun AccountBottomSheet(
     var showManualInput by remember { mutableStateOf(false) }
     var authCodeInput by remember { mutableStateOf("") }
     var isExchangingCode by remember { mutableStateOf(false) }
+    var isWaitingForBrowser by remember { mutableStateOf(false) }
+    var activeOAuthSession by remember { mutableStateOf<AgyAccountManager.OAuthSession?>(null) }
     var oauthErrorMessage by remember { mutableStateOf<String?>(null) }
     var inputEmail by remember { mutableStateOf("") }
     var inputJson by remember { mutableStateOf("") }
@@ -90,8 +93,19 @@ fun AccountBottomSheet(
     val clipboardManager = LocalClipboardManager.current
     val coroutineScope = rememberCoroutineScope()
 
+    DisposableEffect(Unit) {
+        onDispose {
+            activeOAuthSession?.cancel()
+            activeOAuthSession = null
+        }
+    }
+
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            activeOAuthSession?.cancel()
+            activeOAuthSession = null
+            onDismiss()
+        },
         sheetState = rememberModalBottomSheetState(),
         containerColor = colors.surface
     ) {
@@ -120,7 +134,11 @@ fun AccountBottomSheet(
                     )
                 }
 
-                IconButton(onClick = onDismiss) {
+                IconButton(onClick = {
+                    activeOAuthSession?.cancel()
+                    activeOAuthSession = null
+                    onDismiss()
+                }) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.close),
@@ -154,6 +172,9 @@ fun AccountBottomSheet(
                         )
                         IconButton(
                             onClick = {
+                                activeOAuthSession?.cancel()
+                                activeOAuthSession = null
+                                isWaitingForBrowser = false
                                 showAddDialog = false
                                 authCodeInput = ""
                                 oauthErrorMessage = null
@@ -175,20 +196,43 @@ fun AccountBottomSheet(
                     Button(
                         onClick = {
                             try {
-                                val oauthUrl = AgyAccountManager.buildOAuthUrl()
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(oauthUrl)).apply {
+                                oauthErrorMessage = null
+                                activeOAuthSession?.cancel()
+                                val session = accountManager.createLoopbackAuthSession()
+                                activeOAuthSession = session
+
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(session.authUrl)).apply {
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 }
                                 context.startActivity(intent)
-                                Toast.makeText(
-                                    context,
-                                    context.getString(R.string.oauth_toast_instruction),
-                                    Toast.LENGTH_SHORT
-                                ).show()
+
+                                isWaitingForBrowser = true
+                                coroutineScope.launch {
+                                    val result = session.waitForCompletion(setAsActive = true)
+                                    isWaitingForBrowser = false
+                                    activeOAuthSession = null
+                                    result.onSuccess { account ->
+                                        onAddAccount(account.email, null, true)
+                                        showAddDialog = false
+                                        authCodeInput = ""
+                                        Toast.makeText(
+                                            context,
+                                            "Вход выполнен: ${account.email}",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }.onFailure { err ->
+                                        if (err !is kotlinx.coroutines.CancellationException) {
+                                            oauthErrorMessage = err.message ?: "Ошибка авторизации Google"
+                                        }
+                                    }
+                                }
                             } catch (e: Exception) {
-                                oauthErrorMessage = "Не удалось открыть браузер: ${e.message}"
+                                oauthErrorMessage = "Не удалось запустить авторизацию: ${e.message}"
+                                isWaitingForBrowser = false
+                                activeOAuthSession = null
                             }
                         },
+                        enabled = !isWaitingForBrowser && !isExchangingCode,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.accent,
                             contentColor = colors.onAccent
@@ -196,19 +240,62 @@ fun AccountBottomSheet(
                         shape = RoundedCornerShape(5.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.OpenInBrowser,
-                            contentDescription = null,
-                            tint = colors.onAccent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.oauth_login_button),
-                            color = colors.onAccent,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        if (isWaitingForBrowser) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = colors.onAccent
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Ожидание авторизации в браузере...",
+                                color = colors.onAccent,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.OpenInBrowser,
+                                contentDescription = null,
+                                tint = colors.onAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.oauth_login_button),
+                                color = colors.onAccent,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+
+                    if (isWaitingForBrowser) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Локальный сервер ожидает ответ браузера",
+                                color = colors.textMuted,
+                                fontSize = 11.sp
+                            )
+                            TextButton(
+                                onClick = {
+                                    activeOAuthSession?.cancel()
+                                    activeOAuthSession = null
+                                    isWaitingForBrowser = false
+                                }
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.cancel),
+                                    color = colors.accent,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -295,15 +382,25 @@ fun AccountBottomSheet(
                                     isExchangingCode = true
                                     oauthErrorMessage = null
                                     coroutineScope.launch {
+                                        val redirect = activeOAuthSession?.redirectUri ?: AgyAccountManager.OAUTH_REDIRECT_URI
                                         val result = accountManager.exchangeOAuthCodeAndAddAccount(
                                             authCodeOrToken = authCodeInput,
+                                            redirectUri = redirect,
                                             setAsActive = true
                                         )
                                         isExchangingCode = false
                                         result.onSuccess { account ->
+                                            activeOAuthSession?.cancel()
+                                            activeOAuthSession = null
+                                            isWaitingForBrowser = false
                                             onAddAccount(account.email, null, true)
                                             showAddDialog = false
                                             authCodeInput = ""
+                                            Toast.makeText(
+                                                context,
+                                                "Вход выполнен: ${account.email}",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                         }.onFailure { err ->
                                             oauthErrorMessage = err.message ?: "Ошибка авторизации Google"
                                         }

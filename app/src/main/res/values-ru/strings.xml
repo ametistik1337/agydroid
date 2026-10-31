@@ -4,7 +4,20 @@
     <!-- Navigation &amp; Sessions -->
     <string name="drawer_sessions_title">Сессии agydroid</string>
     <string name="new_chat">Новый чат</string>
+    <string name="search_sessions_hint">Поиск по чатам и сообщениям…</string>
+    <string name="search_in_progress">Поиск…</string>
+    <string name="search_no_results">Ничего не найдено</string>
+    <string name="search_clear">Очистить поиск</string>
+    <string name="search_tier_title">ЧАТ</string>
+    <string name="search_tier_user">ВЫ</string>
+    <string name="search_tier_assistant">АГЕНТ</string>
+    <string name="search_section_titles">Чаты</string>
+    <string name="search_section_user">Запросы</string>
+    <string name="search_section_assistant">Ответы</string>
     <string name="delete_session">Удалить сессию</string>
+    <string name="delete_dialog_title">Удалить этот диалог?</string>
+    <string name="delete_dialog_message">Действие необратимо.</string>
+    <string name="delete_dialog_confirm">Удалить</string>
     <string name="no_account_selected">Аккаунт не выбран</string>
     <string name="quota_gemini">Gemini: %1$s</string>
     <string name="quota_non_gemini">Non-Gemini: %1$s</string>
@@ -30,6 +43,11 @@
     <string name="prompt_hint">Спросите агента телефона…</string>
     <string name="stop">Остановить</string>
     <string name="send">Отправить</string>
+    <string name="voice_input">Голосовой ввод</string>
+    <string name="voice_listening">слушаю…</string>
+    <string name="voice_recognizing">распознавание…</string>
+    <string name="voice_permission_required">Требуется разрешение на запись аудио</string>
+    <string name="voice_not_available">Распознавание речи недоступно</string>
     <string name="edit_prompt">Редактировать промпт</string>
     <string name="prompt_copied_to_edit">Промпт скопирован для редактирования</string>
 
@@ -95,6 +113,21 @@
     <string name="source_gallery_desc">Фото и видео</string>
     <string name="source_files">Файлы</string>
     <string name="source_files_desc">Документы</string>
+    <string name="source_path">Ввести путь</string>
+    <string name="source_path_desc">Точный путь</string>
+
+    <string name="path_dialog_title">Указать путь к файлу</string>
+    <string name="path_dialog_subtitle">Абсолютный путь к файлу на устройстве</string>
+    <string name="path_dialog_hint">/sdcard/Download/file.pdf</string>
+    <string name="path_dialog_popular_folders">Быстрый переход</string>
+    <string name="path_dialog_suggestions">Автодополнение</string>
+    <string name="path_dialog_status_not_found">Файл не найден</string>
+    <string name="path_dialog_status_is_dir">Каталог (выберите файл)</string>
+    <string name="path_dialog_status_valid">Файл готов к отправке</string>
+    <string name="path_dialog_status_unreadable">Нет прав на чтение</string>
+    <string name="path_dialog_status_too_large">Файл превышает 500 МБ</string>
+    <string name="path_dialog_attach">Прикрепить</string>
+    <string name="path_dialog_cancel">Отмена</string>
 
     <!-- Camera &amp; Editor -->
     <string name="camera_permission_required">Требуется доступ к камере</string>
@@ -115,4 +148,12 @@
     <string name="daemon_channel_desc">Отображает статус активного root-процесса Antigravity</string>
     <string name="completion_channel_name">Уведомления о завершении агента</string>
     <string name="completion_channel_desc">Оповещает, когда агент заканчивает генерацию ответа</string>
+
+    <!-- Empty State -->
+    <string name="empty_state_tag">terminal agent</string>
+    <string name="empty_state_slogan">Напишите запрос или прикрепите файлы для анализа</string>
+    <string name="empty_quick_start_title">[быстрый старт]</string>
+    <string name="empty_hint_code">Анализ файлов и структуры проекта</string>
+    <string name="empty_hint_research">Поиск решений и архитектура</string>
+    <string name="empty_hint_logs">Диагностика и системные логи</string>
 </resources>

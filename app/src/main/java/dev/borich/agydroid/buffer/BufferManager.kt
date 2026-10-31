@@ -28,6 +28,17 @@ data class ArchiveEntryInfo(
     val compressedSizeBytes: Long
 )
 
+data class PathValidationResult(
+    val exists: Boolean,
+    val isFile: Boolean,
+    val isDirectory: Boolean,
+    val canRead: Boolean,
+    val sizeBytes: Long = 0L,
+    val mimeType: String? = null,
+    val fileType: BufferFileType? = null,
+    val errorMessage: String? = null
+)
+
 class BufferManager(private val context: Context) {
 
     companion object {
@@ -177,6 +188,161 @@ class BufferManager(private val context: Context) {
             sizeBytes = destFile.length(),
             isUserAttachment = true
         )
+    }
+
+    suspend fun importLocalFile(file: File): BufferItem = withContext(Dispatchers.IO) {
+        if (!file.exists()) {
+            throw IllegalArgumentException("Файл не существует: ${file.absolutePath}")
+        }
+        if (!file.isFile) {
+            throw IllegalArgumentException("Указанный путь является каталогом: ${file.absolutePath}")
+        }
+        if (!file.canRead()) {
+            throw IllegalAccessException("Нет прав на чтение файла: ${file.absolutePath}")
+        }
+
+        val size = file.length()
+        val maxSizeBytes = 500L * 1024 * 1024 // 500 MB limit
+        if (size > maxSizeBytes) {
+            throw IllegalArgumentException("Размер файла (${formatFileSize(size)}) превышает лимит 500 МБ")
+        }
+
+        val targetFile = try {
+            if (file.parentFile?.canonicalPath == attachmentsDir.canonicalPath) {
+                file
+            } else {
+                val sanitizedName = file.name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                val destFile = File(attachmentsDir, "${System.currentTimeMillis()}_$sanitizedName")
+                file.inputStream().use { input ->
+                    FileOutputStream(destFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                destFile.setReadable(true, false)
+                destFile.setWritable(true, false)
+                destFile
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to copy local file into buffer attachmentsDir, using direct path fallback", e)
+            file
+        }
+
+        val mimeType = detectMimeType(targetFile.name)
+        val fileType = resolveFileType(mimeType, targetFile.extension)
+        val shareableUri = getShareableUri(targetFile)
+
+        BufferItem(
+            id = UUID.randomUUID().toString(),
+            name = file.name,
+            path = targetFile.absolutePath,
+            uriString = shareableUri.toString(),
+            mimeType = mimeType,
+            fileType = fileType,
+            sizeBytes = targetFile.length(),
+            isUserAttachment = true
+        )
+    }
+
+    fun validatePath(path: String): PathValidationResult {
+        val trimmed = path.trim()
+        if (trimmed.isEmpty()) {
+            return PathValidationResult(
+                exists = false,
+                isFile = false,
+                isDirectory = false,
+                canRead = false
+            )
+        }
+
+        val file = File(trimmed)
+        if (!file.exists()) {
+            return PathValidationResult(
+                exists = false,
+                isFile = false,
+                isDirectory = false,
+                canRead = false,
+                errorMessage = "Файл не найден"
+            )
+        }
+
+        if (file.isDirectory) {
+            return PathValidationResult(
+                exists = true,
+                isFile = false,
+                isDirectory = true,
+                canRead = file.canRead(),
+                mimeType = "inode/directory",
+                fileType = BufferFileType.OTHER,
+                errorMessage = "Каталог"
+            )
+        }
+
+        if (!file.canRead()) {
+            return PathValidationResult(
+                exists = true,
+                isFile = true,
+                isDirectory = false,
+                canRead = false,
+                sizeBytes = file.length(),
+                errorMessage = "Нет прав на чтение"
+            )
+        }
+
+        val size = file.length()
+        val mime = detectMimeType(file.name)
+        val type = resolveFileType(mime, file.extension)
+
+        return PathValidationResult(
+            exists = true,
+            isFile = true,
+            isDirectory = false,
+            canRead = true,
+            sizeBytes = size,
+            mimeType = mime,
+            fileType = type
+        )
+    }
+
+    fun getPopularFolders(): List<String> {
+        return listOf(
+            "/sdcard/Download",
+            "/sdcard/DCIM",
+            "/sdcard/Pictures",
+            "/sdcard/Documents",
+            "/storage/emulated/0"
+        )
+    }
+
+    fun getPathSuggestions(partialPath: String, maxResults: Int = 15): List<File> {
+        val trimmed = partialPath.trim()
+        if (trimmed.isEmpty()) return emptyList()
+
+        try {
+            val file = File(trimmed)
+            val (dir, prefix) = if (trimmed.endsWith(File.separator) || (file.exists() && file.isDirectory)) {
+                file to ""
+            } else {
+                val parent = file.parentFile ?: File("/")
+                parent to file.name
+            }
+
+            if (!dir.exists() || !dir.isDirectory || !dir.canRead()) return emptyList()
+
+            val files = dir.listFiles { f ->
+                if (prefix.isEmpty()) {
+                    !f.name.startsWith(".")
+                } else {
+                    f.name.startsWith(prefix, ignoreCase = true)
+                }
+            } ?: return emptyList()
+
+            return files.sortedWith(
+                compareBy<File>({ !it.isDirectory }, { it.name.lowercase(Locale.ROOT) })
+            ).take(maxResults)
+        } catch (e: Exception) {
+            Log.w(TAG, "Error listing path suggestions for $partialPath", e)
+            return emptyList()
+        }
     }
 
     suspend fun registerOutputFile(file: File): BufferItem = withContext(Dispatchers.IO) {

@@ -8,6 +8,12 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
@@ -46,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -55,7 +63,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.compose.SubcomposeAsyncImage
+import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
 import java.io.File
 import androidx.compose.ui.text.AnnotatedString
@@ -98,6 +110,7 @@ sealed class MarkdownBlock {
     data class CodeBlock(val code: String, val language: String) : MarkdownBlock()
     data class MermaidDiagram(val code: String) : MarkdownBlock()
     data class MathBlock(val latex: String) : MarkdownBlock()
+    data class Image(val source: String, val alt: String = "") : MarkdownBlock()
     data class Heading(val text: String, val level: Int) : MarkdownBlock()
     data class Alert(val type: AlertType, val text: String) : MarkdownBlock()
     data class BlockQuote(val text: String) : MarkdownBlock()
@@ -112,11 +125,13 @@ sealed class MarkdownBlock {
 fun MarkdownContent(
     content: String,
     modifier: Modifier = Modifier,
-    isUser: Boolean = false
+    isUser: Boolean = false,
+    onImageClick: ((source: String, alt: String) -> Unit)? = null
 ) {
     val colors = LocalAppColors.current
     val blocks = remember(content) { parseMarkdownBlocks(content) }
     val inlinePrimary = if (isUser) Color.White else colors.textPrimary
+    var localPreviewImage by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -124,6 +139,19 @@ fun MarkdownContent(
     ) {
         blocks.forEach { block ->
             when (block) {
+                is MarkdownBlock.Image -> {
+                    ImageBlockView(
+                        source = block.source,
+                        alt = block.alt,
+                        onClick = {
+                            if (onImageClick != null) {
+                                onImageClick(block.source, block.alt)
+                            } else {
+                                localPreviewImage = Pair(block.source, block.alt)
+                            }
+                        }
+                    )
+                }
                 is MarkdownBlock.CodeBlock -> {
                     CodeBlockView(code = block.code, language = block.language)
                 }
@@ -251,6 +279,205 @@ fun MarkdownContent(
                             fontSize = 14.sp,
                             lineHeight = 20.5.sp
                         )
+                    }
+                }
+                else -> {}
+            }
+        }
+    }
+
+    localPreviewImage?.let { (src, alt) ->
+        FullScreenImageDialog(
+            source = src,
+            alt = alt,
+            onDismiss = { localPreviewImage = null }
+        )
+    }
+}
+
+@Composable
+fun ImageBlockView(
+    source: String,
+    alt: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalAppColors.current
+    val context = LocalContext.current
+    val imageModel = remember(source) { ImageShareSaveHelper.resolveImageSource(context, source) }
+
+    val cleanLabel = remember(source, alt) {
+        when {
+            alt.isNotBlank() -> alt
+            source.startsWith("data:image/") -> "сгенерированное изображение"
+            source.contains("/") -> source.substringAfterLast('/').substringBefore('?')
+            else -> "изображение"
+        }
+    }
+
+    val ext = remember(source) {
+        when {
+            source.startsWith("data:image/") -> source.substringAfter("data:image/").substringBefore(";").uppercase()
+            source.contains(".") -> source.substringBefore('?').substringAfterLast('.').uppercase()
+            else -> "IMG"
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(colors.surfaceVariant)
+            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+            .clickable { onClick() }
+    ) {
+        SubcomposeAsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(imageModel)
+                .crossfade(true)
+                .build(),
+            contentDescription = cleanLabel,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            val imageScope = this
+            val state = painter.state
+            when (state) {
+                is AsyncImagePainter.State.Loading -> {
+                    // Terminal plate placeholder (card_hi)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(170.dp)
+                            .background(colors.surfaceVariant),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            val infiniteTransition = rememberInfiniteTransition(label = "imgPulse")
+                            val pulseAlpha by infiniteTransition.animateFloat(
+                                initialValue = 0.3f,
+                                targetValue = 1f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(700, easing = FastOutSlowInEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "pulseAlpha"
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(RoundedCornerShape(3.5.dp))
+                                    .background(colors.accent.copy(alpha = pulseAlpha))
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "загрузка изображения…",
+                                color = colors.textMuted,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+                is AsyncImagePainter.State.Error -> {
+                    // Terminal plate for error
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(colors.surfaceVariant)
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = "ошибка",
+                                tint = colors.textMuted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "не удалось загрузить изображение",
+                                    color = colors.textPrimary,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (source.length <= 120 && !source.startsWith("data:image/")) {
+                                    Text(
+                                        text = source,
+                                        color = colors.textMuted,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 10.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> {
+                    // Success state with R=8dp, border and badge
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(colors.bg)
+                    ) {
+                        imageScope.SubcomposeAsyncImageContent(
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 380.dp)
+                        )
+
+                        // Terminal format badge
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(colors.bg.copy(alpha = 0.85f))
+                                .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = ext.take(5),
+                                color = colors.accent,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        // Bottom caption if alt text available
+                        if (alt.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .background(colors.surface.copy(alpha = 0.88f))
+                                    .border(
+                                        width = 1.dp,
+                                        color = colors.border,
+                                        shape = RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp)
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = alt,
+                                    color = colors.textPrimary,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -893,6 +1120,28 @@ fun parseMarkdownBlocks(text: String): List<MarkdownBlock> {
         val line = lines[i]
         val trimmed = line.trim()
 
+        // 0. Image blocks (markdown syntax, base64 data:image, standalone path/url)
+        val imgMatch = Regex("""^!\[(.*?)\]\((.*?)\)$""").find(trimmed)
+        if (imgMatch != null) {
+            blocks.add(MarkdownBlock.Image(source = imgMatch.groupValues[2], alt = imgMatch.groupValues[1]))
+            i++
+            continue
+        }
+
+        if (trimmed.startsWith("data:image/") && trimmed.contains(";base64,")) {
+            blocks.add(MarkdownBlock.Image(source = trimmed, alt = "image"))
+            i++
+            continue
+        }
+
+        if (ImageShareSaveHelper.isStandaloneImagePath(trimmed)) {
+            val clean = trimmed.trim('`', '"', '\'', '<', '>', '(', ')')
+            val alt = clean.substringAfterLast('/').substringBefore('?')
+            blocks.add(MarkdownBlock.Image(source = clean, alt = alt))
+            i++
+            continue
+        }
+
         // 1. Code blocks fenced with ``` (or ````)
         val fenceMatch = Regex("^(`{3,})\\s*([a-zA-Z0-9_-]*)").find(trimmed)
         if (fenceMatch != null) {
@@ -1073,17 +1322,48 @@ fun parseMarkdownBlocks(text: String): List<MarkdownBlock> {
                 nextTrimmed.startsWith(">") ||
                 Regex("^(\\s*)[-*+]\\s+").containsMatchIn(next) ||
                 Regex("^(\\s*)\\d+\\.\\s+").containsMatchIn(next) ||
-                nextTrimmed.matches(Regex("^([-*_]\\s*){3,}$"))
+                nextTrimmed.matches(Regex("^([-*_]\\s*){3,}$")) ||
+                Regex("""^!\[(.*?)\]\((.*?)\)$""").matches(nextTrimmed) ||
+                (nextTrimmed.startsWith("data:image/") && nextTrimmed.contains(";base64,")) ||
+                ImageShareSaveHelper.isStandaloneImagePath(nextTrimmed)
             ) {
                 break
             }
             paragraphLines.add(next)
             i++
         }
-        blocks.add(MarkdownBlock.Paragraph(paragraphLines.joinToString("\n")))
+        val rawParagraph = paragraphLines.joinToString("\n")
+        blocks.addAll(splitParagraphForImages(rawParagraph))
     }
 
     return blocks
+}
+
+fun splitParagraphForImages(rawText: String): List<MarkdownBlock> {
+    val imageRegex = Regex("""!\[(.*?)\]\((.*?)\)""")
+    val result = mutableListOf<MarkdownBlock>()
+    var lastIndex = 0
+
+    for (match in imageRegex.findAll(rawText)) {
+        val range = match.range
+        val textBefore = rawText.substring(lastIndex, range.first).trim()
+        if (textBefore.isNotEmpty()) {
+            result.add(MarkdownBlock.Paragraph(textBefore))
+        }
+        val alt = match.groupValues[1]
+        val src = match.groupValues[2]
+        result.add(MarkdownBlock.Image(source = src, alt = alt))
+        lastIndex = range.last + 1
+    }
+
+    if (lastIndex < rawText.length) {
+        val textAfter = rawText.substring(lastIndex).trim()
+        if (textAfter.isNotEmpty()) {
+            result.add(MarkdownBlock.Paragraph(textAfter))
+        }
+    }
+
+    return if (result.isEmpty()) listOf(MarkdownBlock.Paragraph(rawText)) else result
 }
 
 fun isTableDelimiter(line: String): Boolean {

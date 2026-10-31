@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -60,6 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +79,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import coil.compose.AsyncImagePainter
+import coil.compose.SubcomposeAsyncImage
+import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
 import dev.borich.agydroid.R
 import dev.borich.agydroid.buffer.ArchiveEntryInfo
@@ -754,6 +759,7 @@ fun BufferPreviewDialog(
 ) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var textContent by remember { mutableStateOf<String?>(null) }
     var archiveEntries by remember { mutableStateOf<List<ArchiveEntryInfo>?>(null) }
     var isLoading by remember { mutableStateOf(true) }
@@ -853,6 +859,19 @@ fun BufferPreviewDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.copy_image), tint = colors.textMuted, modifier = Modifier.size(14.dp))
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(colors.surfaceVariant)
+                                    .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+                                    .clickable {
+                                        ImageShareSaveHelper.saveImage(context, scope, item.path, item.name)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Download, contentDescription = "сохранить", tint = colors.accent, modifier = Modifier.size(14.dp))
                             }
                         }
                         Box(

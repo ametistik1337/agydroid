@@ -45,8 +45,22 @@ data class ToolCallInfo(
     val name: String,
     val arguments: String,
     val output: String? = null,
-    val status: ToolStatus = ToolStatus.RUNNING
-)
+    val status: ToolStatus = ToolStatus.RUNNING,
+    val toolSummary: String? = null
+) {
+    val effectiveToolSummary: String?
+        get() {
+            if (!toolSummary.isNullOrBlank()) return toolSummary
+            return try {
+                val json = com.google.gson.JsonParser.parseString(arguments).asJsonObject
+                json.get("toolSummary")?.asString
+                    ?: json.get("tool_summary")?.asString
+                    ?: json.get("summary")?.asString
+            } catch (e: Exception) {
+                null
+            }
+        }
+}
 
 data class ChatMessage(
     val id: String = UUID.randomUUID().toString(),
@@ -78,6 +92,18 @@ enum class EffortLevel(val flagValue: String, val label: String, val fraction: F
     HIGH("high", "High", 1.0f)
 }
 
+fun isModelSelected(optionId: String, currentModelId: String): Boolean {
+    val cleanCurrent = currentModelId.removeSuffix("-low").removeSuffix("-medium").removeSuffix("-high")
+    val cleanOption = optionId.removeSuffix("-low").removeSuffix("-medium").removeSuffix("-high")
+    return cleanCurrent.equals(cleanOption, ignoreCase = true)
+}
+
+fun modelSupportsEffort(modelId: String): Boolean {
+    val lower = modelId.lowercase()
+    return (lower.startsWith("gemini-3.8") || (lower.contains("gemini") && lower.contains("3.8"))) &&
+            !lower.contains("claude")
+}
+
 data class GoogleAccount(
     val email: String,
     val isActive: Boolean = false,
@@ -90,12 +116,29 @@ data class GoogleAccount(
 data class AgentSession(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "New Session",
-    val model: String = "gemini-3.8-flash-high",
+    val model: String = "gemini-3.8-flash-medium",
     val effort: EffortLevel = EffortLevel.MEDIUM,
     val workspacePath: String = "/data/local/tmp",
     val conversationId: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
+)
+
+enum class SearchMatchTier {
+    TITLE,     // Priority 1: Match in session title
+    USER,      // Priority 2: Match in user prompts
+    ASSISTANT  // Priority 3: Match in assistant / model responses
+}
+
+data class SessionSearchResult(
+    val sessionId: String,
+    val sessionTitle: String,
+    val tier: SearchMatchTier,
+    val messageId: String? = null,
+    val snippet: String,
+    val matchStart: Int = -1,
+    val matchEnd: Int = -1,
+    val timestamp: Long = 0L
 )
 
 // NDJSON stream-json input protocol (antigravity --input-format stream-json)
@@ -138,6 +181,7 @@ data class StreamStepUpdate(
     @SerializedName("tool_name") val toolName: String? = null,
     @SerializedName("tool_args") val toolArgs: String? = null,
     @SerializedName("tool_output") val toolOutput: String? = null,
+    @SerializedName("tool_summary") val toolSummary: String? = null,
     @SerializedName("duration_seconds") val durationSeconds: Double? = null,
     @SerializedName("usage") val usage: StreamUsage? = null
 )

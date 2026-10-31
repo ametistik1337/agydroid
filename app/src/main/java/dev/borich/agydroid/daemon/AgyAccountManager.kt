@@ -9,13 +9,24 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.topjohnwu.superuser.Shell
 import dev.borich.agydroid.model.GoogleAccount
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 class AgyAccountManager {
 
@@ -29,16 +40,205 @@ class AgyAccountManager {
 
         const val OAUTH_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
         const val OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
-        const val OAUTH_CLIENT_ID = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com"
-        const val OAUTH_CLIENT_SECRET = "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"
-        const val OAUTH_REDIRECT_URI = "https://oauth2.googleapis.com/token"
+
+        // Official Antigravity Client ID & Secret
+        const val OAUTH_CLIENT_ID = "884354919052-36trc1jjb3tguiac32ov6cod268c5blh.apps.googleusercontent.com"
+        const val OAUTH_CLIENT_SECRET = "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"
+
+        // Backup Cloud Code Desktop Client ID & Secret
+        const val BACKUP_OAUTH_CLIENT_ID = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com"
+        const val BACKUP_OAUTH_CLIENT_SECRET = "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"
+
+        const val DEFAULT_OAUTH_PORT = 41487
+        const val OAUTH_CALLBACK_PATH = "/oauth-callback"
+        const val OAUTH_REDIRECT_URI = "http://localhost:$DEFAULT_OAUTH_PORT$OAUTH_CALLBACK_PATH"
         const val OAUTH_REDIRECT_URI_OOB = "urn:ietf:wg:oauth:2.0:oob"
         const val OAUTH_SCOPES = "https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/cclog"
 
-        fun buildOAuthUrl(redirectUri: String = OAUTH_REDIRECT_URI): String {
+        private const val DRIFT_AUTH_SUCCESS_HTML = """<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AgyDroid</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background-color: #0A0B0E;
+    color: #E8EAF0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 24px;
+  }
+  .card {
+    background: #13151A;
+    border: 1px solid #23262E;
+    border-radius: 12px;
+    padding: 36px 28px;
+    max-width: 420px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  }
+  .icon-wrap {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: #191C24;
+    border: 1px solid #7AA2F7;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 20px;
+  }
+  .icon-wrap svg {
+    width: 28px;
+    height: 28px;
+    stroke: #7AA2F7;
+    fill: none;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  h1 {
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 8px;
+    color: #E8EAF0;
+    letter-spacing: -0.02em;
+  }
+  p {
+    font-size: 14px;
+    color: #7E8594;
+    line-height: 1.5;
+    margin-bottom: 24px;
+  }
+  .badge {
+    display: inline-block;
+    background: #191C24;
+    border: 1px solid #23262E;
+    color: #7AA2F7;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 6px 14px;
+    border-radius: 6px;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="icon-wrap">
+    <svg viewBox="0 0 24 24">
+      <polyline points="20 6 9 17 4 12"></polyline>
+    </svg>
+  </div>
+  <h1>Авторизация успешна</h1>
+  <p>Токены получены. Вы можете закрыть эту вкладку и вернуться в AgyDroid.</p>
+  <div class="badge">AgyDroid OAuth 2.0</div>
+</div>
+</body>
+</html>"""
+
+        private fun createDriftAuthErrorHtml(error: String): String = """<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AgyDroid</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background-color: #0A0B0E;
+    color: #E8EAF0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 24px;
+  }
+  .card {
+    background: #13151A;
+    border: 1px solid #23262E;
+    border-radius: 12px;
+    padding: 36px 28px;
+    max-width: 420px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  }
+  .icon-wrap {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: #191C24;
+    border: 1px solid #DC4646;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 20px;
+  }
+  .icon-wrap svg {
+    width: 28px;
+    height: 28px;
+    stroke: #DC4646;
+    fill: none;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  h1 {
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 8px;
+    color: #E8EAF0;
+    letter-spacing: -0.02em;
+  }
+  p {
+    font-size: 14px;
+    color: #7E8594;
+    line-height: 1.5;
+    margin-bottom: 24px;
+  }
+  .badge {
+    display: inline-block;
+    background: #191C24;
+    border: 1px solid #23262E;
+    color: #DC4646;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 6px 14px;
+    border-radius: 6px;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="icon-wrap">
+    <svg viewBox="0 0 24 24">
+      <line x1="18" y1="6" x2="6" y2="18"></line>
+      <line x1="6" y1="6" x2="18" y2="18"></line>
+    </svg>
+  </div>
+  <h1>Ошибка авторизации</h1>
+  <p>${error.replace("<", "&lt;").replace(">", "&gt;")}</p>
+  <div class="badge">AgyDroid OAuth 2.0</div>
+</div>
+</body>
+</html>"""
+
+        fun buildOAuthUrl(
+            port: Int = DEFAULT_OAUTH_PORT,
+            redirectUri: String? = null,
+            clientId: String = OAUTH_CLIENT_ID
+        ): String {
+            val redirect = redirectUri ?: "http://localhost:$port$OAUTH_CALLBACK_PATH"
             return Uri.parse(OAUTH_AUTH_URL).buildUpon()
-                .appendQueryParameter("client_id", OAUTH_CLIENT_ID)
-                .appendQueryParameter("redirect_uri", redirectUri)
+                .appendQueryParameter("client_id", clientId)
+                .appendQueryParameter("redirect_uri", redirect)
                 .appendQueryParameter("response_type", "code")
                 .appendQueryParameter("scope", OAUTH_SCOPES)
                 .appendQueryParameter("access_type", "offline")
@@ -63,6 +263,146 @@ class AgyAccountManager {
             }
             return trimmed
         }
+    }
+
+    class OAuthLoopbackServer(
+        preferredPort: Int = DEFAULT_OAUTH_PORT
+    ) : AutoCloseable {
+        private var serverSocket: ServerSocket? = null
+        val port: Int
+        val redirectUri: String
+
+        init {
+            val (socket, boundPort) = createSocket(preferredPort)
+            serverSocket = socket
+            port = boundPort
+            redirectUri = "http://localhost:$port$OAUTH_CALLBACK_PATH"
+            Log.i(TAG, "OAuth loopback server initialized on port $port")
+        }
+
+        private fun createSocket(preferred: Int): Pair<ServerSocket, Int> {
+            return try {
+                val s = ServerSocket()
+                s.reuseAddress = true
+                s.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), preferred))
+                Pair(s, preferred)
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not bind to preferred port $preferred, falling back to dynamic port", e)
+                val s = ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"))
+                Pair(s, s.localPort)
+            }
+        }
+
+        suspend fun waitForAuthCode(timeoutMs: Long = 180_000L): Result<String> = withContext(Dispatchers.IO) {
+            val socket = serverSocket ?: return@withContext Result.failure(IllegalStateException("Server socket is closed"))
+            try {
+                socket.soTimeout = timeoutMs.toInt()
+                while (isActive && !socket.isClosed) {
+                    val client = try {
+                        socket.accept()
+                    } catch (e: SocketTimeoutException) {
+                        return@withContext Result.failure(TimeoutException("Таймаут ожидания ответа браузера"))
+                    } catch (e: SocketException) {
+                        return@withContext Result.failure(CancellationException("Сервер авторизации остановлен"))
+                    }
+
+                    client.use { cl ->
+                        val reader = BufferedReader(InputStreamReader(cl.getInputStream(), Charsets.UTF_8))
+                        val requestLine = reader.readLine() ?: return@use
+                        Log.d(TAG, "OAuth loopback received HTTP request: $requestLine")
+
+                        val parts = requestLine.split(" ")
+                        if (parts.size < 2) return@use
+
+                        val rawUrl = parts[1]
+                        val uri = Uri.parse("http://localhost$rawUrl")
+
+                        if (uri.path == OAUTH_CALLBACK_PATH) {
+                            val code = uri.getQueryParameter("code")
+                            val error = uri.getQueryParameter("error")
+                            val errorDesc = uri.getQueryParameter("error_description")
+
+                            if (!code.isNullOrBlank()) {
+                                sendHttpResponse(cl, 200, DRIFT_AUTH_SUCCESS_HTML)
+                                return@withContext Result.success(code)
+                            } else {
+                                val msg = errorDesc ?: error ?: "Авторизация отменена пользователем"
+                                sendHttpResponse(cl, 400, createDriftAuthErrorHtml(msg))
+                                return@withContext Result.failure(Exception(msg))
+                            }
+                        } else {
+                            sendHttpResponse(cl, 404, "Not Found")
+                        }
+                    }
+                }
+                Result.failure(CancellationException("Сервер авторизации остановлен"))
+            } catch (e: Exception) {
+                Result.failure(e)
+            } finally {
+                close()
+            }
+        }
+
+        private fun sendHttpResponse(socket: Socket, statusCode: Int, body: String) {
+            try {
+                val bytes = body.toByteArray(Charsets.UTF_8)
+                val statusText = if (statusCode == 200) "OK" else if (statusCode == 404) "Not Found" else "Bad Request"
+                val header = "HTTP/1.1 $statusCode $statusText\r\n" +
+                        "Content-Type: text/html; charset=utf-8\r\n" +
+                        "Content-Length: ${bytes.size}\r\n" +
+                        "Connection: close\r\n\r\n"
+                val out = socket.getOutputStream()
+                out.write(header.toByteArray(Charsets.UTF_8))
+                out.write(bytes)
+                out.flush()
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to send HTTP response", e)
+            }
+        }
+
+        override fun close() {
+            try {
+                serverSocket?.close()
+            } catch (e: Exception) {
+                // Ignore
+            }
+            serverSocket = null
+        }
+    }
+
+    class OAuthSession(
+        val port: Int,
+        val redirectUri: String,
+        val authUrl: String,
+        private val server: OAuthLoopbackServer,
+        private val accountManager: AgyAccountManager
+    ) {
+        suspend fun waitForCompletion(setAsActive: Boolean = true): Result<GoogleAccount> {
+            val codeResult = server.waitForAuthCode()
+            val code = codeResult.getOrElse { return Result.failure(it) }
+            return accountManager.exchangeOAuthCodeAndAddAccount(
+                authCodeOrToken = code,
+                redirectUri = redirectUri,
+                setAsActive = setAsActive
+            )
+        }
+
+        fun cancel() {
+            server.close()
+        }
+    }
+
+    fun createLoopbackAuthSession(preferredPort: Int = DEFAULT_OAUTH_PORT): OAuthSession {
+        val server = OAuthLoopbackServer(preferredPort)
+        val redirectUri = server.redirectUri
+        val authUrl = buildOAuthUrl(port = server.port, redirectUri = redirectUri)
+        return OAuthSession(
+            port = server.port,
+            redirectUri = redirectUri,
+            authUrl = authUrl,
+            server = server,
+            accountManager = this
+        )
     }
 
     private val gson = Gson()
@@ -269,7 +609,11 @@ class AgyAccountManager {
             if (!credentialsInput.isNullOrBlank()) {
                 val inputTrimmed = credentialsInput.trim()
                 if (!inputTrimmed.startsWith("{")) {
-                    return@withContext exchangeOAuthCodeAndAddAccount(inputTrimmed, targetEmail, setAsActive)
+                    return@withContext exchangeOAuthCodeAndAddAccount(
+                        authCodeOrToken = inputTrimmed,
+                        targetEmail = targetEmail,
+                        setAsActive = setAsActive
+                    )
                 }
 
                 try {
@@ -367,7 +711,8 @@ class AgyAccountManager {
     suspend fun exchangeOAuthCodeAndAddAccount(
         authCodeOrToken: String,
         targetEmail: String? = null,
-        setAsActive: Boolean = true
+        setAsActive: Boolean = true,
+        redirectUri: String = OAUTH_REDIRECT_URI
     ): Result<GoogleAccount> = withContext(Dispatchers.IO) {
         try {
             ensureInitialized()
@@ -384,11 +729,36 @@ class AgyAccountManager {
             val code = extractAuthCode(input)
             Log.d(TAG, "Exchanging OAuth authorization code...")
 
-            // Attempt exchange with primary redirect_uri (https://oauth2.googleapis.com/token)
-            var exchangeResult = performTokenExchange(code, OAUTH_REDIRECT_URI)
+            // Auto-detect redirectUri if input is a redirect URL
+            val effectiveRedirectUri = if (input.startsWith("http://") || input.startsWith("https://")) {
+                try {
+                    val uri = Uri.parse(input)
+                    if (uri.host == "localhost" || uri.host == "127.0.0.1") {
+                        val p = if (uri.port != -1) uri.port else DEFAULT_OAUTH_PORT
+                        "http://${uri.host}:$p${uri.path ?: OAUTH_CALLBACK_PATH}"
+                    } else {
+                        redirectUri
+                    }
+                } catch (e: Exception) {
+                    redirectUri
+                }
+            } else {
+                redirectUri
+            }
+
+            // Attempt exchange with primary Antigravity client ID & secret
+            var exchangeResult = performTokenExchange(code, effectiveRedirectUri, OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET)
+
+            // If invalid_client error, try backup Cloud Code Desktop client ID & secret
+            if (exchangeResult.isFailure && exchangeResult.exceptionOrNull()?.message?.contains("invalid_client", ignoreCase = true) == true) {
+                Log.w(TAG, "Primary Antigravity client failed, trying backup Cloud Code Desktop client...")
+                exchangeResult = performTokenExchange(code, effectiveRedirectUri, BACKUP_OAUTH_CLIENT_ID, BACKUP_OAUTH_CLIENT_SECRET)
+            }
+
+            // If redirect_uri mismatch, try OOB fallback
             if (exchangeResult.isFailure && exchangeResult.exceptionOrNull()?.message?.contains("redirect_uri", ignoreCase = true) == true) {
                 Log.w(TAG, "Primary redirect_uri failed, trying OOB fallback...")
-                exchangeResult = performTokenExchange(code, OAUTH_REDIRECT_URI_OOB)
+                exchangeResult = performTokenExchange(code, OAUTH_REDIRECT_URI_OOB, OAUTH_CLIENT_ID, OAUTH_CLIENT_SECRET)
             }
 
             val tokenJsonStr = exchangeResult.getOrThrow()
@@ -420,11 +790,16 @@ class AgyAccountManager {
         }
     }
 
-    private fun performTokenExchange(code: String, redirectUri: String): Result<String> {
+    private fun performTokenExchange(
+        code: String,
+        redirectUri: String,
+        clientId: String = OAUTH_CLIENT_ID,
+        clientSecret: String = OAUTH_CLIENT_SECRET
+    ): Result<String> {
         return try {
             val body = FormBody.Builder()
-                .add("client_id", OAUTH_CLIENT_ID)
-                .add("client_secret", OAUTH_CLIENT_SECRET)
+                .add("client_id", clientId)
+                .add("client_secret", clientSecret)
                 .add("code", code)
                 .add("grant_type", "authorization_code")
                 .add("redirect_uri", redirectUri)

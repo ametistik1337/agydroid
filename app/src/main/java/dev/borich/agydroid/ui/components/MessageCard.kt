@@ -5,12 +5,15 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
@@ -33,24 +36,29 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.borich.agydroid.R
+import dev.borich.agydroid.model.BufferFileType
 import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.model.ChatMessage
 import dev.borich.agydroid.model.MessageRole
@@ -64,6 +72,7 @@ fun MessageCard(
     onOpenBufferItemExternal: (BufferItem) -> Unit = {},
     onShareBufferItem: (BufferItem) -> Unit = {},
     onEditPrompt: ((String) -> Unit)? = null,
+    onRequestRewind: ((ChatMessage) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalAppColors.current
@@ -71,13 +80,42 @@ fun MessageCard(
     val isUser = message.role == MessageRole.USER
     val attachments = message.safeAttachments
     val toolCalls = message.safeToolCalls
+    var previewImage by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     if (isUser) {
-        // User Message: Drift Shell minimalist right-aligned bubble
+        // User Message: Drift Shell minimalist right-aligned bubble with tactile spring entrance
+        val isRecent = remember(message.id) { (System.currentTimeMillis() - message.timestamp) < 2500L }
+        var hasAnimated by rememberSaveable(message.id) { mutableStateOf(!isRecent) }
+        val animProgress = remember { Animatable(if (hasAnimated) 1f else 0f) }
+
+        LaunchedEffect(message.id) {
+            if (!hasAnimated) {
+                animProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
+                hasAnimated = true
+            }
+        }
+
+        val density = LocalDensity.current
+        val offsetYPx = with(density) { 24.dp.toPx() }
+
         Row(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(vertical = 4.dp),
+                .padding(vertical = 4.dp)
+                .graphicsLayer {
+                    val progress = animProgress.value
+                    alpha = progress.coerceIn(0f, 1f)
+                    val currentScale = 0.96f + (0.04f * progress)
+                    scaleX = currentScale
+                    scaleY = currentScale
+                    translationY = (1f - progress) * offsetYPx
+                },
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.Top
         ) {
@@ -90,7 +128,13 @@ fun MessageCard(
                     attachments.forEach { item ->
                         BufferItemCard(
                             item = item,
-                            onClickPreview = onClickBufferItem,
+                            onClickPreview = { clicked ->
+                                if (clicked.fileType == BufferFileType.IMAGE) {
+                                    previewImage = Pair(clicked.path, clicked.name)
+                                } else {
+                                    onClickBufferItem(clicked)
+                                }
+                            },
                             onOpenExternal = onOpenBufferItemExternal,
                             onShare = onShareBufferItem,
                             modifier = Modifier.padding(bottom = 6.dp)
@@ -122,28 +166,32 @@ fun MessageCard(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Pencil Button: Copies to input bar without rolling back/deleting chat
+                        // Pencil Button: Requests rewind & edit with confirmation dialog
                         Box(
                             modifier = Modifier
                                 .size(24.dp)
                                 .clip(RoundedCornerShape(5.dp))
                                 .background(colors.surfaceVariant)
                                 .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                                .clickable {
-                                    onEditPrompt?.invoke(message.content)
-                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    clipboard.setPrimaryClip(ClipData.newPlainText("prompt", message.content))
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.prompt_copied_to_edit),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                .tactileClickable(pressedScale = 0.95f) {
+                                    if (onRequestRewind != null) {
+                                        onRequestRewind(message)
+                                    } else {
+                                        onEditPrompt?.invoke(message.content)
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("prompt", message.content))
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.prompt_copied_to_edit),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
                                 },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Edit,
-                                contentDescription = stringResource(R.string.edit_prompt),
+                                contentDescription = stringResource(R.string.edit_and_rewind),
                                 tint = colors.textMuted,
                                 modifier = Modifier.size(13.dp)
                             )
@@ -158,7 +206,7 @@ fun MessageCard(
                                 .clip(RoundedCornerShape(5.dp))
                                 .background(colors.surfaceVariant)
                                 .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                            .clickable {
+                                .tactileClickable(pressedScale = 0.95f) {
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     clipboard.setPrimaryClip(ClipData.newPlainText("message", message.content))
                                     Toast.makeText(
@@ -181,7 +229,7 @@ fun MessageCard(
             }
         }
     } else {
-        // Assistant Message: Clean Drift Shell layout with smooth fade/slide streaming
+        // Assistant Message: Clean Drift Shell layout with fast spring entrance
         var isVisible by rememberSaveable(message.id) { mutableStateOf(false) }
         LaunchedEffect(message.id) {
             isVisible = true
@@ -190,9 +238,15 @@ fun MessageCard(
         AnimatedVisibility(
             visible = isVisible,
             enter = fadeIn(
-                animationSpec = tween(durationMillis = 300, easing = LinearOutSlowInEasing)
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
             ) + slideInVertically(
-                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
                 initialOffsetY = { fullHeight -> fullHeight / 8 }
             )
         ) {
@@ -260,7 +314,12 @@ fun MessageCard(
                                     )
                                 }
                             } else {
-                                MarkdownContent(content = message.content)
+                                MarkdownContent(
+                                    content = message.content,
+                                    onImageClick = { src, alt ->
+                                        previewImage = Pair(src, alt)
+                                    }
+                                )
                             }
                         }
                     }
@@ -274,13 +333,37 @@ fun MessageCard(
                             horizontalArrangement = Arrangement.Start,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            // Undo / Rewind Button: Triggers rewind confirmation dialog
+                            if (onRequestRewind != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(colors.surfaceVariant)
+                                        .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+                                        .tactileClickable(pressedScale = 0.95f) {
+                                            onRequestRewind(message)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Undo,
+                                        contentDescription = stringResource(R.string.rewind_to_here),
+                                        tint = colors.textMuted,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+
                             Box(
                                 modifier = Modifier
                                     .size(24.dp)
                                     .clip(RoundedCornerShape(5.dp))
                                     .background(colors.surfaceVariant)
                                     .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                                    .clickable {
+                                    .tactileClickable(pressedScale = 0.95f) {
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                         clipboard.setPrimaryClip(ClipData.newPlainText("assistant message", message.content))
                                         Toast.makeText(
@@ -307,7 +390,13 @@ fun MessageCard(
                         attachments.forEach { item ->
                             BufferItemCard(
                                 item = item,
-                                onClickPreview = onClickBufferItem,
+                                onClickPreview = { clicked ->
+                                    if (clicked.fileType == BufferFileType.IMAGE) {
+                                        previewImage = Pair(clicked.path, clicked.name)
+                                    } else {
+                                        onClickBufferItem(clicked)
+                                    }
+                                },
                                 onOpenExternal = onOpenBufferItemExternal,
                                 onShare = onShareBufferItem,
                                 modifier = Modifier.padding(bottom = 6.dp)
@@ -317,5 +406,13 @@ fun MessageCard(
                 }
             }
         }
+    }
+
+    previewImage?.let { (src, alt) ->
+        FullScreenImageDialog(
+            source = src,
+            alt = alt,
+            onDismiss = { previewImage = null }
+        )
     }
 }
