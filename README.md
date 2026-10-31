@@ -1,48 +1,97 @@
-# agydroid
+# AgyDroid — Нативный агентский интерфейс Antigravity для Android
 
-**agydroid** — автономный агентский интерфейс и среда выполнения Antigravity CLI для Android с расширенными правами Root (KernelSU / Magisk).
+**AgyDroid** — автономный агентский клиент и среда выполнения инженерного AI-ассистента для ОС Android с прямой интеграцией системного Root (KernelSU / Magisk / APatch).
 
----
-
-## 1. Текущий статус и архитектурные решения
-
-### Целевое устройство (проверено через `hoax`):
-* **Device:** Google Pixel 10a (`stallion`)
-* **OS:** Android 17 (Linux 6.1.157-android14-11, aarch64)
-* **Root Provider:** KernelSU Next (`ksunext`, `u:r:ksu:s0`, root uid=0)
-* **Storage:** 189GB доступно
-* **Текущий статус бинарника:** `antigravity-arm64` (v1.4.8) успешно залит в `/data/local/tmp/antigravity` и протестирован под root через glibc runner (`1.4.8` OK).
+Проект сочетает передовую дизайн-систему **Kinetix UI** (терминальный минимализм, 120–165 Гц физика пружин, Monet) с легковесным нативным клиентом к Google Cloud Code SSE API, выполняя полный агентский цикл прямо на смартфоне без сторонних тяжелых бинарников или эмуляторов.
 
 ---
 
-## 2. Варианты интеграции бинарника и протокола
+## Архитектура и стек
 
-1. **Режим встроенного демона (Embedded Daemon / IPC):**
-   * Приложение запускает `antigravity-arm64` в фоновом Foreground Service с root-правами (`su`).
-   * Обмен данными: Bidirectional streaming NDJSON через stdin/stdout (`--input-format stream-json --output-format stream-json --dangerously-skip-permissions`).
-   * Плюсы: 100% поддержка всех возможностей Antigravity (инструменты, сабагенты, скиллы, генерация кода, потоковый вывод, ретраи, авторефреш OAuth токенов).
-   * Инструменты агента получают прямой доступ к shell root телефона.
+### 1. Пользовательский интерфейс (UI / UX)
+- **Jetpack Compose + Material 3**: Современная декларативная верстка.
+- **Дизайн-система Kinetix UI (`kinetix-ds`)**:
+  - Палитра **Pal** на глубоком графитовом базисе (`#0A0B0E`, `#13151A`, `#191C24`).
+  - **Защищенный семантический токен модели**: Янтарный `#F59E0B` (Amber-500) для статуса агента, квот и уровня мышления (effort). Никогда не искажается системным Monet.
+  - **Monet Dynamic Theming (Android 12+)**: Плавное согласование вторичных акцентов с палитрой системы с затемнением фонов (Floor Darkening).
+  - **Физика пружин ODE 2-го порядка**: Пресеты `expressive`, `snappy`, `bouncy`, `highlight`, исключающие фиксированные кривые Безье.
+  - **4-фазный тактильный отклик**: Прессование (0.96 scale), хаптик-тик, упругий отскок, оптическая вспышка.
+  - **Субпиксельная точность 1 px** со сдвигом 0.5 px.
 
-2. **Режим прямого API-клиента (Reverse-Engineered Google Backend):**
-   * Прямое обращение к `https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse` по Protobuf / SSE.
-   * OAuth2 токены из `oauth_creds.json`.
-   * Плюсы: Минимальный вес APK (не требуется тащить 200MB бинарник).
-   * Минусы: Необходимость полностью реализовать агентский цикл (tool use execution loop, permissions, context manager).
+### 2. Сетевое ядро и протокол (Reverse-Engineered SSE)
+- **AgyCloudCodeClient**: Прямой протокол SSE к `daily-cloudcode-pa.googleapis.com` (`v1internal:streamGenerateContent?alt=sse`).
+- **Синхронизация квот**: Парсинг лимитов через `retrieveUserQuotaSummary` (раздельный учет 5-часовых и недельных квот для Gemini и 3P-моделей).
+- **Динамический каталог моделей**: `fetchAvailableModels` (`gemini-3.8-flash`, `gemini-3.8-pro`, `claude-3-7-sonnet`, `gemini-4-argon`).
+- **Нулевой лишний вес**: APK весит менее 25 МБ вместо 250+ МБ (без необходимости тащить десктопный бинарник antigravity).
 
-3. **Рекомендуемый гибридный подход:**
-   * Основной стек: **Kotlin + Jetpack Compose** (Material You / Dynamic Theme).
-   * Фоновый сервис держит процесс `agy` под Root, стримит события в UI через Kotlin Flow / Coroutines.
-   * Root-права позволяют агенту выполнять любые системные команды, автоматизировать действия через ADB/input, анализировать логи и файлы системы.
+### 3. Агентский движок (NativeAgentEngine)
+- **Автономный ReAct цикл**: Модель генерирует `tool_calls`, приложение исполняет их и отправляет результаты обратно в модель.
+- **Встроенные инструменты**:
+  - `run_command`: Выполнение команд Linux через `su` / `sh` с захватом вывода.
+  - `read_file`: Чтение файлов устройства с поддержкой бинарных данных и base64.
+  - `write_file`: Запись и точечная правка файлов.
+  - `list_dir`: Навигация по файловой системе Android.
+  - `generate_image`: Генерация и инлайн-превью изображений.
+- **Поддержка MCP (Model Context Protocol)**:
+  - `NativeMobileMcpServer`: Встроенный MCP (управление устройством, буфер обмена, пакеты).
+  - `StdioRootMcpTransport`: Внешние MCP-серверы в shell под root.
+  - `SseMcpTransport`: Удаленные MCP-серверы по протоколу Server-Sent Events.
+- **Компакция контекста (`CompactionEngine`)**: Автоматическая и ручная компакция сессии при приближении к лимиту токенов (порог 750k из 1M).
+
+### 4. Мультиаккаунтность и безопасность
+- **Локальный OAuth2 сервер**: Встроенный HTTP loopback (порт 41487) для чистой авторизации через браузер без передачи учетных данных сторонним сервисам.
+- **Хранение аккаунтов**: Изолированное хранение токенов в защищенной директории приложения с мгновенным переключением активного профиля.
+
+### 5. Root-инфраструктура
+- **RootShellManager (libsu)**: Определение и работа с KernelSU, KernelSU Next, APatch, Magisk.
+- **Mount Master Namespace**: Поддержка глобального пространства монтирования для беспрепятственного доступа к `/data/data`, модулям KSU и системным разделам.
 
 ---
 
-## 3. Структура проекта
+## Сборка и установка
+
+### Требования
+- Android Studio Ladybug / Meerkat или CLI Gradle
+- JDK 17+
+- Android SDK (API 34, compileSdk 34)
+- Устройство или эмулятор с Android 8.0+ (рекомендуется Android 12+ с Root KernelSU / Magisk)
+
+### Сборка Debug APK
+```bash
+./gradlew assembleDebug
+```
+Готовый APK: `app/build/outputs/apk/debug/app-debug.apk`
+
+### Установка на подключенное устройство
+```bash
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+---
+
+## Структура репозитория
 
 ```
 agydroid/
-├── bin/
-│   └── antigravity-arm64      # Официальный ELF binary v1.4.8 (Google aarch64)
-├── app/                       # Android App (Kotlin + Compose)
-├── tools/                     # Скрипты деплоя, тестов и реверса
-└── docs/                      # Протокол, схемы запросов, заметки
+├── app/
+│   └── src/main/
+│       ├── assets/gemini/        # Базовые правила, MCP конфигурация и скиллы
+│       │   ├── rules/            # ADHD, Karpathy, Communication, Project Memory
+│       │   └── skills/           # Скиллы агента (kinetix-ui)
+│       ├── java/dev/borich/agydroid/
+│       │   ├── daemon/           # Агентский движок, SSE клиент, аккаунт-менеджер
+│       │   ├── mcp/              # Реализация Model Context Protocol
+│       │   ├── root/             # Менеджер root-шелла (libsu, ksu, magisk)
+│       │   ├── ui/               # Jetpack Compose экраны, темы и Kinetix UI
+│       │   └── viewmodel/        # ChatViewModel и управление состоянием
+│       └── res/                  # Ресурсы, векторы, строки
+├── skills/                       # Каталог скиллов (kinetix-ui)
+├── docs/                         # Архитектурная документация и заметки
+├── GEMINI.md                     # Инженерное руководство для AI-ассистентов
+└── README.md                     # Главная страница проекта
 ```
+
+---
+
+## Безопасность
+Проект предназначен для автономной разработки и системного администрирования на мобильных устройствах. Учетные данные Google Cloud хранятся исключительно локально на вашем устройстве.

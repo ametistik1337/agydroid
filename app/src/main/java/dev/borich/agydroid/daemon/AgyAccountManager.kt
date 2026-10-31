@@ -42,8 +42,8 @@ class AgyAccountManager {
         const val ACTIVE_SECRET_PATH = "$BASE_DIR/secret.json"
         const val ACTIVE_OAUTH_PATH = "$BASE_DIR/oauth_creds.json"
         const val QUOTAS_CACHE_FILE = "$BASE_DIR/account_quotas.json"
-        const val HOST_OAUTH_PATH = "/home/ametist1337/.gemini/oauth_creds.json"
-        const val HOST_ACCOUNTS_PATH = "/home/ametist1337/.gemini/google_accounts.json"
+        const val HOST_OAUTH_PATH = "/sdcard/.gemini/oauth_creds.json"
+        const val HOST_ACCOUNTS_PATH = "/sdcard/.gemini/google_accounts.json"
 
         const val OAUTH_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
         const val OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"

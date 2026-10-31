@@ -277,6 +277,30 @@ You have native tool execution capabilities on the device:
                 } catch (e: Exception) {
                     Log.d(TAG, "assets/gemini/rules not accessible: ${e.message}")
                 }
+
+                // Load bundled skills from assets/gemini/skills/ if present
+                try {
+                    val skillDirs = assets.list("gemini/skills") ?: emptyArray()
+                    for (sd in skillDirs) {
+                        try {
+                            val subFiles = assets.list("gemini/skills/$sd") ?: emptyArray()
+                            if (subFiles.contains("SKILL.md")) {
+                                assets.open("gemini/skills/$sd/SKILL.md").bufferedReader().use { reader ->
+                                    val skillContent = reader.readText().trim()
+                                    if (skillContent.isNotEmpty()) {
+                                        sb.append("\n\n<skill name=\"$sd\">\n")
+                                        sb.append(skillContent)
+                                        sb.append("\n</skill>")
+                                    }
+                                }
+                            }
+                        } catch (e: Exception) {
+                            // ignore single skill read failure
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.d(TAG, "assets/gemini/skills not accessible: ${e.message}")
+                }
             } catch (e: Exception) {
                 Log.d(TAG, "AgyApplication instance not ready for assets: ${e.message}")
             }
