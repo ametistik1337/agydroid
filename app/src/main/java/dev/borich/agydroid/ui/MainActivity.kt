@@ -981,6 +981,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                     pendingAttachments = uiState.pendingAttachments,
                     inputText = promptInputText,
                     inputHistory = uiState.inputHistory,
+                    sessionId = uiState.currentSessionId ?: "",
                     onInputTextChange = { promptInputText = it },
                     onAttachClick = { showAttachmentSheet = true },
                     onRemoveAttachment = { item -> viewModel.removePendingAttachment(item) },

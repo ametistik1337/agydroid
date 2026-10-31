@@ -2,6 +2,8 @@ package dev.borich.agydroid
 
 import dev.borich.agydroid.model.BufferFileType
 import dev.borich.agydroid.model.BufferItem
+import dev.borich.agydroid.model.ChatMessage
+import dev.borich.agydroid.model.MessageRole
 import dev.borich.agydroid.model.ToolCallInfo
 import dev.borich.agydroid.model.ToolStatus
 import dev.borich.agydroid.settings.VerbosityLevel
@@ -222,5 +224,29 @@ class VerbosityAndQueueUnitTest {
         assertTrue(shouldQueue("QUEUE"))
         assertTrue(!shouldQueue("send-immediately"))
         assertTrue(!shouldQueue("interrupt"))
+    }
+
+    @Test
+    fun testExtractSessionInputHistoryStrictlyPerChat() {
+        val messages = listOf(
+            ChatMessage(id = "1", role = MessageRole.USER, content = "Первый запрос"),
+            ChatMessage(id = "2", role = MessageRole.ASSISTANT, content = "Ответ 1"),
+            ChatMessage(id = "3", role = MessageRole.USER, content = "Второй запрос"),
+            ChatMessage(id = "4", role = MessageRole.SYSTEM, content = "Лог системы"),
+            ChatMessage(id = "5", role = MessageRole.USER, content = "Третий запрос"),
+            ChatMessage(id = "6", role = MessageRole.USER, content = "Второй запрос") // повтор
+        )
+
+        val history = ChatViewModel.extractSessionInputHistory(messages)
+
+        // Должно вернуть сообщения пользователя в обратном порядке (последние первыми) без дубликатов
+        assertEquals(3, history.size)
+        assertEquals("Второй запрос", history[0]) // самый свежий
+        assertEquals("Третий запрос", history[1])
+        assertEquals("Первый запрос", history[2])
+
+        // Пустая сессия дает пустую историю
+        val emptyHistory = ChatViewModel.extractSessionInputHistory(emptyList())
+        assertTrue(emptyHistory.isEmpty())
     }
 }

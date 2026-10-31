@@ -231,16 +231,10 @@ class ChatViewModel @JvmOverloads constructor(
 
     private suspend fun loadSessions() {
         val savedSessions = sessionRepository.listSessions()
-        val allHistory = savedSessions.flatMap { s ->
-            sessionRepository.getMessages(s.id)
-        }.filter { it.role == MessageRole.USER && it.content.isNotBlank() }
-         .map { it.content.trim() }
-         .distinct()
-         .take(100)
-
         if (savedSessions.isNotEmpty()) {
             val activeSession = savedSessions.first()
             val messages = sessionRepository.getMessages(activeSession.id)
+            val sessionHistory = extractSessionInputHistory(messages)
             val isModelValid = AgyProcessManager.FALLBACK_MODELS.any { isModelSelected(it.id, activeSession.model) }
             val effectiveModel = if (isModelValid) activeSession.model else "gemini-3.8-flash-${activeSession.effort.flagValue}"
             val activeWorkspace = activeSession.workspacePath.ifBlank { settingsManager.defaultWorkspace }
@@ -249,7 +243,7 @@ class ChatViewModel @JvmOverloads constructor(
                     sessions = savedSessions,
                     currentSessionId = activeSession.id,
                     currentWorkspacePath = activeWorkspace,
-                    inputHistory = allHistory,
+                    inputHistory = sessionHistory,
                     selectedModel = effectiveModel,
                     selectedEffort = activeSession.effort,
                     executionMode = activeSession.executionMode,
@@ -274,7 +268,7 @@ class ChatViewModel @JvmOverloads constructor(
                     sessions = listOf(initialSession),
                     currentSessionId = initialSession.id,
                     currentWorkspacePath = initialSession.workspacePath,
-                    inputHistory = allHistory,
+                    inputHistory = emptyList(),
                     messages = emptyList()
                 )
             }
@@ -669,6 +663,7 @@ class ChatViewModel @JvmOverloads constructor(
                     selectedEffort = newSession.effort,
                     executionMode = newSession.executionMode,
                     messages = emptyList(),
+                    inputHistory = emptyList(),
                     promptTokenCount = 0L,
                     candidateTokens = 0L,
                     totalTokenCount = 0L,
@@ -684,6 +679,7 @@ class ChatViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val session = _uiState.value.sessions.find { it.id == sessionId } ?: return@launch
             val messages = sessionRepository.getMessages(sessionId)
+            val sessionHistory = extractSessionInputHistory(messages)
             val ws = session.workspacePath.ifBlank { settingsManager.defaultWorkspace }
             _uiState.update {
                 it.copy(
@@ -693,6 +689,7 @@ class ChatViewModel @JvmOverloads constructor(
                     selectedEffort = session.effort,
                     executionMode = session.executionMode,
                     messages = messages,
+                    inputHistory = sessionHistory,
                     promptTokenCount = session.promptTokens,
                     candidateTokens = session.candidateTokens,
                     totalTokenCount = session.totalTokens,
@@ -721,6 +718,7 @@ class ChatViewModel @JvmOverloads constructor(
                         selectedModel = fresh.model,
                         selectedEffort = fresh.effort,
                         messages = emptyList(),
+                        inputHistory = emptyList(),
                         promptTokenCount = 0L,
                         candidateTokens = 0L,
                         totalTokenCount = 0L,
@@ -730,6 +728,7 @@ class ChatViewModel @JvmOverloads constructor(
             } else {
                 val nextSession = sessions.first()
                 val messages = sessionRepository.getMessages(nextSession.id)
+                val sessionHistory = extractSessionInputHistory(messages)
                 _uiState.update {
                     it.copy(
                         sessions = sessions,
@@ -737,6 +736,7 @@ class ChatViewModel @JvmOverloads constructor(
                         selectedModel = nextSession.model,
                         selectedEffort = nextSession.effort,
                         messages = messages,
+                        inputHistory = sessionHistory,
                         promptTokenCount = nextSession.promptTokens,
                         candidateTokens = nextSession.candidateTokens,
                         totalTokenCount = nextSession.totalTokens,
@@ -775,12 +775,14 @@ class ChatViewModel @JvmOverloads constructor(
             if (result.sessionId != _uiState.value.currentSessionId) {
                 val session = _uiState.value.sessions.find { it.id == result.sessionId }
                 val messages = sessionRepository.getMessages(result.sessionId)
+                val sessionHistory = extractSessionInputHistory(messages)
                 _uiState.update {
                     it.copy(
                         currentSessionId = result.sessionId,
                         selectedModel = session?.model ?: it.selectedModel,
                         selectedEffort = session?.effort ?: it.selectedEffort,
                         messages = messages,
+                        inputHistory = sessionHistory,
                         targetScrollMessageId = result.messageId,
                         highlightedMessageId = result.messageId
                     )
@@ -1000,6 +1002,7 @@ class ChatViewModel @JvmOverloads constructor(
                 state.copy(
                     sessions = state.sessions.map { if (it.id == currentId) updatedSession else it },
                     messages = emptyList(),
+                    inputHistory = emptyList(),
                     sessionTurns = 0,
                     errorBanner = null,
                     patchingBanner = null,
@@ -1810,10 +1813,12 @@ class ChatViewModel @JvmOverloads constructor(
         val curId = _uiState.value.currentSessionId
         val currentSession = _uiState.value.sessions.find { it.id == curId }
         val updatedSession = currentSession?.copy(updatedAt = System.currentTimeMillis())
+        val truncatedHistory = extractSessionInputHistory(truncatedMessages)
 
         _uiState.update { state ->
             state.copy(
                 messages = truncatedMessages,
+                inputHistory = truncatedHistory,
                 sessions = if (curId != null && updatedSession != null) {
                     state.sessions.map { s -> if (s.id == curId) updatedSession else s }
                 } else state.sessions,
@@ -1836,5 +1841,16 @@ class ChatViewModel @JvmOverloads constructor(
         super.onCleared()
         approvalGate.clear()
         processManager.shutdownMcp()
+    }
+
+    companion object {
+        fun extractSessionInputHistory(messages: List<ChatMessage>): List<String> {
+            return messages
+                .filter { it.role == MessageRole.USER && it.content.isNotBlank() }
+                .map { it.content.trim() }
+                .asReversed()
+                .distinct()
+                .take(100)
+        }
     }
 }
