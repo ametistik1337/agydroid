@@ -18,7 +18,8 @@ import kotlinx.coroutines.withContext
  * прямое подключение к Cloud Code SSE API, агентский цикл и исполнение shell-команд через libsu.
  */
 class AgyProcessManager(
-    private val cloudClient: AgyCloudCodeClient = AgyCloudCodeClient(),
+    val accountManager: AgyAccountManager = AgyAccountManager(),
+    val cloudClient: AgyCloudCodeClient = AgyCloudCodeClient(accountManager),
     private val agentEngine: NativeAgentEngine = NativeAgentEngine(cloudClient)
 ) {
 
@@ -145,6 +146,19 @@ class AgyProcessManager(
         if (!conversationId.isNullOrEmpty()) {
             agentEngine.clearConversation(conversationId)
         }
+    }
+
+    suspend fun generateTitle(prompt: String): String? = withContext(Dispatchers.IO) {
+        try {
+            cloudClient.generateConversationTitle(prompt)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error generating title via specialized model", e)
+            null
+        }
+    }
+
+    suspend fun retrieveUserQuota(): Pair<String, String> = withContext(Dispatchers.IO) {
+        cloudClient.retrieveUserQuota()
     }
 
     fun streamPrompt(

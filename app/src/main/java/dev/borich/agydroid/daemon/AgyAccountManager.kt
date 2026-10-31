@@ -447,6 +447,35 @@ class AgyAccountManager {
             .build()
     }
 
+    private val accountQuotas = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+
+    fun updateAccountQuota(email: String, gemini: String, nonGemini: String) {
+        accountQuotas[email] = Pair(gemini, nonGemini)
+    }
+
+    fun getAccountQuota(email: String): Pair<String, String>? {
+        return accountQuotas[email]
+    }
+
+    suspend fun switchToNextAccount(): GoogleAccount? = withContext(Dispatchers.IO) {
+        ensureInitialized()
+        val all = getAccounts().filter { it.hasCredentials }
+        if (all.size <= 1) {
+            Log.w(TAG, "Cannot switch to next account: only ${all.size} account(s) configured")
+            return@withContext null
+        }
+
+        val activeIdx = all.indexOfFirst { it.isActive }
+        val nextIdx = if (activeIdx >= 0) (activeIdx + 1) % all.size else 0
+        val target = all[nextIdx]
+
+        Log.i(TAG, "Rotating account from ${all.getOrNull(activeIdx)?.email} to ${target.email}")
+        val success = switchAccount(target.email)
+        if (success) {
+            target.copy(isActive = true)
+        } else null
+    }
+
     suspend fun getAccounts(): List<GoogleAccount> = withContext(Dispatchers.IO) {
         try {
             ensureInitialized()
@@ -463,13 +492,14 @@ class AgyAccountManager {
             // 1. Add active if present
             if (!activeEmail.isNullOrBlank()) {
                 val hasCreds = hasCredentialsFor(activeEmail)
+                val cached = accountQuotas[activeEmail]
                 resultList.add(
                     GoogleAccount(
                         email = activeEmail,
                         isActive = true,
                         hasCredentials = hasCreds,
-                        geminiQuota = if (hasCreds) "100%" else "—",
-                        nonGeminiQuota = if (hasCreds) "100%" else "—"
+                        geminiQuota = cached?.first ?: if (hasCreds) "100%" else "—",
+                        nonGeminiQuota = cached?.second ?: if (hasCreds) "100%" else "—"
                     )
                 )
                 seenEmails.add(activeEmail)
@@ -491,13 +521,14 @@ class AgyAccountManager {
 
                 if (email.isNotEmpty() && !seenEmails.contains(email)) {
                     val hasCreds = hasCredentialsFor(email)
+                    val cached = accountQuotas[email]
                     resultList.add(
                         GoogleAccount(
                             email = email,
                             isActive = false,
                             hasCredentials = hasCreds,
-                            geminiQuota = if (hasCreds) "100%" else "—",
-                            nonGeminiQuota = if (hasCreds) "100%" else "—"
+                            geminiQuota = cached?.first ?: if (hasCreds) "100%" else "—",
+                            nonGeminiQuota = cached?.second ?: if (hasCreds) "100%" else "—"
                         )
                     )
                     seenEmails.add(email)
@@ -510,13 +541,14 @@ class AgyAccountManager {
                 val email = dirName.trim()
                 if (email.contains("@") && !seenEmails.contains(email)) {
                     val hasCreds = hasCredentialsFor(email)
+                    val cached = accountQuotas[email]
                     resultList.add(
                         GoogleAccount(
                             email = email,
                             isActive = false,
                             hasCredentials = hasCreds,
-                            geminiQuota = if (hasCreds) "100%" else "—",
-                            nonGeminiQuota = if (hasCreds) "100%" else "—"
+                            geminiQuota = cached?.first ?: if (hasCreds) "100%" else "—",
+                            nonGeminiQuota = cached?.second ?: if (hasCreds) "100%" else "—"
                         )
                     )
                     seenEmails.add(email)

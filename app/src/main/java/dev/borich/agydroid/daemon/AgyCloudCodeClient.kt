@@ -111,6 +111,10 @@ class AgyCloudCodeClient(
     @Volatile
     private var cachedAccessToken: String? = null
 
+    @Volatile
+    var activeTitleModel: String? = null
+        private set
+
     /**
      * Получить валидный access token с автоматическим обновлением через refresh token.
      */
@@ -370,6 +374,12 @@ class AgyCloudCodeClient(
                         agentModelSorts.add(el.asString.trim())
                     }
                 }
+                if (root.has("commandModelIds") && root.get("commandModelIds").isJsonArray) {
+                    val cmdArr = root.getAsJsonArray("commandModelIds")
+                    if (cmdArr.size() > 0) {
+                        activeTitleModel = cmdArr[0].asString.trim()
+                    }
+                }
                 val allowedBases = agentModelSorts.map { sortId ->
                     sortId.removeSuffix("-high").removeSuffix("-medium").removeSuffix("-low")
                 }.toSet()
@@ -554,12 +564,108 @@ class AgyCloudCodeClient(
                         }
                     }
                 }
+                val activeEmail = accountManager.getActiveEmail()
+                if (!activeEmail.isNullOrBlank()) {
+                    accountManager.updateAccountQuota(activeEmail, geminiPct, nonGeminiPct)
+                }
                 Pair(geminiPct, nonGeminiPct)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to retrieve quota", e)
             Pair("—", "—")
         }
+    }
+
+    /**
+     * Генерация семантического заголовка чата с помощью специальной легковесной модели
+     * (command model из Cloud Code API или gemini-3.8-flash-low / gemini-flash-lite).
+     */
+    suspend fun generateConversationTitle(userPrompt: String): String? = withContext(Dispatchers.IO) {
+        val token = getValidAccessToken() ?: return@withContext null
+
+        // 1. Попытка вызвать официальный эндпоинт Cloud Code remote:generateConversationTitle
+        try {
+            val titleEndpoint = "$BASE_URL/v1internal/remote:generateConversationTitle"
+            val reqBody = JsonObject().apply {
+                addProperty("prompt", userPrompt)
+            }
+            val req = Request.Builder()
+                .url(titleEndpoint)
+                .addHeader("Authorization", "Bearer $token")
+                .addHeader("Content-Type", "application/json")
+                .addHeader("User-Agent", USER_AGENT)
+                .post(gson.toJson(reqBody).toRequestBody("application/json".toMediaType()))
+                .build()
+
+            httpClient.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val body = resp.body?.string()
+                    if (!body.isNullOrBlank()) {
+                        val root = JsonParser.parseString(body).asJsonObject
+                        if (root.has("title")) {
+                            val title = root.get("title").asString.trim()
+                            if (title.isNotEmpty()) return@withContext cleanTitle(title)
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.d(TAG, "remote:generateConversationTitle endpoint unreachable, using specialized title model", e)
+        }
+
+        // 2. Генерация через специализированную легковесную модель
+        val titleModel = activeTitleModel ?: "gemini-3.8-flash-low"
+        val systemPrompt = "You are an expert conversation title generator. Output ONLY a concise, natural, and descriptive title (3-5 words, max 40 characters) summarizing the user's intent. Do NOT use quotation marks, emojis, or markdown. Output in the exact same language as the user query."
+
+        val userPart = JsonObject().apply {
+            addProperty("text", userPrompt.take(1200))
+        }
+        val userContent = JsonObject().apply {
+            addProperty("role", "user")
+            val parts = JsonArray()
+            parts.add(userPart)
+            add("parts", parts)
+        }
+
+        val sb = StringBuilder()
+        try {
+            streamGenerateContent(
+                model = titleModel,
+                contents = listOf(userContent),
+                systemInstruction = systemPrompt
+            ).collect { event ->
+                if (event is SseEvent.TextDelta) {
+                    sb.append(event.text)
+                }
+            }
+            val result = sb.toString().trim()
+            if (result.isNotEmpty()) {
+                return@withContext cleanTitle(result)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Specialized title model generation failed", e)
+        }
+
+        null
+    }
+
+    private fun cleanTitle(raw: String): String {
+        return raw.lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.isNotBlank() }
+            ?.replace("\"", "")
+            ?.replace("'", "")
+            ?.replace("«", "")
+            ?.replace("»", "")
+            ?.replace("**", "")
+            ?.replace("*", "")
+            ?.replace("`", "")
+            ?.removePrefix("Title:")
+            ?.removePrefix("title:")
+            ?.removePrefix("Заголовок:")
+            ?.removePrefix("Тема:")
+            ?.trim()
+            ?.take(40) ?: raw.take(40)
     }
 
     /**

@@ -3,6 +3,7 @@ package dev.borich.agydroid.viewmodel
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.borich.agydroid.AgyApplication
@@ -67,8 +68,8 @@ data class ChatUiState(
 
 class ChatViewModel @JvmOverloads constructor(
     application: Application,
-    private val processManager: AgyProcessManager = AgyProcessManager(),
     private val accountManager: AgyAccountManager = AgyAccountManager(),
+    private val processManager: AgyProcessManager = AgyProcessManager(accountManager),
     private val sessionRepository: SessionRepository = SessionRepository(application)
 ) : AndroidViewModel(application) {
 
@@ -172,7 +173,53 @@ class ChatViewModel @JvmOverloads constructor(
                     activeAccountEmail = activeEmail
                 )
             }
+            if (!activeEmail.isNullOrBlank()) {
+                val quota = processManager.retrieveUserQuota()
+                val geminiVal = quota.first.removeSuffix("%").trim().toIntOrNull()
+                val otherVal = quota.second.removeSuffix("%").trim().toIntOrNull()
+                if ((geminiVal != null && geminiVal <= 1) || (otherVal != null && otherVal <= 1)) {
+                    val next = accountManager.switchToNextAccount()
+                    if (next != null) {
+                        val updatedAccounts = accountManager.getAccounts()
+                        _uiState.update {
+                            it.copy(
+                                accounts = updatedAccounts,
+                                activeAccountEmail = next.email,
+                                accountBanner = "Лимит $activeEmail исчерпан (<=1%). Переключено на ${next.email}"
+                            )
+                        }
+                    }
+                } else {
+                    val updatedAccounts = accountManager.getAccounts()
+                    _uiState.update { it.copy(accounts = updatedAccounts) }
+                }
+            }
         }
+    }
+
+    private suspend fun checkAndRotateIfQuotaDepleted(modelId: String): Boolean {
+        val activeEmail = accountManager.getActiveEmail() ?: return false
+        val quota = processManager.retrieveUserQuota()
+        val isGemini = modelId.lowercase().contains("gemini")
+        val relevantQuota = if (isGemini) quota.first else quota.second
+
+        val quotaVal = relevantQuota.removeSuffix("%").trim().toIntOrNull()
+        if (quotaVal != null && quotaVal <= 1) {
+            Log.w("ChatViewModel", "Quota depleted for $activeEmail ($relevantQuota <= 1%), auto-switching account...")
+            val next = accountManager.switchToNextAccount()
+            if (next != null) {
+                val accounts = accountManager.getAccounts()
+                _uiState.update {
+                    it.copy(
+                        accounts = accounts,
+                        activeAccountEmail = next.email,
+                        accountBanner = "Лимит $activeEmail исчерпан ($relevantQuota). Переключено на ${next.email}"
+                    )
+                }
+                return true
+            }
+        }
+        return false
     }
 
     fun switchAccount(email: String) {
@@ -622,14 +669,8 @@ class ChatViewModel @JvmOverloads constructor(
             }
         }
 
-        // Auto-title session if it was "New Session" or "Новый чат"
-        val titleCandidate = if (prompt.isNotEmpty()) prompt else currentAttachments.firstOrNull()?.name ?: "Файлы буфера"
-        val updatedTitle = if (currentSession.title == "New Session" || currentSession.title == "Новый чат") {
-            titleCandidate.take(35).replace("\n", " ").trim()
-        } else currentSession.title
-
+        val isNewSession = currentSession.title == "New Session" || currentSession.title == "Новый чат"
         val updatedSession = currentSession.copy(
-            title = updatedTitle,
             updatedAt = System.currentTimeMillis()
         )
         val newMessages = _uiState.value.messages + userMessage + assistantMessage
@@ -643,7 +684,33 @@ class ChatViewModel @JvmOverloads constructor(
             )
         }
 
+        // Запуск генерации названия чата через специальную модель
+        if (isNewSession && effectivePrompt.isNotBlank()) {
+            viewModelScope.launch {
+                try {
+                    val generatedTitle = processManager.generateTitle(effectivePrompt)
+                    if (!generatedTitle.isNullOrBlank() && generatedTitle != "Новый чат") {
+                        _uiState.update { state ->
+                            val updatedSessions = state.sessions.map { s ->
+                                if (s.id == currentSessionId) s.copy(title = generatedTitle, updatedAt = System.currentTimeMillis()) else s
+                            }
+                            state.copy(sessions = updatedSessions)
+                        }
+                        val finalSess = _uiState.value.sessions.find { it.id == currentSessionId }
+                        if (finalSess != null) {
+                            sessionRepository.updateSessionMetadata(finalSess)
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e("ChatViewModel", "Failed to generate title via specialized model", e)
+                }
+            }
+        }
+
         viewModelScope.launch {
+            // Проверка лимитов перед отправкой: при <=1% переключать на следующий аккаунт
+            checkAndRotateIfQuotaDepleted(_uiState.value.selectedModel)
+
             // Save immediately after user message
             sessionRepository.saveSession(updatedSession, newMessages)
 
@@ -660,6 +727,31 @@ class ChatViewModel @JvmOverloads constructor(
                     handleStreamEnvelope(assistantMessage.id, envelope)
                 }
             } catch (e: Exception) {
+                val errMsg = e.message ?: ""
+                val isQuotaErr = errMsg.contains("RESOURCE_EXHAUSTED", ignoreCase = true) ||
+                        errMsg.contains("429") ||
+                        errMsg.contains("Quota exceeded", ignoreCase = true) ||
+                        errMsg.contains("1001") ||
+                        errMsg.contains("rate limit", ignoreCase = true) ||
+                        errMsg.contains("limit", ignoreCase = true)
+
+                if (isQuotaErr) {
+                    val next = accountManager.switchToNextAccount()
+                    if (next != null) {
+                        val accounts = accountManager.getAccounts()
+                        _uiState.update { state ->
+                            state.copy(
+                                accounts = accounts,
+                                activeAccountEmail = next.email,
+                                accountBanner = "Лимит исчерпан. Переключено на ${next.email}",
+                                errorBanner = null,
+                                isStreaming = false
+                            )
+                        }
+                        return@launch
+                    }
+                }
+
                 _uiState.update { state ->
                     state.copy(
                         errorBanner = "Ошибка выполнения: ${e.message}",
