@@ -54,14 +54,7 @@ import dev.borich.agydroid.R
 import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.model.ChatMessage
 import dev.borich.agydroid.model.MessageRole
-
-// Drift Shell RS style color constants
-private val DriftCard = Color(0xFF13151A)
-private val DriftCardHi = Color(0xFF191C24)
-private val DriftBorder = Color(0xFF23262E)
-private val DriftText = Color(0xFFE8EAF0)
-private val DriftMuted = Color(0xFF7E8594)
-private val DriftAccent = Color(0xFF7AA2F7)
+import dev.borich.agydroid.ui.theme.LocalAppColors
 
 @Composable
 fun MessageCard(
@@ -73,6 +66,7 @@ fun MessageCard(
     onEditPrompt: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalAppColors.current
     val context = LocalContext.current
     val isUser = message.role == MessageRole.USER
     val attachments = message.safeAttachments
@@ -109,13 +103,13 @@ fun MessageCard(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(DriftCard)
-                            .border(1.dp, DriftBorder, RoundedCornerShape(8.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
                             .padding(horizontal = 13.dp, vertical = 9.dp)
                     ) {
                         Text(
                             text = message.content,
-                            color = DriftText,
+                            color = colors.textPrimary,
                             fontSize = 14.5.sp,
                             lineHeight = 20.sp
                         )
@@ -133,8 +127,8 @@ fun MessageCard(
                             modifier = Modifier
                                 .size(24.dp)
                                 .clip(RoundedCornerShape(5.dp))
-                                .background(DriftCardHi)
-                                .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                                .background(colors.surfaceVariant)
+                                .border(1.dp, colors.border, RoundedCornerShape(5.dp))
                                 .clickable {
                                     onEditPrompt?.invoke(message.content)
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -150,7 +144,7 @@ fun MessageCard(
                             Icon(
                                 imageVector = Icons.Default.Edit,
                                 contentDescription = stringResource(R.string.edit_prompt),
-                                tint = DriftMuted,
+                                tint = colors.textMuted,
                                 modifier = Modifier.size(13.dp)
                             )
                         }
@@ -162,9 +156,9 @@ fun MessageCard(
                             modifier = Modifier
                                 .size(24.dp)
                                 .clip(RoundedCornerShape(5.dp))
-                                .background(DriftCardHi)
-                                .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
-                                .clickable {
+                                .background(colors.surfaceVariant)
+                                .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+                            .clickable {
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     clipboard.setPrimaryClip(ClipData.newPlainText("message", message.content))
                                     Toast.makeText(
@@ -178,7 +172,7 @@ fun MessageCard(
                             Icon(
                                 imageVector = Icons.Default.ContentCopy,
                                 contentDescription = stringResource(R.string.copy),
-                                tint = DriftMuted,
+                                tint = colors.textMuted,
                                 modifier = Modifier.size(13.dp)
                             )
                         }
@@ -243,7 +237,7 @@ fun MessageCard(
                                 ) {
                                     Text(
                                         text = stringResource(R.string.thinking),
-                                        color = DriftMuted,
+                                        color = colors.textMuted,
                                         fontSize = 13.5.sp,
                                         fontStyle = FontStyle.Italic
                                     )
@@ -262,7 +256,7 @@ fun MessageCard(
                                         modifier = Modifier
                                             .size(6.dp)
                                             .clip(CircleShape)
-                                            .background(DriftAccent.copy(alpha = streamAlpha))
+                                            .background(colors.accent.copy(alpha = streamAlpha))
                                     )
                                 }
                             } else {
@@ -284,8 +278,8 @@ fun MessageCard(
                                 modifier = Modifier
                                     .size(24.dp)
                                     .clip(RoundedCornerShape(5.dp))
-                                    .background(DriftCardHi)
-                                    .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                                    .background(colors.surfaceVariant)
+                                    .border(1.dp, colors.border, RoundedCornerShape(5.dp))
                                     .clickable {
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                         clipboard.setPrimaryClip(ClipData.newPlainText("assistant message", message.content))
@@ -300,7 +294,7 @@ fun MessageCard(
                                 Icon(
                                     imageVector = Icons.Default.ContentCopy,
                                     contentDescription = stringResource(R.string.copy),
-                                    tint = DriftMuted,
+                                    tint = colors.textMuted,
                                     modifier = Modifier.size(13.dp)
                                 )
                             }

@@ -142,13 +142,27 @@ Guidelines:
             when (name) {
                 "run_command" -> {
                     val cmd = args.get("command")?.asString ?: return@withContext "Error: Missing 'command' argument"
-                    val res = Shell.cmd(cmd).exec()
-                    val stdout = res.out.joinToString("\n")
-                    val stderr = res.err.joinToString("\n")
+                    val (stdout, stderr, exitCode) = try {
+                        val shell = Shell.getShell()
+                        if (shell.isRoot) {
+                            val res = Shell.cmd(cmd).exec()
+                            Triple(res.out.joinToString("\n"), res.err.joinToString("\n"), res.code)
+                        } else {
+                            val proc = ProcessBuilder("su", "-c", cmd).start()
+                            val outText = proc.inputStream.bufferedReader().readText()
+                            val errText = proc.errorStream.bufferedReader().readText()
+                            val code = proc.waitFor()
+                            Triple(outText, errText, code)
+                        }
+                    } catch (e: Exception) {
+                        val res = Shell.cmd(cmd).exec()
+                        Triple(res.out.joinToString("\n"), res.err.joinToString("\n"), res.code)
+                    }
+
                     buildString {
-                        if (stdout.isNotEmpty()) appendLine(stdout)
-                        if (stderr.isNotEmpty()) appendLine("stderr: $stderr")
-                        append("exit code: ${res.code}")
+                        if (stdout.isNotEmpty()) appendLine(stdout.trim())
+                        if (stderr.isNotEmpty()) appendLine("stderr: ${stderr.trim()}")
+                        append("exit code: $exitCode")
                     }.trim()
                 }
 
@@ -351,8 +365,14 @@ Guidelines:
                 }
                 currentToolCalls.forEach { tc ->
                     parts.add(JsonObject().apply {
+                        if (!tc.thoughtSignature.isNullOrEmpty()) {
+                            addProperty("thoughtSignature", tc.thoughtSignature)
+                        }
                         val fc = JsonObject().apply {
                             addProperty("name", tc.name)
+                            if (tc.id.isNotEmpty()) {
+                                addProperty("id", tc.id)
+                            }
                             add("args", try {
                                 JsonParser.parseString(tc.argsJson).asJsonObject
                             } catch (e: Exception) { JsonObject() })
@@ -392,6 +412,9 @@ Guidelines:
                     val fnResp = JsonObject().apply {
                         val fnObj = JsonObject().apply {
                             addProperty("name", tc.name)
+                            if (tc.id.isNotEmpty()) {
+                                addProperty("id", tc.id)
+                            }
                             val respObj = JsonObject().apply {
                                 addProperty("result", output)
                             }

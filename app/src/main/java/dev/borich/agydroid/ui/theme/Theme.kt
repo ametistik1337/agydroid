@@ -1,5 +1,8 @@
 package dev.borich.agydroid.ui.theme
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -9,10 +12,14 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import dev.borich.agydroid.settings.AppTheme
 
 // Drift Shell RS Design System Palette (from drift-shell-rs DESIGN.md)
@@ -25,6 +32,7 @@ val DriftMuted = Color(0xFF7E8594)    // muted: secondary labels, hints
 val DriftAccent = Color(0xFF7AA2F7)   // accent: nordic blue accent
 val DriftOnAccent = Color(0xFF0A0B0E) // on_accent: dark text on accent
 val DriftDanger = Color(0xFFDC4646)   // danger: red for errors/stops
+val DriftFill = Color(0xFF2A2E39)
 
 // Theme mapping: Drift Shell RS defaults
 val BgDark = DriftBg
@@ -66,7 +74,8 @@ val DarkColorScheme = darkColorScheme(
     onSecondary = DriftText,
     onBackground = DriftText,
     onSurface = DriftText,
-    outline = DriftBorder
+    outline = DriftBorder,
+    outlineVariant = DriftBorder
 )
 
 val LightColorScheme = lightColorScheme(
@@ -80,7 +89,8 @@ val LightColorScheme = lightColorScheme(
     onSecondary = Color.White,
     onBackground = TextPrimaryLight,
     onSurface = TextPrimaryLight,
-    outline = BorderLight
+    outline = BorderLight,
+    outlineVariant = BorderLight
 )
 
 data class AppColors(
@@ -91,20 +101,33 @@ data class AppColors(
     val textPrimary: Color,
     val textSecondary: Color,
     val textMuted: Color,
+    val accent: Color,
+    val onAccent: Color = Color.Black,
     val isDark: Boolean
 )
 
 val LocalAppColors = staticCompositionLocalOf {
     AppColors(
-        bg = BgDark,
-        surface = SurfaceDark,
-        surfaceVariant = SurfaceVariantDark,
-        border = BorderDark,
-        textPrimary = TextPrimary,
-        textSecondary = TextSecondary,
-        textMuted = TextMuted,
+        bg = DriftBg,
+        surface = DriftCard,
+        surfaceVariant = DriftCardHi,
+        border = DriftBorder,
+        textPrimary = DriftText,
+        textSecondary = DriftMuted,
+        textMuted = DriftMuted,
+        accent = DriftAccent,
+        onAccent = DriftOnAccent,
         isDark = true
     )
+}
+
+private fun findActivity(context: Context): Activity? {
+    var ctx = context
+    while (ctx is ContextWrapper) {
+        if (ctx is Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
 }
 
 @Composable
@@ -120,36 +143,66 @@ fun AgyDroidTheme(
     }
 
     val context = LocalContext.current
+    val dynamicSupported = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        dynamicSupported -> {
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         isDark -> DarkColorScheme
         else -> LightColorScheme
     }
 
-    val appColors = if (isDark) {
+    val appColors = if (dynamicSupported) {
         AppColors(
             bg = colorScheme.background,
             surface = colorScheme.surface,
             surfaceVariant = colorScheme.surfaceVariant,
-            border = colorScheme.outline,
+            border = colorScheme.outlineVariant,
             textPrimary = colorScheme.onBackground,
-            textSecondary = TextSecondary,
-            textMuted = TextMuted,
+            textSecondary = colorScheme.onSurfaceVariant,
+            textMuted = colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            accent = colorScheme.primary,
+            onAccent = colorScheme.onPrimary,
+            isDark = isDark
+        )
+    } else if (isDark) {
+        AppColors(
+            bg = DriftBg,
+            surface = DriftCard,
+            surfaceVariant = DriftCardHi,
+            border = DriftBorder,
+            textPrimary = DriftText,
+            textSecondary = DriftMuted,
+            textMuted = DriftMuted,
+            accent = DriftAccent,
+            onAccent = DriftOnAccent,
             isDark = true
         )
     } else {
         AppColors(
-            bg = colorScheme.background,
-            surface = colorScheme.surface,
-            surfaceVariant = colorScheme.surfaceVariant,
-            border = colorScheme.outline,
-            textPrimary = colorScheme.onBackground,
+            bg = BgLight,
+            surface = SurfaceLight,
+            surfaceVariant = SurfaceVariantLight,
+            border = BorderLight,
+            textPrimary = TextPrimaryLight,
             textSecondary = TextSecondaryLight,
             textMuted = TextMutedLight,
+            accent = GeminiBlue,
+            onAccent = Color.White,
             isDark = false
         )
+    }
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = findActivity(view.context)?.window ?: return@SideEffect
+            window.statusBarColor = appColors.bg.toArgb()
+            window.navigationBarColor = appColors.bg.toArgb()
+            val insetsController = WindowCompat.getInsetsController(window, view)
+            insetsController.isAppearanceLightStatusBars = !appColors.isDark
+            insetsController.isAppearanceLightNavigationBars = !appColors.isDark
+        }
     }
 
     CompositionLocalProvider(

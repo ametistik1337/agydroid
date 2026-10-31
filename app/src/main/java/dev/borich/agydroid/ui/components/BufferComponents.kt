@@ -85,14 +85,19 @@ import dev.borich.agydroid.model.BufferFileType
 import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.ui.theme.BgDark
 import dev.borich.agydroid.ui.theme.BorderDark
+import dev.borich.agydroid.ui.theme.DriftAccent
+import dev.borich.agydroid.ui.theme.DriftBg
+import dev.borich.agydroid.ui.theme.DriftBorder
+import dev.borich.agydroid.ui.theme.DriftCard
+import dev.borich.agydroid.ui.theme.DriftCardHi
+import dev.borich.agydroid.ui.theme.DriftDanger
+import dev.borich.agydroid.ui.theme.DriftMuted
+import dev.borich.agydroid.ui.theme.DriftOnAccent
+import dev.borich.agydroid.ui.theme.DriftText
 import dev.borich.agydroid.ui.theme.GeminiBlue
 import dev.borich.agydroid.ui.theme.GeminiCyan
 import dev.borich.agydroid.ui.theme.GeminiPurple
-import dev.borich.agydroid.ui.theme.SurfaceDark
-import dev.borich.agydroid.ui.theme.SurfaceVariantDark
-import dev.borich.agydroid.ui.theme.TextMuted
-import dev.borich.agydroid.ui.theme.TextPrimary
-import dev.borich.agydroid.ui.theme.TextSecondary
+import dev.borich.agydroid.ui.theme.LocalAppColors
 import java.io.File
 
 /**
@@ -100,15 +105,15 @@ import java.io.File
  */
 fun getFileTypeColor(type: BufferFileType): Color {
     return when (type) {
-        BufferFileType.IMAGE -> GeminiCyan
+        BufferFileType.IMAGE -> DriftAccent
         BufferFileType.VIDEO -> Color(0xFFF43F5E)
         BufferFileType.AUDIO -> Color(0xFFF59E0B)
         BufferFileType.DOCUMENT -> Color(0xFFEF4444)
         BufferFileType.PRESENTATION -> Color(0xFFF97316)
         BufferFileType.SPREADSHEET -> Color(0xFF10B981)
-        BufferFileType.CODE -> GeminiBlue
-        BufferFileType.TEXT -> Color(0xFF94A3B8)
-        BufferFileType.ARCHIVE -> GeminiPurple
+        BufferFileType.CODE -> DriftAccent
+        BufferFileType.TEXT -> DriftMuted
+        BufferFileType.ARCHIVE -> Color(0xFFBB9AF7)
         BufferFileType.OTHER -> Color(0xFF64748B)
     }
 }
@@ -143,6 +148,7 @@ fun BufferAttachmentStrip(
     modifier: Modifier = Modifier
 ) {
     if (attachments.isEmpty()) return
+    val colors = LocalAppColors.current
 
     Row(
         modifier = modifier
@@ -156,8 +162,8 @@ fun BufferAttachmentStrip(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .background(SurfaceVariantDark)
-                    .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+                    .background(colors.surface)
+                    .border(1.dp, colors.border, RoundedCornerShape(8.dp))
                     .then(
                         if (onClickAttachment != null) {
                             Modifier.clickable { onClickAttachment(item) }
@@ -177,20 +183,22 @@ fun BufferAttachmentStrip(
                         modifier = Modifier
                             .size(26.dp)
                             .clip(RoundedCornerShape(5.dp))
+                            .border(1.dp, colors.border, RoundedCornerShape(5.dp))
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .size(26.dp)
                             .clip(RoundedCornerShape(5.dp))
-                            .background(getFileTypeColor(item.fileType).copy(alpha = 0.12f)),
+                            .background(colors.surfaceVariant)
+                            .border(1.dp, colors.border, RoundedCornerShape(5.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = getFileTypeIcon(item.fileType, item.name),
                             contentDescription = null,
-                            tint = getFileTypeColor(item.fileType),
-                            modifier = Modifier.size(16.dp)
+                            tint = colors.accent,
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }
@@ -200,7 +208,7 @@ fun BufferAttachmentStrip(
                 Column {
                     Text(
                         text = item.name,
-                        color = TextPrimary,
+                        color = colors.textPrimary,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -209,7 +217,7 @@ fun BufferAttachmentStrip(
                     )
                     Text(
                         text = BufferManager.formatFileSize(item.sizeBytes),
-                        color = TextMuted,
+                        color = colors.textMuted,
                         fontSize = 10.sp
                     )
                 }
@@ -218,16 +226,17 @@ fun BufferAttachmentStrip(
 
                 Box(
                     modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(Color(0x22FFFFFF))
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(colors.surfaceVariant)
+                        .border(1.dp, colors.border, RoundedCornerShape(5.dp))
                         .clickable { onRemoveAttachment(item) },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.remove),
-                        tint = TextSecondary,
+                        tint = colors.textMuted,
                         modifier = Modifier.size(12.dp)
                     )
                 }
@@ -250,18 +259,17 @@ fun BufferItemCard(
     onRemove: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
-    val accentColor = getFileTypeColor(item.fileType)
     val ext = item.name.substringAfterLast('.', "").uppercase()
 
     if (item.fileType == BufferFileType.IMAGE) {
-        // High-aesthetic Image Card
+        // High-aesthetic Image Card: Drift Shell flat card R=8dp
         Column(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(SurfaceDark)
-                .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+                .background(DriftCard)
+                .border(1.dp, DriftBorder, RoundedCornerShape(8.dp))
                 .clickable { onClickPreview(item) }
         ) {
             Box(
@@ -269,7 +277,7 @@ fun BufferItemCard(
                     .fillMaxWidth()
                     .height(190.dp)
                     .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
-                    .background(Color(0xFF0A0C10))
+                    .background(DriftBg)
             ) {
                 val imageSource = remember(item.path, item.uriString) {
                     val f = File(item.path)
@@ -285,26 +293,26 @@ fun BufferItemCard(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Minimalist translucent badge
+                // Minimalist terminal badge
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(10.dp)
                         .clip(RoundedCornerShape(5.dp))
-                        .background(Color(0xD90A0C10))
-                        .border(1.dp, BorderDark, RoundedCornerShape(5.dp))
+                        .background(DriftBg)
+                        .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = if (ext.isNotEmpty()) ext else stringResource(R.string.image_badge),
-                            color = GeminiCyan,
+                            color = DriftAccent,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             text = " • ${BufferManager.formatFileSize(item.sizeBytes)}",
-                            color = TextSecondary,
+                            color = DriftMuted,
                             fontSize = 10.5.sp
                         )
                     }
@@ -322,7 +330,7 @@ fun BufferItemCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = item.name,
-                        color = TextPrimary,
+                        color = DriftText,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -330,72 +338,97 @@ fun BufferItemCard(
                     )
                     Text(
                         text = BufferManager.formatFileSize(item.sizeBytes),
-                        color = TextMuted,
+                        color = DriftMuted,
                         fontSize = 11.sp
                     )
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    IconButton(
-                        onClick = { onClickPreview(item) },
-                        modifier = Modifier.size(32.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(DriftCardHi)
+                            .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                            .clickable { onClickPreview(item) },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Visibility,
                             contentDescription = stringResource(R.string.preview),
-                            tint = GeminiCyan,
-                            modifier = Modifier.size(18.dp)
+                            tint = DriftAccent,
+                            modifier = Modifier.size(13.dp)
                         )
                     }
-                    IconButton(
-                        onClick = {
-                            val f = File(item.path)
-                            ImageClipboardHelper.copyImageFile(context, f, item.name)
-                        },
-                        modifier = Modifier.size(32.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(DriftCardHi)
+                            .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                            .clickable {
+                                val f = File(item.path)
+                                ImageClipboardHelper.copyImageFile(context, f, item.name)
+                            },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.ContentCopy,
                             contentDescription = stringResource(R.string.copy),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(17.dp)
+                            tint = DriftMuted,
+                            modifier = Modifier.size(13.dp)
                         )
                     }
-                    IconButton(
-                        onClick = { onOpenExternal(item) },
-                        modifier = Modifier.size(32.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(DriftCardHi)
+                            .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                            .clickable { onOpenExternal(item) },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                             contentDescription = stringResource(R.string.open),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(17.dp)
+                            tint = DriftMuted,
+                            modifier = Modifier.size(13.dp)
                         )
                     }
-                    IconButton(
-                        onClick = { onShare(item) },
-                        modifier = Modifier.size(32.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(DriftCardHi)
+                            .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                            .clickable { onShare(item) },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Share,
                             contentDescription = stringResource(R.string.share),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(17.dp)
+                            tint = DriftMuted,
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                     if (onRemove != null) {
-                        IconButton(
-                            onClick = onRemove,
-                            modifier = Modifier.size(32.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(DriftCardHi)
+                                .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                                .clickable { onRemove() },
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = stringResource(R.string.remove),
-                                tint = TextMuted,
-                                modifier = Modifier.size(17.dp)
+                                tint = DriftMuted,
+                                modifier = Modifier.size(13.dp)
                             )
                         }
                     }
@@ -403,32 +436,32 @@ fun BufferItemCard(
             }
         }
     } else {
-        // Document / Code / Archive / Presentation / Media Card
+        // Document / Code / Archive / Presentation / Media Card: Drift Shell flat card R=8dp
         Row(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(SurfaceDark)
-                .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+                .background(DriftCard)
+                .border(1.dp, DriftBorder, RoundedCornerShape(8.dp))
                 .clickable { onClickPreview(item) }
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Category Icon container: subtle background, no loud borders
+            // Category Icon container: R_SMALL=5dp, DriftCardHi, 1px line
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(5.dp))
-                    .background(accentColor.copy(alpha = 0.10f))
-                    .border(1.dp, accentColor.copy(alpha = 0.20f), RoundedCornerShape(5.dp)),
+                    .background(DriftCardHi)
+                    .border(1.dp, DriftBorder, RoundedCornerShape(5.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = getFileTypeIcon(item.fileType, item.name),
                     contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(22.dp)
+                    tint = DriftAccent,
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
@@ -438,7 +471,7 @@ fun BufferItemCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.name,
-                    color = TextPrimary,
+                    color = DriftText,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -451,14 +484,14 @@ fun BufferItemCard(
                     if (ext.isNotEmpty()) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(SurfaceVariantDark)
-                                .border(1.dp, BorderDark, RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(DriftCardHi)
+                                .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
                                 .padding(horizontal = 6.dp, vertical = 1.5.dp)
                         ) {
                             Text(
                                 text = ext,
-                                color = accentColor,
+                                color = DriftAccent,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -468,73 +501,94 @@ fun BufferItemCard(
 
                     Text(
                         text = BufferManager.formatFileSize(item.sizeBytes),
-                        color = TextMuted,
+                        color = DriftMuted,
                         fontSize = 11.sp
                     )
 
                     if (item.isUserAttachment) {
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.user_attached),
-                            color = TextMuted,
+                            color = DriftMuted,
                             fontSize = 11.sp
                         )
                     }
                 }
             }
 
-            // Quick actions
+            // Quick actions: compact 24dp buttons, R_SMALL=5dp
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 if (item.fileType in setOf(BufferFileType.CODE, BufferFileType.TEXT, BufferFileType.ARCHIVE)) {
-                    IconButton(
-                        onClick = { onClickPreview(item) },
-                        modifier = Modifier.size(32.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(DriftCardHi)
+                            .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                            .clickable { onClickPreview(item) },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Visibility,
                             contentDescription = stringResource(R.string.preview),
-                            tint = GeminiCyan,
-                            modifier = Modifier.size(18.dp)
+                            tint = DriftAccent,
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                 }
 
-                IconButton(
-                    onClick = { onOpenExternal(item) },
-                    modifier = Modifier.size(32.dp)
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(DriftCardHi)
+                        .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                        .clickable { onOpenExternal(item) },
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = stringResource(R.string.open_in_app),
-                        tint = TextSecondary,
-                        modifier = Modifier.size(17.dp)
+                        tint = DriftMuted,
+                        modifier = Modifier.size(13.dp)
                     )
                 }
 
-                IconButton(
-                    onClick = { onShare(item) },
-                    modifier = Modifier.size(32.dp)
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(DriftCardHi)
+                        .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                        .clickable { onShare(item) },
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Share,
                         contentDescription = stringResource(R.string.share),
-                        tint = TextSecondary,
-                        modifier = Modifier.size(17.dp)
+                        tint = DriftMuted,
+                        modifier = Modifier.size(13.dp)
                     )
                 }
 
                 if (onRemove != null) {
-                    IconButton(
-                        onClick = onRemove,
-                        modifier = Modifier.size(32.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(DriftCardHi)
+                            .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                            .clickable { onRemove() },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = stringResource(R.string.remove),
-                            tint = TextMuted,
-                            modifier = Modifier.size(17.dp)
+                            tint = DriftMuted,
+                            modifier = Modifier.size(13.dp)
                         )
                     }
                 }
@@ -561,11 +615,11 @@ fun BufferDrawer(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = SurfaceDark,
+        containerColor = DriftBg,
         scrimColor = Color.Black.copy(alpha = 0.70f),
         shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
         dragHandle = {
-            BottomSheetDefaults.DragHandle(color = BorderDark)
+            BottomSheetDefaults.DragHandle(color = DriftBorder)
         },
         modifier = modifier
     ) {
@@ -587,8 +641,8 @@ fun BufferDrawer(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = stringResource(R.string.attachment_buffer_title),
-                        color = TextPrimary,
-                        fontSize = 18.sp,
+                        color = DriftText,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = (-0.3).sp
                     )
@@ -596,42 +650,55 @@ fun BufferDrawer(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(5.dp))
-                            .background(SurfaceVariantDark)
-                            .border(1.dp, BorderDark, RoundedCornerShape(5.dp))
+                            .background(DriftCardHi)
+                            .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
                             .padding(horizontal = 7.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = items.size.toString(),
-                            color = GeminiCyan,
+                            color = DriftAccent,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     if (onClearAll != null && items.isNotEmpty()) {
-                        IconButton(
-                            onClick = onClearAll,
-                            modifier = Modifier.size(32.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(DriftCardHi)
+                                .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                                .clickable { onClearAll() },
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
                                 contentDescription = stringResource(R.string.clear_all),
-                                tint = TextMuted,
-                                modifier = Modifier.size(18.dp)
+                                tint = DriftMuted,
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(32.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(DriftCardHi)
+                            .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                            .clickable { onDismiss() },
+                            contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = stringResource(R.string.close),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(18.dp)
+                            tint = DriftMuted,
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }
@@ -643,21 +710,21 @@ fun BufferDrawer(
                         .fillMaxWidth()
                         .height(140.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(SurfaceVariantDark)
-                        .border(1.dp, BorderDark, RoundedCornerShape(8.dp)),
+                        .background(DriftCard)
+                        .border(1.dp, DriftBorder, RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.InsertDriveFile,
                             contentDescription = null,
-                            tint = TextMuted,
+                            tint = DriftMuted,
                             modifier = Modifier.size(28.dp)
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = stringResource(R.string.buffer_empty),
-                            color = TextMuted,
+                            color = DriftMuted,
                             fontSize = 13.sp
                         )
                     }
@@ -721,8 +788,8 @@ fun BufferPreviewDialog(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .background(BgDark),
-            color = BgDark
+                .background(DriftBg),
+            color = DriftBg
         ) {
             Column(
                 modifier = Modifier
@@ -743,17 +810,17 @@ fun BufferPreviewDialog(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(getFileTypeColor(item.fileType).copy(alpha = 0.12f))
-                                .border(1.dp, getFileTypeColor(item.fileType).copy(alpha = 0.20f), RoundedCornerShape(10.dp)),
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(DriftCardHi)
+                                .border(1.dp, DriftBorder, RoundedCornerShape(5.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = getFileTypeIcon(item.fileType, item.name),
                                 contentDescription = null,
-                                tint = getFileTypeColor(item.fileType),
-                                modifier = Modifier.size(18.dp)
+                                tint = DriftAccent,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
 
@@ -762,15 +829,15 @@ fun BufferPreviewDialog(
                         Column {
                             Text(
                                 text = item.name,
-                                color = TextPrimary,
-                                fontSize = 15.sp,
+                                color = DriftText,
+                                fontSize = 14.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "${BufferManager.formatFileSize(item.sizeBytes)} • ${item.path}",
-                                color = TextMuted,
+                                color = DriftMuted,
                                 fontSize = 11.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -780,34 +847,66 @@ fun BufferPreviewDialog(
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         if (item.fileType == BufferFileType.IMAGE) {
-                            IconButton(onClick = {
-                                ImageClipboardHelper.copyImageFile(context, File(item.path), item.name)
-                            }) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.copy_image), tint = GeminiCyan)
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(DriftCardHi)
+                                    .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                                    .clickable {
+                                        ImageClipboardHelper.copyImageFile(context, File(item.path), item.name)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.copy_image), tint = DriftMuted, modifier = Modifier.size(14.dp))
                             }
                         }
-                        IconButton(onClick = { onOpenExternal(item) }) {
-                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = stringResource(R.string.open), tint = GeminiCyan)
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(DriftCardHi)
+                                .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                                .clickable { onOpenExternal(item) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = stringResource(R.string.open), tint = DriftMuted, modifier = Modifier.size(14.dp))
                         }
-                        IconButton(onClick = { onShare(item) }) {
-                            Icon(Icons.Default.Share, contentDescription = stringResource(R.string.share), tint = TextSecondary)
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(DriftCardHi)
+                                .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                                .clickable { onShare(item) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = stringResource(R.string.share), tint = DriftMuted, modifier = Modifier.size(14.dp))
                         }
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close), tint = TextPrimary)
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(DriftCardHi)
+                                .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                                .clickable { onDismiss() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close), tint = DriftMuted, modifier = Modifier.size(14.dp))
                         }
                     }
                 }
 
-                HorizontalDivider(color = BorderDark, thickness = 1.dp)
+                HorizontalDivider(color = DriftBorder, thickness = 1.dp)
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Content View
                 if (isLoading) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = GeminiCyan)
+                        CircularProgressIndicator(color = DriftAccent)
                     }
                 } else {
                     when (item.fileType) {
@@ -817,8 +916,8 @@ fun BufferPreviewDialog(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.Black)
-                                    .border(1.dp, BorderDark, RoundedCornerShape(8.dp)),
+                                    .background(DriftBg)
+                                    .border(1.dp, DriftBorder, RoundedCornerShape(8.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 val imageSource = remember(item.path, item.uriString) {
@@ -843,39 +942,44 @@ fun BufferPreviewDialog(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(SurfaceDark)
-                                    .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+                                    .background(DriftCard)
+                                    .border(1.dp, DriftBorder, RoundedCornerShape(8.dp))
                             ) {
                                 // Toolbar
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(SurfaceVariantDark)
+                                        .background(DriftCardHi)
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         text = item.mimeType,
-                                        color = TextSecondary,
+                                        color = DriftMuted,
                                         fontSize = 12.sp,
                                         fontFamily = FontFamily.Monospace
                                     )
-                                    IconButton(
-                                        onClick = {
-                                            textContent?.let { text ->
-                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                cm.setPrimaryClip(ClipData.newPlainText(item.name, text))
-                                                Toast.makeText(context, context.getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT).show()
-                                            }
-                                        },
-                                        modifier = Modifier.size(28.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(DriftCard)
+                                            .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                                            .clickable {
+                                                textContent?.let { text ->
+                                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                    cm.setPrimaryClip(ClipData.newPlainText(item.name, text))
+                                                    Toast.makeText(context, context.getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.ContentCopy,
                                             contentDescription = stringResource(R.string.copy_text),
-                                            tint = GeminiCyan,
-                                            modifier = Modifier.size(16.dp)
+                                            tint = DriftMuted,
+                                            modifier = Modifier.size(13.dp)
                                         )
                                     }
                                 }
@@ -886,10 +990,10 @@ fun BufferPreviewDialog(
                                         .padding(12.dp)
                                         .verticalScroll(rememberScrollState())
                                         .horizontalScroll(rememberScrollState())
-                                ) {
+                                    ) {
                                     Text(
                                         text = textContent ?: stringResource(R.string.empty_or_binary_content),
-                                        color = TextPrimary,
+                                        color = DriftText,
                                         fontSize = 12.5.sp,
                                         fontFamily = FontFamily.Monospace,
                                         lineHeight = 18.sp
@@ -904,14 +1008,14 @@ fun BufferPreviewDialog(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(SurfaceDark)
-                                    .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+                                    .background(DriftCard)
+                                    .border(1.dp, DriftBorder, RoundedCornerShape(8.dp))
                                     .padding(12.dp)
                             ) {
                                 Text(
                                     text = stringResource(R.string.archive_entries, archiveEntries?.size ?: 0),
-                                    color = GeminiPurple,
-                                    fontSize = 14.sp,
+                                    color = DriftAccent,
+                                    fontSize = 13.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(bottom = 8.dp)
                                 )
@@ -923,7 +1027,7 @@ fun BufferPreviewDialog(
                                     ) {
                                         Text(
                                             text = stringResource(R.string.archive_empty_or_invalid),
-                                            color = TextMuted,
+                                            color = DriftMuted,
                                             fontSize = 13.sp
                                         )
                                     }
@@ -939,13 +1043,13 @@ fun BufferPreviewDialog(
                                                 Icon(
                                                     imageVector = if (entry.isDirectory) Icons.Default.FolderZip else Icons.AutoMirrored.Filled.InsertDriveFile,
                                                     contentDescription = null,
-                                                    tint = if (entry.isDirectory) GeminiPurple else TextSecondary,
-                                                    modifier = Modifier.size(16.dp)
+                                                    tint = if (entry.isDirectory) DriftAccent else DriftMuted,
+                                                    modifier = Modifier.size(15.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Text(
                                                     text = entry.name,
-                                                    color = if (entry.isDirectory) GeminiPurple else TextPrimary,
+                                                    color = if (entry.isDirectory) DriftAccent else DriftText,
                                                     fontSize = 12.sp,
                                                     fontFamily = FontFamily.Monospace,
                                                     maxLines = 1,
@@ -955,12 +1059,12 @@ fun BufferPreviewDialog(
                                                 if (!entry.isDirectory && entry.sizeBytes >= 0) {
                                                     Text(
                                                         text = BufferManager.formatFileSize(entry.sizeBytes),
-                                                        color = TextMuted,
+                                                        color = DriftMuted,
                                                         fontSize = 11.sp
                                                     )
                                                 }
                                             }
-                                            HorizontalDivider(color = BorderDark.copy(alpha = 0.5f), thickness = 0.5.dp)
+                                            HorizontalDivider(color = DriftBorder, thickness = 0.5.dp)
                                         }
                                     }
                                 }
@@ -973,8 +1077,8 @@ fun BufferPreviewDialog(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(SurfaceDark)
-                                    .border(1.dp, BorderDark, RoundedCornerShape(8.dp)),
+                                    .background(DriftCard)
+                                    .border(1.dp, DriftBorder, RoundedCornerShape(8.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(
@@ -984,42 +1088,42 @@ fun BufferPreviewDialog(
                                     Icon(
                                         imageVector = getFileTypeIcon(item.fileType, item.name),
                                         contentDescription = null,
-                                        tint = getFileTypeColor(item.fileType),
-                                        modifier = Modifier.size(56.dp)
+                                        tint = DriftAccent,
+                                        modifier = Modifier.size(52.dp)
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                     Text(
                                         text = item.name,
-                                        color = TextPrimary,
-                                        fontSize = 16.sp,
+                                        color = DriftText,
+                                        fontSize = 15.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = "${BufferManager.formatFileSize(item.sizeBytes)} • ${item.mimeType}",
-                                        color = TextMuted,
+                                        color = DriftMuted,
                                         fontSize = 12.sp
                                     )
                                     Spacer(modifier = Modifier.height(24.dp))
                                     Row(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(GeminiBlue)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(DriftAccent)
                                             .clickable { onOpenExternal(item) }
-                                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                                            .padding(horizontal = 20.dp, vertical = 11.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                                             contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp)
+                                            tint = DriftOnAccent,
+                                            modifier = Modifier.size(17.dp)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = stringResource(R.string.open_with_system_app),
-                                            color = Color.White,
-                                            fontSize = 14.sp,
+                                            color = DriftOnAccent,
+                                            fontSize = 13.5.sp,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                     }

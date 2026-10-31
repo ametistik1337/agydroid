@@ -43,15 +43,7 @@ import androidx.compose.ui.unit.sp
 import dev.borich.agydroid.R
 import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.model.EffortLevel
-
-// Drift Shell RS style constants
-private val DriftCard = Color(0xFF13151A)
-private val DriftCardHi = Color(0xFF191C24)
-private val DriftBorder = Color(0xFF23262E)
-private val DriftText = Color(0xFFE8EAF0)
-private val DriftMuted = Color(0xFF7E8594)
-private val DriftAccent = Color(0xFF7AA2F7)
-private val DriftFill = Color(0xFF2A2E39)
+import dev.borich.agydroid.ui.theme.LocalAppColors
 
 fun formatShortModelName(modelId: String): String {
     val lower = modelId.lowercase()
@@ -82,6 +74,7 @@ fun PromptInputBar(
     onOpenModelSheet: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalAppColors.current
     var internalTextInput by remember { mutableStateOf("") }
     val textInput = inputText ?: internalTextInput
     val updateTextInput: (String) -> Unit = { newText ->
@@ -114,8 +107,8 @@ fun PromptInputBar(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(DriftCard)
-            .border(1.dp, DriftBorder, RoundedCornerShape(8.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         // Horizontal strip of attached buffer items
@@ -137,18 +130,18 @@ fun PromptInputBar(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(5.dp))
-                    .background(DriftCardHi)
+                    .background(colors.surfaceVariant)
                     .drawWithContent {
                         if (supportsEffort && animatedFraction > 0f) {
                             val progressWidth = size.width * animatedFraction
                             drawRect(
-                                color = DriftFill,
+                                color = colors.accent.copy(alpha = 0.25f),
                                 size = androidx.compose.ui.geometry.Size(progressWidth, size.height)
                             )
                         }
                         drawContent()
                     }
-                    .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                    .border(1.dp, colors.border, RoundedCornerShape(5.dp))
                     .clickable { onOpenModelSheet() }
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
@@ -158,13 +151,13 @@ fun PromptInputBar(
                     Icon(
                         imageVector = Icons.Default.Layers,
                         contentDescription = null,
-                        tint = DriftAccent,
+                        tint = colors.accent,
                         modifier = Modifier.size(12.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = formatShortModelName(selectedModel),
-                        color = DriftText,
+                        color = colors.textPrimary,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -182,15 +175,15 @@ fun PromptInputBar(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(RoundedCornerShape(5.dp))
-                    .background(if (pendingAttachments.isNotEmpty()) DriftAccent.copy(alpha = 0.15f) else DriftCardHi)
-                    .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                    .background(if (pendingAttachments.isNotEmpty()) colors.accent.copy(alpha = 0.15f) else colors.surfaceVariant)
+                    .border(1.dp, colors.border, RoundedCornerShape(5.dp))
                     .clickable { onAttachClick() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.AttachFile,
                     contentDescription = stringResource(R.string.attach_file),
-                    tint = if (pendingAttachments.isNotEmpty()) DriftAccent else DriftText,
+                    tint = if (pendingAttachments.isNotEmpty()) colors.accent else colors.textPrimary,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -201,11 +194,11 @@ fun PromptInputBar(
                 value = textInput,
                 onValueChange = { updateTextInput(it) },
                 textStyle = TextStyle(
-                    color = DriftText,
+                    color = colors.textPrimary,
                     fontSize = 14.5.sp,
                     lineHeight = 19.sp
                 ),
-                cursorBrush = SolidColor(DriftAccent),
+                cursorBrush = SolidColor(colors.accent),
                 modifier = Modifier
                     .weight(1f)
                     .padding(end = 8.dp),
@@ -213,7 +206,7 @@ fun PromptInputBar(
                     if (textInput.isEmpty()) {
                         Text(
                             text = if (pendingAttachments.isNotEmpty()) stringResource(R.string.prompt_hint_with_attachments) else stringResource(R.string.prompt_hint),
-                            color = DriftMuted,
+                            color = colors.textMuted,
                             fontSize = 14.sp
                         )
                     }
@@ -228,10 +221,10 @@ fun PromptInputBar(
                     .clip(RoundedCornerShape(5.dp))
                     .background(
                         if (isStreaming) Color(0xFFDC4646)
-                        else if (canSend) DriftAccent
-                        else DriftCardHi
+                        else if (canSend) colors.accent
+                        else colors.surfaceVariant
                     )
-                    .border(1.dp, DriftBorder, RoundedCornerShape(5.dp))
+                    .border(1.dp, colors.border, RoundedCornerShape(5.dp))
                     .clickable {
                         if (isStreaming) {
                             onCancelStreaming()
@@ -245,7 +238,7 @@ fun PromptInputBar(
                 Icon(
                     imageVector = if (isStreaming) Icons.Default.Stop else Icons.Default.ArrowUpward,
                     contentDescription = if (isStreaming) stringResource(R.string.stop) else stringResource(R.string.send),
-                    tint = if (isStreaming) Color.White else if (canSend) Color(0xFF0A0B0E) else DriftMuted,
+                    tint = if (isStreaming) Color.White else if (canSend) colors.onAccent else colors.textMuted,
                     modifier = Modifier.size(18.dp)
                 )
             }

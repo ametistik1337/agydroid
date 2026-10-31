@@ -219,7 +219,12 @@ class AgyCloudCodeClient(
     sealed interface SseEvent {
         data class TextDelta(val text: String) : SseEvent
         data class ThoughtDelta(val thought: String) : SseEvent
-        data class ToolCall(val id: String, val name: String, val argsJson: String) : SseEvent
+        data class ToolCall(
+            val id: String,
+            val name: String,
+            val argsJson: String,
+            val thoughtSignature: String? = null
+        ) : SseEvent
         data class Finished(val finishReason: String?, val promptTokens: Int, val candidateTokens: Int) : SseEvent
         data class Error(val message: String) : SseEvent
     }
@@ -330,7 +335,15 @@ class AgyCloudCodeClient(
                                         val fnId = fc.get("id")?.asString ?: "call_${System.currentTimeMillis()}"
                                         val args = fc.get("args")
                                         val argsJson = if (args != null) gson.toJson(args) else "{}"
-                                        emit(SseEvent.ToolCall(id = fnId, name = fnName, argsJson = argsJson))
+                                        val thoughtSig = partObj.get("thoughtSignature")?.asString
+                                        emit(
+                                            SseEvent.ToolCall(
+                                                id = fnId,
+                                                name = fnName,
+                                                argsJson = argsJson,
+                                                thoughtSignature = thoughtSig
+                                            )
+                                        )
                                     }
                                 }
                             }

@@ -39,12 +39,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.borich.agydroid.R
-import dev.borich.agydroid.ui.theme.BorderDark
-import dev.borich.agydroid.ui.theme.GeminiPurple
-import dev.borich.agydroid.ui.theme.SurfaceDark
-import dev.borich.agydroid.ui.theme.SurfaceVariantDark
-import dev.borich.agydroid.ui.theme.TextMuted
-import dev.borich.agydroid.ui.theme.TextSecondary
+import dev.borich.agydroid.ui.theme.LocalAppColors
 
 @Composable
 fun ThinkingCard(
@@ -54,6 +49,7 @@ fun ThinkingCard(
     onToggleCollapse: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalAppColors.current
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
     val alphaAnim by infiniteTransition.animateFloat(
         initialValue = 0.4f,
@@ -69,8 +65,8 @@ fun ThinkingCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceDark)
-            .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
             .padding(10.dp)
     ) {
         Row(
@@ -82,13 +78,13 @@ fun ThinkingCard(
             Icon(
                 imageVector = Icons.Default.Psychology,
                 contentDescription = stringResource(R.string.thought_process),
-                tint = GeminiPurple,
+                tint = colors.accent,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = if (isStreaming && !isCollapsed) stringResource(R.string.reasoning_in_progress) else stringResource(R.string.thought_process),
-                color = TextSecondary,
+                color = colors.textSecondary,
                 fontSize = 13.sp,
                 style = MaterialTheme.typography.labelMedium
             )
@@ -98,14 +94,14 @@ fun ThinkingCard(
                     modifier = Modifier
                         .size(8.dp)
                         .alpha(alphaAnim)
-                        .background(GeminiPurple, CircleShape)
+                        .background(colors.accent, CircleShape)
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
             Icon(
                 imageVector = if (isCollapsed) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
                 contentDescription = stringResource(R.string.toggle_thinking),
-                tint = TextMuted,
+                tint = colors.textMuted,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -114,7 +110,7 @@ fun ThinkingCard(
             Column(modifier = Modifier.padding(top = 8.dp)) {
                 Text(
                     text = thinkingText,
-                    color = TextSecondary,
+                    color = colors.textSecondary,
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
                     lineHeight = 16.sp

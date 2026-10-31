@@ -37,15 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.borich.agydroid.R
-import dev.borich.agydroid.ui.theme.BorderDark
-import dev.borich.agydroid.ui.theme.GeminiBlue
-import dev.borich.agydroid.ui.theme.GeminiCyan
-import dev.borich.agydroid.ui.theme.GeminiPurple
-import dev.borich.agydroid.ui.theme.SurfaceDark
-import dev.borich.agydroid.ui.theme.SurfaceVariantDark
-import dev.borich.agydroid.ui.theme.TextMuted
-import dev.borich.agydroid.ui.theme.TextPrimary
-import dev.borich.agydroid.ui.theme.TextSecondary
+import dev.borich.agydroid.ui.theme.LocalAppColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,15 +47,16 @@ fun AttachmentSourceSheet(
     onGalleryClick: () -> Unit,
     onFilesClick: () -> Unit
 ) {
+    val colors = LocalAppColors.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = SurfaceDark,
+        containerColor = colors.surface,
         scrimColor = Color.Black.copy(alpha = 0.70f),
         shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
         dragHandle = {
             BottomSheetDefaults.DragHandle(
-                color = BorderDark
+                color = colors.border
             )
         }
     ) {
@@ -76,19 +69,19 @@ fun AttachmentSourceSheet(
         ) {
             Text(
                 text = stringResource(R.string.attachment_buffer_title),
-                color = TextPrimary,
-                fontSize = 18.sp,
+                color = colors.textPrimary,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.3).sp
             )
             Text(
                 text = stringResource(R.string.attachment_buffer_subtitle),
-                color = TextSecondary,
-                fontSize = 12.sp,
+                color = colors.textMuted,
+                fontSize = 11.5.sp,
                 modifier = Modifier.padding(top = 3.dp, bottom = 18.dp)
             )
 
-            // Minimalist 3-card grid with 16.dp roundings and zero visual clutter
+            // Terminal minimalist 3-card grid: R=8dp, 1px line, zero blur or gradients
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -98,7 +91,6 @@ fun AttachmentSourceSheet(
                     title = stringResource(R.string.source_camera),
                     subtitle = stringResource(R.string.source_camera_desc),
                     icon = Icons.Outlined.PhotoCamera,
-                    accentColor = GeminiCyan,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         onDismiss()
@@ -111,7 +103,6 @@ fun AttachmentSourceSheet(
                     title = stringResource(R.string.source_gallery),
                     subtitle = stringResource(R.string.source_gallery_desc),
                     icon = Icons.Outlined.PhotoLibrary,
-                    accentColor = GeminiPurple,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         onDismiss()
@@ -124,7 +115,6 @@ fun AttachmentSourceSheet(
                     title = stringResource(R.string.source_files),
                     subtitle = stringResource(R.string.source_files_desc),
                     icon = Icons.Outlined.Folder,
-                    accentColor = GeminiBlue,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         onDismiss()
@@ -141,16 +131,16 @@ fun AttachmentSquareCard(
     title: String,
     subtitle: String,
     icon: ImageVector,
-    accentColor: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val colors = LocalAppColors.current
     Box(
         modifier = modifier
             .aspectRatio(0.92f)
             .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceVariantDark)
-            .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(12.dp),
         contentAlignment = Alignment.Center
@@ -161,17 +151,17 @@ fun AttachmentSquareCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(42.dp)
                     .clip(RoundedCornerShape(5.dp))
-                    .background(accentColor.copy(alpha = 0.10f))
-                    .border(1.dp, accentColor.copy(alpha = 0.20f), RoundedCornerShape(5.dp)),
+                    .background(colors.surfaceVariant)
+                    .border(1.dp, colors.border, RoundedCornerShape(5.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = accentColor,
-                    modifier = Modifier.size(22.dp)
+                    tint = colors.accent,
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
@@ -179,8 +169,8 @@ fun AttachmentSquareCard(
 
             Text(
                 text = title,
-                color = TextPrimary,
-                fontSize = 13.5.sp,
+                color = colors.textPrimary,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center
             )
@@ -189,8 +179,8 @@ fun AttachmentSquareCard(
 
             Text(
                 text = subtitle,
-                color = TextMuted,
-                fontSize = 11.sp,
+                color = colors.textMuted,
+                fontSize = 10.5.sp,
                 textAlign = TextAlign.Center
             )
         }

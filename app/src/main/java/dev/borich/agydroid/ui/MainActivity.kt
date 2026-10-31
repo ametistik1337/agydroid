@@ -88,16 +88,7 @@ import dev.borich.agydroid.ui.components.PromptInputBar
 import dev.borich.agydroid.ui.components.SettingsSheet
 import dev.borich.agydroid.ui.components.SuperswagAvatar
 import dev.borich.agydroid.ui.theme.AgyDroidTheme
-import dev.borich.agydroid.ui.theme.BgDark
-import dev.borich.agydroid.ui.theme.BorderDark
-import dev.borich.agydroid.ui.theme.GeminiBlue
-import dev.borich.agydroid.ui.theme.GeminiCyan
-import dev.borich.agydroid.ui.theme.GeminiPurple
-import dev.borich.agydroid.ui.theme.SurfaceDark
-import dev.borich.agydroid.ui.theme.SurfaceVariantDark
-import dev.borich.agydroid.ui.theme.TextMuted
-import dev.borich.agydroid.ui.theme.TextPrimary
-import dev.borich.agydroid.ui.theme.TextSecondary
+import dev.borich.agydroid.ui.theme.LocalAppColors
 import dev.borich.agydroid.viewmodel.ChatViewModel
 import kotlinx.coroutines.launch
 
@@ -108,19 +99,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK)
-        )
-        window.statusBarColor = android.graphics.Color.BLACK
-        window.navigationBarColor = android.graphics.Color.BLACK
+        enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
             window.isStatusBarContrastEnforced = false
         }
-        val insetsController = WindowCompat.getInsetsController(window, window.decorView)
-        insetsController.isAppearanceLightStatusBars = false
-        insetsController.isAppearanceLightNavigationBars = false
 
         // Start Foreground Service
         startService(Intent(this, AgyDaemonService::class.java))
@@ -140,6 +123,7 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(viewModel: ChatViewModel) {
+    val colors = LocalAppColors.current
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val settings by viewModel.settings.collectAsState()
@@ -185,7 +169,7 @@ fun MainScreen(viewModel: ChatViewModel) {
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet(
-                drawerContainerColor = BgDark,
+                drawerContainerColor = colors.bg,
                 modifier = Modifier.width(300.dp)
             ) {
                 Column(
@@ -207,8 +191,8 @@ fun MainScreen(viewModel: ChatViewModel) {
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = stringResource(R.string.drawer_sessions_title),
-                                color = TextPrimary,
-                                fontSize = 18.sp,
+                                color = colors.textPrimary,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -224,43 +208,57 @@ fun MainScreen(viewModel: ChatViewModel) {
                             Icon(
                                 imageVector = Icons.Default.Settings,
                                 contentDescription = stringResource(R.string.settings),
-                                tint = TextSecondary,
-                                modifier = Modifier.size(22.dp)
+                                tint = colors.textMuted,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     // New Chat button
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(SurfaceVariantDark)
-                            .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
                             .clickable {
                                 viewModel.createNewSession()
                                 scope.launch { drawerState.close() }
                             }
-                            .padding(12.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, tint = GeminiCyan)
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(colors.surfaceVariant)
+                                .border(1.dp, colors.border, RoundedCornerShape(5.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = stringResource(R.string.new_chat),
-                            color = TextPrimary,
-                            fontSize = 14.sp,
+                            color = colors.textPrimary,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Medium
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     // Persistent sessions list
                     LazyColumn(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(uiState.sessions) { session ->
                             val isSelected = session.id == uiState.currentSessionId
@@ -268,44 +266,50 @@ fun MainScreen(viewModel: ChatViewModel) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isSelected) SurfaceVariantDark else Color.Transparent)
+                                    .background(if (isSelected) colors.surfaceVariant else colors.surface)
                                     .border(
-                                        width = if (isSelected) 1.dp else 0.dp,
-                                        color = if (isSelected) BorderDark else Color.Transparent,
+                                        width = 1.dp,
+                                        color = if (isSelected) colors.accent else colors.border,
                                         shape = RoundedCornerShape(8.dp)
                                     )
                                     .clickable {
                                         viewModel.switchSession(session.id)
                                         scope.launch { drawerState.close() }
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = session.title,
-                                        color = if (isSelected) GeminiCyan else TextPrimary,
-                                        fontSize = 13.5.sp,
+                                        color = if (isSelected) colors.accent else colors.textPrimary,
+                                        fontSize = 13.sp,
                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = session.model.replace("gemini-", "").replace("-", " "),
-                                        color = TextMuted,
-                                        fontSize = 10.sp
+                                        color = colors.textMuted,
+                                        fontSize = 10.5.sp
                                     )
                                 }
                                 if (uiState.sessions.size > 1) {
-                                    IconButton(
-                                        onClick = { viewModel.deleteSession(session.id) },
-                                        modifier = Modifier.size(28.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(if (isSelected) colors.surface else colors.surfaceVariant)
+                                            .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+                                        .clickable { viewModel.deleteSession(session.id) },
+                                        contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.DeleteOutline,
                                             contentDescription = stringResource(R.string.delete_session),
-                                            tint = TextMuted,
-                                            modifier = Modifier.size(16.dp)
+                                            tint = if (isSelected) colors.accent.copy(alpha = 0.85f) else colors.textMuted,
+                                            modifier = Modifier.size(15.dp)
                                         )
                                     }
                                 }
@@ -323,8 +327,8 @@ fun MainScreen(viewModel: ChatViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(SurfaceVariantDark)
-                            .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
                             .clickable {
                                 scope.launch { drawerState.close() }
                                 showAccountSheet = true
@@ -333,7 +337,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                     ) {
                         Text(
                             text = activeEmail ?: stringResource(R.string.no_account_selected),
-                            color = TextPrimary,
+                            color = colors.textPrimary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -347,13 +351,13 @@ fun MainScreen(viewModel: ChatViewModel) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(5.dp))
-                                    .background(Color(0xFF0F172A))
-                                    .border(1.dp, GeminiCyan.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
+                                    .background(colors.surfaceVariant)
+                                    .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = stringResource(R.string.quota_gemini, gemQuota),
-                                    color = GeminiCyan,
+                                    color = colors.accent,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -361,13 +365,13 @@ fun MainScreen(viewModel: ChatViewModel) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(5.dp))
-                                    .background(Color(0xFF1E1035))
-                                    .border(1.dp, GeminiPurple.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
+                                    .background(colors.surfaceVariant)
+                                    .border(1.dp, colors.border, RoundedCornerShape(5.dp))
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = stringResource(R.string.quota_non_gemini, nonGemQuota),
-                                    color = GeminiPurple,
+                                    color = colors.textMuted,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -382,13 +386,13 @@ fun MainScreen(viewModel: ChatViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(SurfaceDark)
-                            .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
                             .padding(10.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.engine_version, uiState.binaryVersion),
-                            color = TextMuted,
+                            color = colors.textMuted,
                             fontSize = 11.sp
                         )
                     }
@@ -397,7 +401,7 @@ fun MainScreen(viewModel: ChatViewModel) {
         }
     ) {
         Scaffold(
-            containerColor = BgDark,
+            containerColor = colors.bg,
             topBar = {
                 Row(
                     modifier = Modifier
@@ -410,7 +414,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                         Icon(
                             imageVector = Icons.Default.Menu,
                             contentDescription = stringResource(R.string.menu),
-                            tint = TextPrimary
+                            tint = colors.textPrimary
                         )
                     }
 
@@ -424,7 +428,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "agydroid",
-                            color = TextPrimary,
+                            color = colors.textPrimary,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -435,8 +439,8 @@ fun MainScreen(viewModel: ChatViewModel) {
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(SurfaceVariantDark)
-                            .border(1.dp, BorderDark, CircleShape)
+                            .background(colors.surfaceVariant)
+                            .border(1.dp, colors.border, CircleShape)
                             .clickable {
                                 viewModel.createNewSession()
                             },
@@ -445,7 +449,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = stringResource(R.string.new_chat),
-                            tint = GeminiCyan,
+                            tint = colors.accent,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -463,7 +467,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(GeminiPurple)
+                            .background(colors.accent.copy(alpha = 0.85f))
                             .padding(8.dp)
                     ) {
                         Text(
@@ -524,7 +528,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                             ) {
                                 Text(
                                     text = "agydroid",
-                                    color = TextPrimary,
+                                    color = colors.textPrimary,
                                     fontSize = 26.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -608,7 +612,7 @@ fun MainScreen(viewModel: ChatViewModel) {
             ModalBottomSheet(
                 onDismissRequest = { showModelPicker = false },
                 sheetState = rememberModalBottomSheetState(),
-                containerColor = SurfaceDark
+                containerColor = colors.surface
             ) {
                 Column(
                     modifier = Modifier
@@ -618,13 +622,13 @@ fun MainScreen(viewModel: ChatViewModel) {
                 ) {
                     Text(
                         text = stringResource(R.string.select_model_title),
-                        color = TextPrimary,
+                        color = colors.textPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = stringResource(R.string.select_model_subtitle),
-                        color = TextMuted,
+                        color = colors.textMuted,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(bottom = 14.dp)
                     )
@@ -635,8 +639,8 @@ fun MainScreen(viewModel: ChatViewModel) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(SurfaceVariantDark)
-                                .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+                                .background(colors.surfaceVariant)
+                                .border(1.dp, colors.border, RoundedCornerShape(8.dp))
                                 .padding(12.dp)
                         ) {
                             Row(
@@ -646,7 +650,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                             ) {
                                 Text(
                                     text = stringResource(R.string.reasoning_effort),
-                                    color = TextPrimary,
+                                    color = colors.textPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -656,7 +660,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                                         EffortLevel.MEDIUM -> stringResource(R.string.effort_med)
                                         EffortLevel.HIGH -> stringResource(R.string.effort_high)
                                     },
-                                    color = GeminiCyan,
+                                    color = colors.accent,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -669,8 +673,8 @@ fun MainScreen(viewModel: ChatViewModel) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(5.dp))
-                                    .background(SurfaceDark)
-                                    .border(1.dp, BorderDark, RoundedCornerShape(5.dp))
+                                    .background(colors.surface)
+                                    .border(1.dp, colors.border, RoundedCornerShape(5.dp))
                                     .padding(3.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -685,14 +689,14 @@ fun MainScreen(viewModel: ChatViewModel) {
                                         modifier = Modifier
                                             .weight(1f)
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(if (isEffortSelected) GeminiCyan else Color.Transparent)
+                                            .background(if (isEffortSelected) colors.accent else Color.Transparent)
                                             .clickable { viewModel.selectEffort(level) }
                                             .padding(vertical = 7.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = title,
-                                            color = if (isEffortSelected) Color(0xFF0A0B0E) else TextMuted,
+                                            color = if (isEffortSelected) colors.onAccent else colors.textMuted,
                                             fontSize = 12.sp,
                                             fontWeight = if (isEffortSelected) FontWeight.Bold else FontWeight.Medium
                                         )
@@ -706,7 +710,7 @@ fun MainScreen(viewModel: ChatViewModel) {
 
                     Text(
                         text = stringResource(R.string.available_models),
-                        color = TextSecondary,
+                        color = colors.textSecondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier.padding(bottom = 8.dp)
@@ -722,10 +726,10 @@ fun MainScreen(viewModel: ChatViewModel) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isSelected) SurfaceVariantDark else SurfaceDark)
+                                    .background(if (isSelected) colors.surfaceVariant else colors.surface)
                                     .border(
                                         width = 1.dp,
-                                        color = if (isSelected) GeminiCyan else BorderDark,
+                                        color = if (isSelected) colors.accent else colors.border,
                                         shape = RoundedCornerShape(8.dp)
                                     )
                                     .clickable {
@@ -739,7 +743,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = model.displayName,
-                                            color = if (isSelected) GeminiCyan else TextPrimary,
+                                            color = if (isSelected) colors.accent else colors.textPrimary,
                                             fontSize = 14.5.sp,
                                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                                         )
@@ -748,12 +752,12 @@ fun MainScreen(viewModel: ChatViewModel) {
                                             Box(
                                                 modifier = Modifier
                                                     .clip(RoundedCornerShape(4.dp))
-                                                    .background(GeminiCyan.copy(alpha = 0.15f))
+                                                    .background(colors.accent.copy(alpha = 0.15f))
                                                     .padding(horizontal = 5.dp, vertical = 1.dp)
                                             ) {
                                                 Text(
                                                     text = "effort",
-                                                    color = GeminiCyan,
+                                                    color = colors.accent,
                                                     fontSize = 9.5.sp,
                                                     fontWeight = FontWeight.Medium
                                                 )
@@ -763,7 +767,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = model.id,
-                                        color = TextMuted,
+                                        color = colors.textMuted,
                                         fontSize = 11.5.sp
                                     )
                                 }
@@ -771,7 +775,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                                     Icon(
                                         imageVector = Icons.Default.Check,
                                         contentDescription = null,
-                                        tint = GeminiCyan,
+                                        tint = colors.accent,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }

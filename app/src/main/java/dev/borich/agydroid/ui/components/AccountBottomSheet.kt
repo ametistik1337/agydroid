@@ -62,15 +62,8 @@ import androidx.compose.ui.unit.sp
 import dev.borich.agydroid.R
 import dev.borich.agydroid.daemon.AgyAccountManager
 import dev.borich.agydroid.model.GoogleAccount
-import dev.borich.agydroid.ui.theme.BorderDark
-import dev.borich.agydroid.ui.theme.GeminiBlue
-import dev.borich.agydroid.ui.theme.GeminiCyan
 import dev.borich.agydroid.ui.theme.GeminiPurple
-import dev.borich.agydroid.ui.theme.SurfaceDark
-import dev.borich.agydroid.ui.theme.SurfaceVariantDark
-import dev.borich.agydroid.ui.theme.TextMuted
-import dev.borich.agydroid.ui.theme.TextPrimary
-import dev.borich.agydroid.ui.theme.TextSecondary
+import dev.borich.agydroid.ui.theme.LocalAppColors
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -84,6 +77,7 @@ fun AccountBottomSheet(
     onRemoveAccount: (String) -> Unit,
     accountManager: AgyAccountManager = remember { AgyAccountManager() }
 ) {
+    val colors = LocalAppColors.current
     var showAddDialog by remember { mutableStateOf(false) }
     var showManualInput by remember { mutableStateOf(false) }
     var authCodeInput by remember { mutableStateOf("") }
@@ -99,7 +93,7 @@ fun AccountBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(),
-        containerColor = SurfaceDark
+        containerColor = colors.surface
     ) {
         Column(
             modifier = Modifier
@@ -115,13 +109,13 @@ fun AccountBottomSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.accounts_title),
-                        color = TextPrimary,
+                        color = colors.textPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = stringResource(R.string.accounts_subtitle),
-                        color = TextMuted,
+                        color = colors.textMuted,
                         fontSize = 12.sp
                     )
                 }
@@ -130,7 +124,7 @@ fun AccountBottomSheet(
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.close),
-                        tint = TextSecondary
+                        tint = colors.textSecondary
                     )
                 }
             }
@@ -143,8 +137,8 @@ fun AccountBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(SurfaceVariantDark)
-                        .border(1.dp, GeminiCyan.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                        .background(colors.surfaceVariant)
+                        .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
                         .padding(14.dp)
                 ) {
                     Row(
@@ -154,7 +148,7 @@ fun AccountBottomSheet(
                     ) {
                         Text(
                             text = stringResource(R.string.add_account_title),
-                            color = TextPrimary,
+                            color = colors.textPrimary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -170,7 +164,7 @@ fun AccountBottomSheet(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = stringResource(R.string.close),
-                                tint = TextMuted
+                                tint = colors.textMuted
                             )
                         }
                     }
@@ -196,8 +190,8 @@ fun AccountBottomSheet(
                             }
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = GeminiCyan,
-                            contentColor = Color(0xFF0A0B0E)
+                            containerColor = colors.accent,
+                            contentColor = colors.onAccent
                         ),
                         shape = RoundedCornerShape(5.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -205,13 +199,13 @@ fun AccountBottomSheet(
                         Icon(
                             imageVector = Icons.Default.OpenInBrowser,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = colors.onAccent,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.oauth_login_button),
-                            color = Color.White,
+                            color = colors.onAccent,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -221,7 +215,7 @@ fun AccountBottomSheet(
 
                     Text(
                         text = stringResource(R.string.oauth_login_desc),
-                        color = TextMuted,
+                        color = colors.textMuted,
                         fontSize = 11.sp,
                         lineHeight = 15.sp
                     )
@@ -251,16 +245,16 @@ fun AccountBottomSheet(
                                 Icon(
                                     imageVector = Icons.Default.ContentPaste,
                                     contentDescription = stringResource(R.string.oauth_paste_button),
-                                    tint = GeminiCyan,
+                                    tint = colors.accent,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
                         },
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = GeminiCyan,
-                            unfocusedBorderColor = BorderDark,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
+                            focusedBorderColor = colors.accent,
+                            unfocusedBorderColor = colors.border,
+                            focusedTextColor = colors.textPrimary,
+                            unfocusedTextColor = colors.textPrimary
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -290,7 +284,7 @@ fun AccountBottomSheet(
                                     if (showManualInput) R.string.oauth_manual_toggle_hide
                                     else R.string.oauth_manual_toggle_show
                                 ),
-                                color = TextSecondary,
+                                color = colors.textSecondary,
                                 fontSize = 12.sp
                             )
                         }
@@ -318,8 +312,8 @@ fun AccountBottomSheet(
                             },
                             enabled = authCodeInput.isNotBlank() && !isExchangingCode,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = GeminiCyan,
-                                contentColor = Color(0xFF0A0B0E)
+                                containerColor = colors.accent,
+                                contentColor = colors.onAccent
                             ),
                             shape = RoundedCornerShape(5.dp)
                         ) {
@@ -327,13 +321,13 @@ fun AccountBottomSheet(
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(16.dp),
                                     strokeWidth = 2.dp,
-                                    color = Color.Black
+                                    color = colors.onAccent
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                             }
                             Text(
                                 text = stringResource(R.string.oauth_exchange_button),
-                                color = Color.Black,
+                                color = colors.onAccent,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp
                             )
@@ -351,7 +345,7 @@ fun AccountBottomSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(1.dp)
-                                    .background(BorderDark)
+                                    .background(colors.border)
                             )
                             Spacer(modifier = Modifier.height(10.dp))
 
@@ -361,10 +355,10 @@ fun AccountBottomSheet(
                                 label = { Text(stringResource(R.string.account_email_label)) },
                                 singleLine = true,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = GeminiCyan,
-                                    unfocusedBorderColor = BorderDark,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary
+                                    focusedBorderColor = colors.accent,
+                                    unfocusedBorderColor = colors.border,
+                                    focusedTextColor = colors.textPrimary,
+                                    unfocusedTextColor = colors.textPrimary
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -378,10 +372,10 @@ fun AccountBottomSheet(
                                 placeholder = { Text(stringResource(R.string.account_credentials_placeholder)) },
                                 maxLines = 4,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = GeminiCyan,
-                                    unfocusedBorderColor = BorderDark,
-                                    focusedTextColor = TextPrimary,
-                                    unfocusedTextColor = TextPrimary
+                                    focusedBorderColor = colors.accent,
+                                    unfocusedBorderColor = colors.border,
+                                    focusedTextColor = colors.textPrimary,
+                                    unfocusedTextColor = colors.textPrimary
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -390,7 +384,7 @@ fun AccountBottomSheet(
 
                             Text(
                                 text = stringResource(R.string.account_credentials_tip),
-                                color = TextMuted,
+                                color = colors.textMuted,
                                 fontSize = 11.sp,
                                 modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)
                             )
@@ -408,12 +402,12 @@ fun AccountBottomSheet(
                                             inputJson = ""
                                         }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = SurfaceDark),
+                                    colors = ButtonDefaults.buttonColors(containerColor = colors.surface),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
                                     Text(
                                         text = stringResource(R.string.save_and_activate),
-                                        color = TextPrimary,
+                                        color = colors.textPrimary,
                                         fontSize = 12.sp
                                     )
                                 }
@@ -437,7 +431,7 @@ fun AccountBottomSheet(
                     item {
                         Text(
                             text = stringResource(R.string.no_accounts),
-                            color = TextMuted,
+                            color = colors.textMuted,
                             fontSize = 13.sp,
                             modifier = Modifier.padding(vertical = 12.dp)
                         )
@@ -451,10 +445,10 @@ fun AccountBottomSheet(
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (isActive) SurfaceVariantDark else SurfaceDark)
+                            .background(if (isActive) colors.surfaceVariant else colors.surface)
                             .border(
                                 width = 1.dp,
-                                color = if (isActive) GeminiCyan else BorderDark,
+                                color = if (isActive) colors.accent else colors.border,
                                 shape = RoundedCornerShape(8.dp)
                             )
                             .clickable {
@@ -469,7 +463,7 @@ fun AccountBottomSheet(
                             ) {
                                 Text(
                                     text = account.email,
-                                    color = if (isActive) Color.White else TextPrimary,
+                                    color = if (isActive) colors.accent else colors.textPrimary,
                                     fontSize = 14.sp,
                                     fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                                     maxLines = 1,
@@ -482,13 +476,13 @@ fun AccountBottomSheet(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(5.dp))
-                                            .background(GeminiCyan.copy(alpha = 0.15f))
-                                            .border(1.dp, GeminiCyan.copy(alpha = 0.5f), RoundedCornerShape(5.dp))
+                                            .background(colors.accent.copy(alpha = 0.15f))
+                                            .border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(5.dp))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Text(
                                             text = stringResource(R.string.active),
-                                            color = GeminiCyan,
+                                            color = colors.accent,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -506,13 +500,13 @@ fun AccountBottomSheet(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(5.dp))
-                                        .background(Color(0xFF0F172A))
-                                        .border(1.dp, GeminiCyan.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
+                                        .background(colors.surface)
+                                        .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
                                         .padding(horizontal = 7.dp, vertical = 3.dp)
                                 ) {
                                     Text(
                                         text = "Gemini: ${account.geminiQuota}",
-                                        color = GeminiCyan,
+                                        color = colors.accent,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium
                                     )
@@ -521,13 +515,13 @@ fun AccountBottomSheet(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(5.dp))
-                                        .background(Color(0xFF1E1035))
-                                        .border(1.dp, GeminiPurple.copy(alpha = 0.35f), RoundedCornerShape(5.dp))
+                                        .background(colors.surface)
+                                        .border(1.dp, colors.border, RoundedCornerShape(5.dp))
                                         .padding(horizontal = 7.dp, vertical = 3.dp)
                                 ) {
                                     Text(
                                         text = "Non-Gemini: ${account.nonGeminiQuota}",
-                                        color = GeminiPurple,
+                                        color = colors.textMuted,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium
                                     )
@@ -543,7 +537,7 @@ fun AccountBottomSheet(
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
                                 contentDescription = stringResource(R.string.remove_account),
-                                tint = TextMuted.copy(alpha = 0.7f),
+                                tint = colors.textMuted.copy(alpha = 0.7f),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -578,8 +572,8 @@ fun AccountBottomSheet(
                             }
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = GeminiCyan,
-                            contentColor = Color(0xFF0A0B0E)
+                            containerColor = colors.accent,
+                            contentColor = colors.onAccent
                         ),
                         shape = RoundedCornerShape(5.dp),
                         modifier = Modifier.weight(1f)
@@ -587,13 +581,13 @@ fun AccountBottomSheet(
                         Icon(
                             imageVector = Icons.Default.OpenInBrowser,
                             contentDescription = null,
-                            tint = Color(0xFF0A0B0E),
+                            tint = colors.onAccent,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = stringResource(R.string.oauth_login_button),
-                            color = Color(0xFF0A0B0E),
+                            color = colors.onAccent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -602,15 +596,15 @@ fun AccountBottomSheet(
                     Button(
                         onClick = { showAddDialog = true },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = SurfaceVariantDark,
-                            contentColor = GeminiCyan
+                            containerColor = colors.surfaceVariant,
+                            contentColor = colors.accent
                         ),
                         shape = RoundedCornerShape(5.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Add,
                             contentDescription = null,
-                            tint = GeminiCyan,
+                            tint = colors.accent,
                             modifier = Modifier.size(18.dp)
                         )
                     }

@@ -30,25 +30,21 @@ import androidx.compose.ui.unit.sp
 import dev.borich.agydroid.R
 import dev.borich.agydroid.model.ToolCallInfo
 import dev.borich.agydroid.model.ToolStatus
-import dev.borich.agydroid.ui.theme.BgDark
-import dev.borich.agydroid.ui.theme.BorderDark
 import dev.borich.agydroid.ui.theme.GeminiAmber
-import dev.borich.agydroid.ui.theme.GeminiCyan
-import dev.borich.agydroid.ui.theme.SurfaceDark
-import dev.borich.agydroid.ui.theme.TextMuted
-import dev.borich.agydroid.ui.theme.TextPrimary
+import dev.borich.agydroid.ui.theme.LocalAppColors
 
 @Composable
 fun ToolCard(
     tool: ToolCallInfo,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalAppColors.current
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceDark)
-            .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
             .padding(10.dp)
     ) {
         Row(
@@ -58,13 +54,13 @@ fun ToolCard(
             Icon(
                 imageVector = Icons.Default.Terminal,
                 contentDescription = null,
-                tint = GeminiCyan,
+                tint = colors.accent,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = tool.name,
-                color = GeminiCyan,
+                color = colors.accent,
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace
             )
@@ -100,7 +96,7 @@ fun ToolCard(
         if (tool.arguments.isNotEmpty()) {
             Text(
                 text = "$ ${tool.arguments}",
-                color = TextPrimary,
+                color = colors.textPrimary,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
                 modifier = Modifier.padding(top = 4.dp)
@@ -113,12 +109,12 @@ fun ToolCard(
                     .fillMaxWidth()
                     .padding(top = 6.dp)
                     .clip(RoundedCornerShape(5.dp))
-                    .background(BgDark)
+                    .background(colors.bg)
                     .padding(6.dp)
             ) {
                 Text(
                     text = tool.output,
-                    color = TextMuted,
+                    color = colors.textMuted,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 8
