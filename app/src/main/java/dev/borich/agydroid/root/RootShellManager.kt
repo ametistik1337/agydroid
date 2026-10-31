@@ -102,6 +102,11 @@ object RootShellManager {
     }
 
     /**
+     * Checks if executing in a real Android environment rather than desktop JVM unit tests.
+     */
+    fun isAndroidEnvironment(): Boolean = File("/system/bin/sh").exists() || File("/data/adb").exists()
+
+    /**
      * Detects root availability, root provider (Magisk/KernelSU/APatch), version, and capabilities.
      */
     fun detectRoot(forceRefresh: Boolean = false): RootStatus {
@@ -117,6 +122,12 @@ object RootShellManager {
         var hasBusybox = false
         var hasTermux = false
 
+        if (!isAndroidEnvironment()) {
+            val nonAndroidStatus = RootStatus(isGranted = false, provider = RootProvider.NONE)
+            cachedStatus = nonAndroidStatus
+            return nonAndroidStatus
+        }
+
         // 1. Try checking via libsu
         try {
             val shell = Shell.getShell()
@@ -130,7 +141,9 @@ object RootShellManager {
         // 2. Direct su probe fallback
         if (!isGranted) {
             try {
-                val p = ProcessBuilder("su", "-c", "id").start()
+                val p = ProcessBuilder("su", "-c", "id").apply {
+                    redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
+                }.start()
                 val out = p.inputStream.bufferedReader().readText()
                 val code = p.waitFor()
                 if (code == 0 && (out.contains("uid=0") || out.contains("root"))) {
@@ -253,48 +266,49 @@ object RootShellManager {
 
         // Strategy 2: Direct ProcessBuilder with su (--mount-master or -c)
         val rootStatus = detectRoot(forceRefresh = false)
-        val suInvocations = mutableListOf<List<String>>()
-        if (rootStatus.isMountMasterSupported) {
-            suInvocations.add(listOf("su", "--mount-master", "-c", effectiveCmd))
-            suInvocations.add(listOf("su", "-M", "-c", effectiveCmd))
-        }
-        suInvocations.add(listOf("su", "-c", effectiveCmd))
+        if (rootStatus.isGranted) {
+            val suInvocations = mutableListOf<List<String>>()
+            if (rootStatus.isMountMasterSupported) {
+                suInvocations.add(listOf("su", "--mount-master", "-c", effectiveCmd))
+                suInvocations.add(listOf("su", "-M", "-c", effectiveCmd))
+            }
+            suInvocations.add(listOf("su", "-c", effectiveCmd))
 
-        for (suCmd in suInvocations) {
-            try {
-                val pb = ProcessBuilder(suCmd)
-                val env = pb.environment()
-                env["PATH"] = "$FULL_PATH:" + (env["PATH"] ?: "")
-                env["USER"] = "root"
-                env["HOME"] = "/data/local/tmp"
-                env["TMPDIR"] = "/data/local/tmp"
-                env["TERM"] = "xterm-256color"
-                env["LC_ALL"] = "C.UTF-8"
-                env["LANG"] = "C.UTF-8"
+            for (suCmd in suInvocations) {
+                try {
+                    val pb = ProcessBuilder(suCmd)
+                    val env = pb.environment()
+                    env["PATH"] = "$FULL_PATH:" + (env["PATH"] ?: "")
+                    env["USER"] = "root"
+                    env["HOME"] = "/data/local/tmp"
+                    env["TMPDIR"] = "/data/local/tmp"
+                    env["TERM"] = "xterm-256color"
+                    env["LC_ALL"] = "C.UTF-8"
+                    env["LANG"] = "C.UTF-8"
 
-                if (!workingDir.isNullOrBlank()) {
-                    val dir = File(workingDir)
-                    if (dir.exists() && dir.isDirectory) pb.directory(dir)
+                    if (!workingDir.isNullOrBlank()) {
+                        val dir = File(workingDir)
+                        if (dir.exists() && dir.isDirectory) pb.directory(dir)
+                    }
+
+                    val proc = pb.start()
+                    val (stdout, stderr) = readProcessOutput(proc)
+                    val exitCode = proc.exitValue()
+
+                    // Check if su succeeded (if invalid option, try next su variant)
+                    if (stderr.contains("invalid option") || stderr.contains("Unknown option")) {
+                        continue
+                    }
+
+                    return CommandResult(
+                        stdout = stdout,
+                        stderr = stderr,
+                        exitCode = exitCode,
+                        isRoot = true
+                    )
+                } catch (e: Exception) {
+                    Log.d(TAG, "su invocation failed (${suCmd.joinToString(" ")}): ${e.message}")
                 }
-
-                val proc = pb.start()
-                val stdout = proc.inputStream.bufferedReader().readText().trim()
-                val stderr = proc.errorStream.bufferedReader().readText().trim()
-                val exitCode = proc.waitFor()
-
-                // Check if su succeeded (if invalid option, try next su variant)
-                if (stderr.contains("invalid option") || stderr.contains("Unknown option")) {
-                    continue
-                }
-
-                return CommandResult(
-                    stdout = stdout,
-                    stderr = stderr,
-                    exitCode = exitCode,
-                    isRoot = true
-                )
-            } catch (e: Exception) {
-                Log.d(TAG, "su invocation failed (${suCmd.joinToString(" ")}): ${e.message}")
             }
         }
 
@@ -308,9 +322,8 @@ object RootShellManager {
                 if (dir.exists() && dir.isDirectory) pb.directory(dir)
             }
             val proc = pb.start()
-            val stdout = proc.inputStream.bufferedReader().readText().trim()
-            val stderr = proc.errorStream.bufferedReader().readText().trim()
-            val exitCode = proc.waitFor()
+            val (stdout, stderr) = readProcessOutput(proc)
+            val exitCode = proc.exitValue()
             CommandResult(
                 stdout = stdout,
                 stderr = stderr,
@@ -325,5 +338,26 @@ object RootShellManager {
                 isRoot = false
             )
         }
+    }
+
+    private fun readProcessOutput(proc: Process): Pair<String, String> {
+        var stdout = ""
+        var stderr = ""
+        val outThread = Thread {
+            stdout = try {
+                proc.inputStream.bufferedReader().use { it.readText() }.trim()
+            } catch (_: Exception) { "" }
+        }
+        val errThread = Thread {
+            stderr = try {
+                proc.errorStream.bufferedReader().use { it.readText() }.trim()
+            } catch (_: Exception) { "" }
+        }
+        outThread.start()
+        errThread.start()
+        proc.waitFor()
+        outThread.join()
+        errThread.join()
+        return Pair(stdout, stderr)
     }
 }

@@ -90,6 +90,7 @@ fun AccountBottomSheet(
     var localErrorMessage by remember { mutableStateOf<String?>(null) }
     var inputEmail by remember { mutableStateOf("") }
     var inputJson by remember { mutableStateOf("") }
+    var accountPendingDeletion by remember { mutableStateOf<GoogleAccount?>(null) }
 
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -677,9 +678,9 @@ fun AccountBottomSheet(
                             }
                         }
 
-                        // Remove / delete button
+                        // Remove / delete button with confirmation
                         IconButton(
-                            onClick = { onRemoveAccount(account.email) },
+                            onClick = { accountPendingDeletion = account },
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
@@ -748,5 +749,20 @@ fun AccountBottomSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
         }
+    }
+
+    accountPendingDeletion?.let { account ->
+        DeleteAccountConfirmationDialog(
+            email = account.email,
+            isActive = account.email.equals(activeEmail, ignoreCase = true),
+            onConfirm = {
+                val emailToRemove = account.email
+                accountPendingDeletion = null
+                onRemoveAccount(emailToRemove)
+            },
+            onDismiss = {
+                accountPendingDeletion = null
+            }
+        )
     }
 }

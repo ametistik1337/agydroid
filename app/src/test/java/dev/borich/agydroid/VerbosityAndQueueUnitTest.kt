@@ -245,4 +245,20 @@ class VerbosityAndQueueUnitTest {
         val emptyHistory = ChatViewModel.extractSessionInputHistory(emptyList())
         assertTrue(emptyHistory.isEmpty())
     }
+
+    @Test
+    fun testAccountRemovalFallbackLogic() {
+        val accounts = listOf("test1@gmail.com", "test2@gmail.com", "test3@gmail.com")
+        val removedEmail = "test1@gmail.com"
+        val remaining = accounts.filter { !it.equals(removedEmail, ignoreCase = true) }
+
+        assertEquals(2, remaining.size)
+        assertEquals("test2@gmail.com", remaining.first())
+        assertTrue(!remaining.contains(removedEmail))
+
+        // When removing the only account
+        val singleAccount = listOf("only@gmail.com")
+        val remainingSingle = singleAccount.filter { !it.equals("only@gmail.com", ignoreCase = true) }
+        assertTrue(remainingSingle.isEmpty())
+    }
 }

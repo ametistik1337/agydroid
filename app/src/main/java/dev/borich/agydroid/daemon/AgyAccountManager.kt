@@ -8,6 +8,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.topjohnwu.superuser.Shell
+import dev.borich.agydroid.AgyApplication
 import dev.borich.agydroid.model.GoogleAccount
 import dev.borich.agydroid.model.QuotaDetails
 import kotlinx.coroutines.CancellationException
@@ -18,6 +19,7 @@ import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.BufferedReader
+import java.io.File
 import java.io.InputStreamReader
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -1079,25 +1081,47 @@ class AgyAccountManager {
     }
 
     suspend fun removeAccount(email: String): Boolean = withContext(Dispatchers.IO) {
-        Log.i(TAG, "Removing Google account: $email")
+        val target = email.trim()
+        Log.i(TAG, "Removing Google account: $target")
         try {
-            val accountDir = "$ACCOUNTS_DIR/$email"
-            Shell.cmd("rm -rf $accountDir").exec()
+            ensureInitialized()
+            val accountDir = "$ACCOUNTS_DIR/$target"
+            val credFile = "$BASE_DIR/credentials/$target.json"
 
-            val currentAccounts = getAccounts().filter { it.email != email }
-            val wasActive = getActiveEmail() == email
+            // 1. Physically delete account directory and credential files on root shell
+            Shell.cmd("rm -rf \"$accountDir\" \"$credFile\"").exec()
+
+            // 2. Clear quota in-memory caches and persist updated cache to disk
+            accountQuotas.remove(target)
+            accountQuotaDetails.remove(target)
+            saveQuotasCache()
+
+            // 3. Re-determine remaining accounts and select new active email if active was deleted
+            val wasActive = getActiveEmail().equals(target, ignoreCase = true)
+            val currentAccounts = getAccounts().filter { !it.email.equals(target, ignoreCase = true) }
             val newActive = if (wasActive) currentAccounts.firstOrNull()?.email else getActiveEmail()
 
-            updateAccountsFile(newActiveEmail = newActive, removedEmail = email)
+            updateAccountsFile(newActiveEmail = newActive, removedEmail = target)
 
-            if (wasActive && newActive != null) {
-                switchAccount(newActive)
+            if (wasActive) {
+                if (newActive != null) {
+                    switchAccount(newActive)
+                } else {
+                    // No accounts left, clean active session credentials
+                    Shell.cmd("rm -f $ACTIVE_OAUTH_PATH $ACTIVE_SECRET_PATH").exec()
+                }
             }
 
-            Log.i(TAG, "Removed account: $email (new active: $newActive)")
+            // 4. Also clean mirrored credentials in app internal storage if present
+            AgyApplication.instance?.let { ctx ->
+                val localCred = File(ctx.filesDir, "credentials/$target.json")
+                if (localCred.exists()) localCred.delete()
+            }
+
+            Log.i(TAG, "Successfully removed account: $target (wasActive: $wasActive, new active: $newActive)")
             true
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to remove account $email", e)
+            Log.e(TAG, "Failed to remove account $target", e)
             false
         }
     }
@@ -1219,7 +1243,7 @@ class AgyAccountManager {
                 else -> null
             }
 
-            if (currentActive != null) {
+            if (currentActive != null && (removedEmail == null || !currentActive.equals(removedEmail, ignoreCase = true))) {
                 root.addProperty("active", currentActive)
             } else {
                 root.remove("active")
@@ -1227,8 +1251,9 @@ class AgyAccountManager {
 
             // Collect all accounts
             val accountsList = mutableListOf<String>()
-            if (currentActive != null && currentActive != removedEmail) {
-                accountsList.add(currentActive)
+            val activeToKeep = root.get("active")?.takeIf { !it.isJsonNull }?.asString
+            if (!activeToKeep.isNullOrBlank() && (removedEmail == null || !activeToKeep.equals(removedEmail, ignoreCase = true))) {
+                accountsList.add(activeToKeep)
             }
 
             val existingArray = when {
@@ -1241,14 +1266,14 @@ class AgyAccountManager {
                     el.isJsonObject -> el.asJsonObject.get("email")?.asString ?: ""
                     el.isJsonPrimitive -> el.asString
                     else -> ""
-                }
-                if (str.isNotEmpty() && str != removedEmail && !accountsList.contains(str)) {
+                }.trim()
+                if (str.isNotEmpty() && (removedEmail == null || !str.equals(removedEmail, ignoreCase = true)) && !accountsList.any { it.equals(str, ignoreCase = true) }) {
                     accountsList.add(str)
                 }
             }
 
-            if (newEmailToAdd != null && !accountsList.contains(newEmailToAdd)) {
-                accountsList.add(newEmailToAdd)
+            if (newEmailToAdd != null && (removedEmail == null || !newEmailToAdd.equals(removedEmail, ignoreCase = true)) && !accountsList.any { it.equals(newEmailToAdd, ignoreCase = true) }) {
+                accountsList.add(newEmailToAdd.trim())
             }
 
             val newAccountsArray = JsonArray()

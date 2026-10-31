@@ -494,7 +494,8 @@ class NativeMobileMcpServer(
             dev.borich.agydroid.root.RootShellManager.execute(command)
         } else {
             try {
-                val proc = ProcessBuilder("/system/bin/sh", "-c", command)
+                val shBinary = if (java.io.File("/system/bin/sh").exists()) "/system/bin/sh" else "sh"
+                val proc = ProcessBuilder(shBinary, "-c", command)
                     .redirectErrorStream(true)
                     .start()
                 val out = proc.inputStream.bufferedReader().readText()

@@ -422,10 +422,12 @@ class ChatViewModel @JvmOverloads constructor(
                         errorBanner = null
                     )
                 }
+                scheduleBannerDismiss(4000L)
             } else {
                 _uiState.update {
                     it.copy(errorBanner = "Не удалось удалить аккаунт $email")
                 }
+                scheduleBannerDismiss(4000L)
             }
         }
     }
