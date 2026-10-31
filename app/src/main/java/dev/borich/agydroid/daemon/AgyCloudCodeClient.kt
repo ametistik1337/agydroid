@@ -580,20 +580,23 @@ class AgyCloudCodeClient(
                 if (groups != null) {
                     for (g in groups) {
                         val gObj = g.asJsonObject
-                        val title = gObj.get("displayName")?.asString?.lowercase() ?: ""
+                        val title = (gObj.get("displayName") ?: gObj.get("name"))?.asString?.lowercase() ?: ""
                         val isGemini = title.contains("gemini")
                         val buckets = gObj.getAsJsonArray("buckets") ?: continue
                         for (b in buckets) {
                             val bObj = b.asJsonObject
-                            val bId = bObj.get("bucketId")?.asString?.lowercase() ?: ""
-                            val bDisp = bObj.get("displayName")?.asString?.lowercase() ?: ""
+                            val bId = (bObj.get("bucketId") ?: bObj.get("id"))?.asString?.lowercase() ?: ""
+                            val bDisp = (bObj.get("displayName") ?: bObj.get("name"))?.asString?.lowercase() ?: ""
                             val bWindow = bObj.get("window")?.asString?.lowercase() ?: ""
                             val disabled = bObj.get("disabled")?.asBoolean ?: false
 
-                            val frac = if (bObj.has("remainingFraction")) {
-                                bObj.get("remainingFraction").asDouble
-                            } else {
-                                if (disabled) 0.0 else 1.0
+                            val frac: Double = when {
+                                bObj.has("remainingFraction") -> bObj.get("remainingFraction").asDouble
+                                bObj.has("remaining_fraction") -> bObj.get("remaining_fraction").asDouble
+                                bObj.has("remainingAmount") -> bObj.get("remainingAmount").asDouble
+                                bObj.has("remaining_amount") -> bObj.get("remaining_amount").asDouble
+                                disabled -> 0.0
+                                else -> 1.0
                             }
 
                             val pctVal = if (disabled) {
@@ -602,27 +605,34 @@ class AgyCloudCodeClient(
                                 val rawPct = frac * 100.0
                                 when {
                                     rawPct <= 0.0 -> 0
-                                    rawPct < 1.0 -> 1 // Fraction exists but < 1%, don't round down to 0%
+                                    rawPct in 0.0..1.0 -> 1 // Fraction exists but < 1%, don't round down to 0%
                                     else -> kotlin.math.round(rawPct).toInt().coerceIn(0, 100)
                                 }
                             }
 
-                            val resetIso = bObj.get("resetTime")?.asString
+                            val resetIso = (bObj.get("resetTime") ?: bObj.get("reset_time"))?.asString
                             val resetTimeStr = formatTimeUntil(resetIso)
 
-                            val isWeekly = bId.contains("weekly") || bDisp.contains("week") || bWindow.contains("week")
-                            val is5h = bId.contains("5h") || bDisp.contains("5h") || bDisp.contains("five hour") || bWindow.contains("5h")
+                            val isWeekly = bId == "gemini-weekly" || bId == "3p-weekly" || bId.contains("weekly") || bDisp.contains("week") || bWindow.contains("week")
 
-                            if (isGemini) {
+                            if (bId == "gemini-weekly") {
+                                geminiWeekly = dev.borich.agydroid.model.QuotaBucket("Weekly", pctVal, resetTimeStr)
+                            } else if (bId == "gemini-5h") {
+                                gemini5h = dev.borich.agydroid.model.QuotaBucket("5 Hour", pctVal, resetTimeStr)
+                            } else if (bId == "3p-weekly") {
+                                otherWeekly = dev.borich.agydroid.model.QuotaBucket("Weekly", pctVal, resetTimeStr)
+                            } else if (bId == "3p-5h") {
+                                other5h = dev.borich.agydroid.model.QuotaBucket("5 Hour", pctVal, resetTimeStr)
+                            } else if (isGemini) {
                                 if (isWeekly) {
                                     geminiWeekly = dev.borich.agydroid.model.QuotaBucket("Weekly", pctVal, resetTimeStr)
-                                } else if (is5h || !isWeekly) {
+                                } else {
                                     gemini5h = dev.borich.agydroid.model.QuotaBucket("5 Hour", pctVal, resetTimeStr)
                                 }
                             } else {
                                 if (isWeekly) {
                                     otherWeekly = dev.borich.agydroid.model.QuotaBucket("Weekly", pctVal, resetTimeStr)
-                                } else if (is5h || !isWeekly) {
+                                } else {
                                     other5h = dev.borich.agydroid.model.QuotaBucket("5 Hour", pctVal, resetTimeStr)
                                 }
                             }
@@ -636,8 +646,8 @@ class AgyCloudCodeClient(
                     other5h = other5h,
                     otherWeekly = otherWeekly
                 )
-                val geminiPct = "${gemini5h.percentage}%"
-                val nonGeminiPct = "${other5h.percentage}%"
+                val geminiPct = "${geminiWeekly.percentage}%"
+                val nonGeminiPct = "${otherWeekly.percentage}%"
 
                 val activeEmail = accountManager.getActiveEmail()
                 if (!activeEmail.isNullOrBlank()) {

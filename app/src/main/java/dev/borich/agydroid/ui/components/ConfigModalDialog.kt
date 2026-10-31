@@ -36,17 +36,26 @@ import androidx.compose.ui.window.DialogProperties
 import dev.borich.agydroid.R
 import dev.borich.agydroid.model.EffortLevel
 import dev.borich.agydroid.model.ExecutionMode
+import dev.borich.agydroid.settings.AppSettings
 import dev.borich.agydroid.ui.theme.LocalAppColors
 
 @Composable
 fun ConfigModalDialog(
     currentMode: ExecutionMode,
     currentEffort: EffortLevel,
-    isLowVerbose: Boolean,
+    selectedModel: String,
+    settings: AppSettings,
     mcpToolsCount: Int,
     onSelectMode: (ExecutionMode) -> Unit,
     onSelectEffort: (EffortLevel) -> Unit,
     onToggleLowVerbose: () -> Unit,
+    onToggleAllowNonWorkspace: () -> Unit,
+    onToggleSandbox: () -> Unit,
+    onToggleG1Credits: () -> Unit,
+    onToggleNotifications: () -> Unit,
+    onSelectToolPermission: (String) -> Unit,
+    onSelectQueuedMessages: (String) -> Unit,
+    onSelectPickerGrouping: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalAppColors.current
@@ -58,20 +67,20 @@ fun ConfigModalDialog(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 24.dp)
-                .widthIn(max = 420.dp)
+                .padding(horizontal = 14.dp, vertical = 20.dp)
+                .widthIn(max = 440.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(colors.surface)
                 .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-                .padding(16.dp)
+                .padding(14.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Header
+                // Header Row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -85,9 +94,9 @@ fun ConfigModalDialog(
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = "[CONFIG: /config]",
+                            text = "[CONFIG: /config /settings]",
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = colors.accent,
                             letterSpacing = 0.8.sp
@@ -96,7 +105,7 @@ fun ConfigModalDialog(
 
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(26.dp)
                             .clip(RoundedCornerShape(5.dp))
                             .background(colors.surfaceVariant)
                             .border(1.dp, colors.border, RoundedCornerShape(5.dp))
@@ -107,13 +116,48 @@ fun ConfigModalDialog(
                             imageVector = Icons.Default.Close,
                             contentDescription = stringResource(R.string.close),
                             tint = colors.textMuted,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }
 
-                // Section 1: Execution Mode
-                ConfigSectionCard(title = "РЕЖИМ АГЕНТА (EXECUTION MODE)") {
+                // Section 1: Agent & Model Core
+                ConfigSectionCard(title = "АГЕНТ И МОДЕЛЬ (AGENT & MODEL)") {
+                    // Active Model Indicator
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Активная модель",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            color = colors.textMuted
+                        )
+                        Text(
+                            text = selectedModel,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.accent
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    // Execution Mode
+                    Text(
+                        text = "Режим агента (agentMode)",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = colors.textMuted
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -131,56 +175,62 @@ fun ConfigModalDialog(
                                         RoundedCornerShape(5.dp)
                                     )
                                     .tactileClickable(pressedScale = 0.95f) { onSelectMode(mode) }
-                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                    .padding(vertical = 6.dp, horizontal = 2.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
                                         text = mode.badgeText,
                                         fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.sp,
+                                        fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isSelected) colors.accent else colors.textPrimary
                                     )
                                     Text(
                                         text = mode.label,
                                         fontFamily = FontFamily.Monospace,
-                                        fontSize = 9.sp,
+                                        fontSize = 8.5.sp,
                                         color = colors.textMuted
                                     )
                                 }
                             }
                         }
                     }
-                }
 
-                // Section 2: Reasoning Effort
-                ConfigSectionCard(title = "УРОВЕНЬ РАССУЖДЕНИЙ (REASONING EFFORT)") {
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    // Reasoning Effort
+                    Text(
+                        text = "Уровень рассуждений (runningLightSpeed)",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = colors.textMuted
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val coinColor = Color(0xFFF59E0B)
                         EffortLevel.values().forEach { effort ->
                             val isSelected = effort == currentEffort
-                            val coinColor = Color(0xFFF59E0B)
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(5.dp))
-                                    .background(if (isSelected) coinColor.copy(alpha = 0.2f) else colors.surface)
+                                    .background(if (isSelected) coinColor.copy(alpha = 0.18f) else colors.surface)
                                     .border(
                                         1.dp,
                                         if (isSelected) coinColor else colors.border,
                                         RoundedCornerShape(5.dp)
                                     )
                                     .tactileClickable(pressedScale = 0.95f) { onSelectEffort(effort) }
-                                    .padding(vertical = 8.dp),
+                                    .padding(vertical = 6.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = "${effort.label} (${(effort.fraction * 100).toInt()}%)",
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (isSelected) coinColor else colors.textPrimary
                                 )
@@ -189,89 +239,294 @@ fun ConfigModalDialog(
                     }
                 }
 
-                // Section 3: Verbosity
-                ConfigSectionCard(title = "ОТОБРАЖЕНИЕ ИНСТРУМЕНТОВ (VERBOSITY)") {
+                // Section 2: Permissions & Policy
+                ConfigSectionCard(title = "ПОЛИТИКА И ДОСТУП (PERMISSIONS & SECURITY)") {
+                    Text(
+                        text = "Политика выполнения тулов (toolPermission)",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = colors.textMuted
+                    )
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(colors.surface)
-                            .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                            .tactileClickable(pressedScale = 0.97f) { onToggleLowVerbose() }
-                            .padding(10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column {
-                            Text(
-                                text = "Компактный Low Verbose режим",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.textPrimary
-                            )
-                            Text(
-                                text = "Компактные бейджи действий вместо сырых JSON аргументов",
-                                fontSize = 10.sp,
-                                color = colors.textMuted
-                            )
-                        }
+                        val isAlways = settings.toolPermission == "always-proceed"
                         Box(
                             modifier = Modifier
-                                .size(20.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(if (isLowVerbose) colors.accent else colors.surfaceVariant)
-                                .border(1.dp, if (isLowVerbose) colors.accent else colors.border, RoundedCornerShape(4.dp)),
+                                .weight(1f)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(if (isAlways) colors.accent.copy(alpha = 0.18f) else colors.surface)
+                                .border(1.dp, if (isAlways) colors.accent else colors.border, RoundedCornerShape(5.dp))
+                                .tactileClickable(pressedScale = 0.95f) { onSelectToolPermission("always-proceed") }
+                                .padding(vertical = 6.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (isLowVerbose) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = colors.onAccent,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
+                            Text(
+                                text = "always-proceed",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isAlways) colors.accent else colors.textPrimary
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(if (!isAlways) colors.accent.copy(alpha = 0.18f) else colors.surface)
+                                .border(1.dp, if (!isAlways) colors.accent else colors.border, RoundedCornerShape(5.dp))
+                                .tactileClickable(pressedScale = 0.95f) { onSelectToolPermission("ask-user") }
+                                .padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "ask-user",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (!isAlways) colors.accent else colors.textPrimary
+                            )
+                        }
+                    }
+
+                    ConfigToggleRow(
+                        title = "allowNonWorkspaceAccess",
+                        subtitle = "Разрешить чтение/запись вне корня рабочей директории",
+                        checked = settings.allowNonWorkspaceAccess,
+                        onToggle = onToggleAllowNonWorkspace
+                    )
+
+                    ConfigToggleRow(
+                        title = "enableTerminalSandbox",
+                        subtitle = "Песочница и изоляция команд терминала",
+                        checked = settings.enableTerminalSandbox,
+                        onToggle = onToggleSandbox
+                    )
+                }
+
+                // Section 3: Messages & Notifications
+                ConfigSectionCard(title = "СООБЩЕНИЯ И УВЕДОМЛЕНИЯ (MESSAGES & NOTIFS)") {
+                    ConfigToggleRow(
+                        title = "Компактный Low Verbose режим",
+                        subtitle = "Компактные бейджи действий вместо сырых JSON аргументов",
+                        checked = settings.isLowVerbose,
+                        onToggle = onToggleLowVerbose
+                    )
+
+                    ConfigToggleRow(
+                        title = "notifications",
+                        subtitle = "Системное уведомление по завершении хода агента",
+                        checked = settings.notifyOnCompletion,
+                        onToggle = onToggleNotifications
+                    )
+
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Очередь сообщений (queuedMessages)",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = colors.textMuted
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val isImmediate = settings.queuedMessages == "send-immediately"
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(if (isImmediate) colors.accent.copy(alpha = 0.18f) else colors.surface)
+                                .border(1.dp, if (isImmediate) colors.accent else colors.border, RoundedCornerShape(5.dp))
+                                .tactileClickable(pressedScale = 0.95f) { onSelectQueuedMessages("send-immediately") }
+                                .padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "send-immediately",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isImmediate) colors.accent else colors.textPrimary
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(if (!isImmediate) colors.accent.copy(alpha = 0.18f) else colors.surface)
+                                .border(1.dp, if (!isImmediate) colors.accent else colors.border, RoundedCornerShape(5.dp))
+                                .tactileClickable(pressedScale = 0.95f) { onSelectQueuedMessages("queue-during-turn") }
+                                .padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "queue-during-turn",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (!isImmediate) colors.accent else colors.textPrimary
+                            )
                         }
                     }
                 }
 
-                // Section 4: MCP Subsystem
-                ConfigSectionCard(title = "ГИБРИДНАЯ ПОДСИСТЕМА MCP") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                // Section 4: Context & Limits
+                ConfigSectionCard(title = "КОНТЕКСТ И КВОТЫ (CONTEXT & LIMITS)") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "contextWindow",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            color = colors.textMuted
+                        )
+                        Text(
+                            text = "1 048 576 токенов",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "compactionThreshold",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            color = colors.textMuted
+                        )
+                        Text(
+                            text = "~750 000 токенов (75%)",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.accent
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "historySize",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            color = colors.textMuted
+                        )
+                        Text(
+                            text = "${settings.historySize} ходов",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            color = colors.textPrimary
+                        )
+                    }
+
+                    ConfigToggleRow(
+                        title = "useG1Credits",
+                        subtitle = "Автоматический переход на AI-кредиты при исчерпании квоты",
+                        checked = settings.useG1Credits,
+                        onToggle = onToggleG1Credits
+                    )
+                }
+
+                // Section 5: MCP & UI Subsystem
+                ConfigSectionCard(title = "MCP И ИНТЕРФЕЙС (SUBSYSTEMS & UI)") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "mcpServers",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            color = colors.textMuted
+                        )
+                        Text(
+                            text = "Native, Stdio, SSE",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.accent
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "mcpToolsCount",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            color = colors.textMuted
+                        )
+                        Text(
+                            text = "$mcpToolsCount tools",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Группировка каталога (pickerGrouping)",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        color = colors.textMuted
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val isGrouped = settings.pickerGrouping == "grouped"
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(if (isGrouped) colors.accent.copy(alpha = 0.18f) else colors.surface)
+                                .border(1.dp, if (isGrouped) colors.accent else colors.border, RoundedCornerShape(5.dp))
+                                .tactileClickable(pressedScale = 0.95f) { onSelectPickerGrouping("grouped") }
+                                .padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Активные серверы",
+                                text = "grouped",
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                color = colors.textMuted
-                            )
-                            Text(
-                                text = "Native Mobile, Stdio Root, SSE",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = colors.accent
+                                color = if (isGrouped) colors.accent else colors.textPrimary
                             )
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(if (!isGrouped) colors.accent.copy(alpha = 0.18f) else colors.surface)
+                                .border(1.dp, if (!isGrouped) colors.accent else colors.border, RoundedCornerShape(5.dp))
+                                .tactileClickable(pressedScale = 0.95f) { onSelectPickerGrouping("flat") }
+                                .padding(vertical = 6.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Доступно MCP инструментов",
+                                text = "flat",
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                color = colors.textMuted
-                            )
-                            Text(
-                                text = "$mcpToolsCount tools",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.textPrimary
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (!isGrouped) colors.accent else colors.textPrimary
                             )
                         }
                     }
@@ -285,7 +540,7 @@ fun ConfigModalDialog(
                         .background(colors.accent)
                         .border(1.dp, colors.accent, RoundedCornerShape(5.dp))
                         .tactileClickable(pressedScale = 0.95f) { onDismiss() }
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 9.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -295,6 +550,61 @@ fun ConfigModalDialog(
                         color = colors.onAccent
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfigToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onToggle: () -> Unit
+) {
+    val colors = LocalAppColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(5.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+            .tactileClickable(pressedScale = 0.97f) { onToggle() }
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.textPrimary
+            )
+            Text(
+                text = subtitle,
+                fontSize = 9.5.sp,
+                color = colors.textMuted,
+                lineHeight = 12.sp
+            )
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Box(
+            modifier = Modifier
+                .size(18.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(if (checked) colors.accent else colors.surfaceVariant)
+                .border(1.dp, if (checked) colors.accent else colors.border, RoundedCornerShape(4.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (checked) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = colors.onAccent,
+                    modifier = Modifier.size(13.dp)
+                )
             }
         }
     }
@@ -312,13 +622,13 @@ private fun ConfigSectionCard(
             .clip(RoundedCornerShape(6.dp))
             .background(colors.surfaceVariant)
             .border(1.dp, colors.border, RoundedCornerShape(6.dp))
-            .padding(10.dp)
+            .padding(9.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(
                 text = title,
                 fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = colors.textPrimary,
                 letterSpacing = 0.8.sp

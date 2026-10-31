@@ -126,6 +126,12 @@ class ChatViewModel @JvmOverloads constructor(
     fun setLanguage(language: AppLanguage) = settingsManager.setLanguage(language)
     fun setNotifyOnCompletion(enabled: Boolean) = settingsManager.setNotifyOnCompletion(enabled)
     fun setLowVerbose(enabled: Boolean) = settingsManager.setLowVerbose(enabled)
+    fun setToolPermission(value: String) = settingsManager.setToolPermission(value)
+    fun setAllowNonWorkspaceAccess(enabled: Boolean) = settingsManager.setAllowNonWorkspaceAccess(enabled)
+    fun setEnableTerminalSandbox(enabled: Boolean) = settingsManager.setEnableTerminalSandbox(enabled)
+    fun setQueuedMessages(value: String) = settingsManager.setQueuedMessages(value)
+    fun setUseG1Credits(enabled: Boolean) = settingsManager.setUseG1Credits(enabled)
+    fun setPickerGrouping(value: String) = settingsManager.setPickerGrouping(value)
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
@@ -285,25 +291,9 @@ class ChatViewModel @JvmOverloads constructor(
                 )
             }
             if (!activeEmail.isNullOrBlank()) {
-                val quota = processManager.retrieveUserQuota()
-                val geminiVal = quota.first.removeSuffix("%").trim().toIntOrNull()
-                val otherVal = quota.second.removeSuffix("%").trim().toIntOrNull()
-                if ((geminiVal != null && geminiVal <= 1) || (otherVal != null && otherVal <= 1)) {
-                    val next = accountManager.switchToNextAccount()
-                    if (next != null) {
-                        val updatedAccounts = accountManager.getAccounts()
-                        _uiState.update {
-                            it.copy(
-                                accounts = updatedAccounts,
-                                activeAccountEmail = next.email,
-                                accountBanner = "Лимит $activeEmail исчерпан (<=1%). Переключено на ${next.email}"
-                            )
-                        }
-                    }
-                } else {
-                    val updatedAccounts = accountManager.getAccounts()
-                    _uiState.update { it.copy(accounts = updatedAccounts) }
-                }
+                processManager.retrieveUserQuota()
+                val updatedAccounts = accountManager.getAccounts()
+                _uiState.update { it.copy(accounts = updatedAccounts) }
             }
         }
     }

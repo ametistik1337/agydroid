@@ -570,6 +570,28 @@ class AgyAccountManager {
                 }
             }
 
+            // 4. Check for any account credentials in credentials/
+            val credsFiles = Shell.cmd("ls -1 $BASE_DIR/credentials 2>/dev/null").exec().out
+            for (fileName in credsFiles) {
+                val email = fileName.removeSuffix(".json").trim()
+                if (email.contains("@") && !seenEmails.contains(email)) {
+                    val hasCreds = hasCredentialsFor(email)
+                    val cached = accountQuotas[email]
+                    val details = accountQuotaDetails[email] ?: QuotaDetails()
+                    resultList.add(
+                        GoogleAccount(
+                            email = email,
+                            isActive = false,
+                            hasCredentials = hasCreds,
+                            geminiQuota = cached?.first ?: if (hasCreds) "100%" else "—",
+                            nonGeminiQuota = cached?.second ?: if (hasCreds) "100%" else "—",
+                            quotaDetails = details
+                        )
+                    )
+                    seenEmails.add(email)
+                }
+            }
+
             resultList
         } catch (e: Exception) {
             Log.e(TAG, "Failed to load accounts", e)
@@ -659,6 +681,13 @@ class AgyAccountManager {
             val hasAccountOauth = Shell.cmd("test -f $accountDir/oauth_creds.json && echo YES || echo NO").exec().out.any { it.contains("YES") }
             if (hasAccountOauth) {
                 Shell.cmd("cp -f $accountDir/oauth_creds.json $ACTIVE_OAUTH_PATH").exec()
+                Shell.cmd("chmod 600 $ACTIVE_OAUTH_PATH").exec()
+            }
+
+            val credPath = "$BASE_DIR/credentials/$email.json"
+            val hasCredFile = Shell.cmd("test -f $credPath && echo YES || echo NO").exec().out.any { it.contains("YES") }
+            if (hasCredFile) {
+                Shell.cmd("cp -f $credPath $ACTIVE_OAUTH_PATH").exec()
                 Shell.cmd("chmod 600 $ACTIVE_OAUTH_PATH").exec()
             }
 
@@ -1035,8 +1064,18 @@ class AgyAccountManager {
     }
 
     private fun hasCredentialsFor(email: String): Boolean {
-        val check = Shell.cmd("test -f $ACCOUNTS_DIR/$email/secret.json && echo YES || echo NO").exec()
-        return check.out.any { it.contains("YES") }
+        if (email.isBlank()) return false
+        val check = Shell.cmd("test -f $ACCOUNTS_DIR/$email/secret.json -o -f $ACCOUNTS_DIR/$email/oauth_creds.json -o -f $BASE_DIR/credentials/$email.json && echo YES || echo NO").exec()
+        if (check.out.any { it.contains("YES") }) return true
+        val activeEmail = runCatching {
+            val str = readRootFile(ACCOUNTS_JSON) ?: return@runCatching null
+            JsonParser.parseString(str).asJsonObject.get("active")?.asString
+        }.getOrNull()
+        if (activeEmail.equals(email, ignoreCase = true)) {
+            val activeCheck = Shell.cmd("test -f $ACTIVE_OAUTH_PATH -o -f $ACTIVE_SECRET_PATH && echo YES || echo NO").exec()
+            return activeCheck.out.any { it.contains("YES") }
+        }
+        return false
     }
 
     private fun updateAccountsFile(

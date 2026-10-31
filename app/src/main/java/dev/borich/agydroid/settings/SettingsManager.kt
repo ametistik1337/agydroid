@@ -25,7 +25,15 @@ data class AppSettings(
     val dynamicColor: Boolean = false,
     val language: AppLanguage = AppLanguage.RU,
     val notifyOnCompletion: Boolean = true,
-    val isLowVerbose: Boolean = false
+    val isLowVerbose: Boolean = false,
+    val toolPermission: String = "always-proceed",
+    val allowNonWorkspaceAccess: Boolean = true,
+    val enableTerminalSandbox: Boolean = false,
+    val queuedMessages: String = "send-immediately",
+    val historySize: Int = 2000,
+    val useG1Credits: Boolean = false,
+    val pickerGrouping: String = "grouped",
+    val showTips: Boolean = false
 )
 
 class SettingsManager(private val context: Context) {
@@ -54,13 +62,29 @@ class SettingsManager(private val context: Context) {
 
         val notifyOnCompletion = prefs.getBoolean(KEY_NOTIFY_COMPLETION, true)
         val isLowVerbose = prefs.getBoolean(KEY_LOW_VERBOSE, false)
+        val toolPermission = prefs.getString(KEY_TOOL_PERMISSION, "always-proceed") ?: "always-proceed"
+        val allowNonWorkspaceAccess = prefs.getBoolean(KEY_ALLOW_NON_WORKSPACE, true)
+        val enableTerminalSandbox = prefs.getBoolean(KEY_ENABLE_TERMINAL_SANDBOX, false)
+        val queuedMessages = prefs.getString(KEY_QUEUED_MESSAGES, "send-immediately") ?: "send-immediately"
+        val historySize = prefs.getInt(KEY_HISTORY_SIZE, 2000)
+        val useG1Credits = prefs.getBoolean(KEY_USE_G1_CREDITS, false)
+        val pickerGrouping = prefs.getString(KEY_PICKER_GROUPING, "grouped") ?: "grouped"
+        val showTips = prefs.getBoolean(KEY_SHOW_TIPS, false)
 
         return AppSettings(
             theme = theme,
             dynamicColor = dynamicColor,
             language = language,
             notifyOnCompletion = notifyOnCompletion,
-            isLowVerbose = isLowVerbose
+            isLowVerbose = isLowVerbose,
+            toolPermission = toolPermission,
+            allowNonWorkspaceAccess = allowNonWorkspaceAccess,
+            enableTerminalSandbox = enableTerminalSandbox,
+            queuedMessages = queuedMessages,
+            historySize = historySize,
+            useG1Credits = useG1Credits,
+            pickerGrouping = pickerGrouping,
+            showTips = showTips
         )
     }
 
@@ -90,6 +114,36 @@ class SettingsManager(private val context: Context) {
         _settingsState.value = _settingsState.value.copy(isLowVerbose = enabled)
     }
 
+    fun setToolPermission(value: String) {
+        prefs.edit().putString(KEY_TOOL_PERMISSION, value).apply()
+        _settingsState.value = _settingsState.value.copy(toolPermission = value)
+    }
+
+    fun setAllowNonWorkspaceAccess(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ALLOW_NON_WORKSPACE, enabled).apply()
+        _settingsState.value = _settingsState.value.copy(allowNonWorkspaceAccess = enabled)
+    }
+
+    fun setEnableTerminalSandbox(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ENABLE_TERMINAL_SANDBOX, enabled).apply()
+        _settingsState.value = _settingsState.value.copy(enableTerminalSandbox = enabled)
+    }
+
+    fun setQueuedMessages(value: String) {
+        prefs.edit().putString(KEY_QUEUED_MESSAGES, value).apply()
+        _settingsState.value = _settingsState.value.copy(queuedMessages = value)
+    }
+
+    fun setUseG1Credits(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_USE_G1_CREDITS, enabled).apply()
+        _settingsState.value = _settingsState.value.copy(useG1Credits = enabled)
+    }
+
+    fun setPickerGrouping(value: String) {
+        prefs.edit().putString(KEY_PICKER_GROUPING, value).apply()
+        _settingsState.value = _settingsState.value.copy(pickerGrouping = value)
+    }
+
     private fun applyLocale(language: AppLanguage) {
         val targetLocale = when (language) {
             AppLanguage.RU -> Locale("ru")
@@ -115,5 +169,13 @@ class SettingsManager(private val context: Context) {
         private const val KEY_LANGUAGE = "app_language"
         private const val KEY_NOTIFY_COMPLETION = "notify_on_completion"
         private const val KEY_LOW_VERBOSE = "low_verbose"
+        private const val KEY_TOOL_PERMISSION = "tool_permission"
+        private const val KEY_ALLOW_NON_WORKSPACE = "allow_non_workspace"
+        private const val KEY_ENABLE_TERMINAL_SANDBOX = "enable_terminal_sandbox"
+        private const val KEY_QUEUED_MESSAGES = "queued_messages"
+        private const val KEY_HISTORY_SIZE = "history_size"
+        private const val KEY_USE_G1_CREDITS = "use_g1_credits"
+        private const val KEY_PICKER_GROUPING = "picker_grouping"
+        private const val KEY_SHOW_TIPS = "show_tips"
     }
 }

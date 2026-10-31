@@ -16,6 +16,7 @@ import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -211,6 +212,7 @@ fun MainScreen(viewModel: ChatViewModel) {
     var sessionToDelete by remember { mutableStateOf<AgentSession?>(null) }
     var promptInputText by remember { mutableStateOf("") }
     var rewindTargetMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var isBannerExpanded by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val sessionDateFormat = remember { SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()) }
 
@@ -781,17 +783,22 @@ fun MainScreen(viewModel: ChatViewModel) {
                     .padding(paddingValues)
                     .imePadding()
             ) {
-                // Auto-dismiss timers for banners (5 seconds)
-                LaunchedEffect(uiState.accountBanner) {
-                    if (uiState.accountBanner != null) {
+                // Auto-dismiss timers for banners (5 seconds) - pauses when expanded
+                LaunchedEffect(uiState.accountBanner, isBannerExpanded) {
+                    if (uiState.accountBanner != null && !isBannerExpanded) {
                         kotlinx.coroutines.delay(5000L)
                         viewModel.dismissAccountBanner()
                     }
                 }
-                LaunchedEffect(uiState.errorBanner) {
-                    if (uiState.errorBanner != null) {
+                LaunchedEffect(uiState.errorBanner, isBannerExpanded) {
+                    if (uiState.errorBanner != null && !isBannerExpanded) {
                         kotlinx.coroutines.delay(5000L)
                         viewModel.dismissErrorBanner()
+                    }
+                }
+                LaunchedEffect(uiState.accountBanner, uiState.errorBanner, uiState.patchingBanner) {
+                    if (uiState.accountBanner == null && uiState.errorBanner == null && uiState.patchingBanner == null) {
+                        isBannerExpanded = false
                     }
                 }
 
@@ -877,32 +884,46 @@ fun MainScreen(viewModel: ChatViewModel) {
                             .clip(RoundedCornerShape(8.dp))
                             .background(colors.surface)
                             .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                            .animateContentSize()
+                            .clickable { isBannerExpanded = !isBannerExpanded }
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalAlignment = Alignment.Top,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                                verticalAlignment = Alignment.Top,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Box(
                                     modifier = Modifier
+                                        .padding(top = 4.dp)
                                         .size(6.dp)
                                         .clip(CircleShape)
                                         .background(indicatorColor)
                                 )
-                                Text(
-                                    text = bannerText,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.5.sp,
-                                    color = colors.textPrimary,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = bannerText,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.5.sp,
+                                        color = colors.textPrimary,
+                                        maxLines = if (isBannerExpanded) Int.MAX_VALUE else 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (bannerText.length > 70 || bannerText.contains("\n")) {
+                                        Text(
+                                            text = if (isBannerExpanded) "[свернуть]" else "[развернуть...]",
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 10.sp,
+                                            color = colors.accent,
+                                            modifier = Modifier.padding(top = 2.dp)
+                                        )
+                                    }
+                                }
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                             Box(
@@ -913,6 +934,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                                     .tactileClickable(pressedScale = 0.9f) {
                                         viewModel.dismissAccountBanner()
                                         viewModel.dismissErrorBanner()
+                                        isBannerExpanded = false
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1601,11 +1623,19 @@ fun MainScreen(viewModel: ChatViewModel) {
             ConfigModalDialog(
                 currentMode = uiState.executionMode,
                 currentEffort = uiState.selectedEffort,
-                isLowVerbose = settings.isLowVerbose,
+                selectedModel = formatShortModelName(uiState.selectedModel),
+                settings = settings,
                 mcpToolsCount = uiState.mcpToolsCount,
                 onSelectMode = { viewModel.setExecutionMode(it) },
                 onSelectEffort = { viewModel.selectEffort(it) },
                 onToggleLowVerbose = { viewModel.setLowVerbose(!settings.isLowVerbose) },
+                onToggleAllowNonWorkspace = { viewModel.setAllowNonWorkspaceAccess(!settings.allowNonWorkspaceAccess) },
+                onToggleSandbox = { viewModel.setEnableTerminalSandbox(!settings.enableTerminalSandbox) },
+                onToggleG1Credits = { viewModel.setUseG1Credits(!settings.useG1Credits) },
+                onToggleNotifications = { viewModel.setNotifyOnCompletion(!settings.notifyOnCompletion) },
+                onSelectToolPermission = { viewModel.setToolPermission(it) },
+                onSelectQueuedMessages = { viewModel.setQueuedMessages(it) },
+                onSelectPickerGrouping = { viewModel.setPickerGrouping(it) },
                 onDismiss = { viewModel.dismissConfigModal() }
             )
         }
