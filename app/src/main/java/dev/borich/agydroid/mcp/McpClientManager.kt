@@ -175,18 +175,21 @@ class McpClientManager(
                 val serverId = parts[1]
                 val toolName = parts.subList(2, parts.size).joinToString(PREFIX_SEPARATOR)
                 val server = servers[serverId] ?: return false
-                return server.listTools().any { it.name == toolName }
+                val tools = try { server.listTools() } catch (_: Exception) { emptyList() }
+                return tools.any { it.name == toolName }
             }
         }
         for (server in servers.values) {
-            if (server.listTools().any { it.name == name }) return true
+            val tools = try { server.listTools() } catch (_: Exception) { emptyList() }
+            if (tools.any { it.name == name }) return true
         }
         return false
     }
 
     suspend fun getPrefixedNameForTool(name: String): String? {
         for (server in servers.values) {
-            if (server.listTools().any { it.name == name }) {
+            val tools = try { server.listTools() } catch (_: Exception) { emptyList() }
+            if (tools.any { it.name == name }) {
                 return "${MCP_PREFIX}${PREFIX_SEPARATOR}${server.serverId}${PREFIX_SEPARATOR}$name"
             }
         }

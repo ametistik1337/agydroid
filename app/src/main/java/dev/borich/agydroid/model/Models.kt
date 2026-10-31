@@ -73,7 +73,9 @@ data class ChatMessage(
     val toolCalls: List<ToolCallInfo> = emptyList(),
     val attachments: List<BufferItem> = emptyList(),
     val timestamp: Long = System.currentTimeMillis(),
-    val isStreaming: Boolean = false
+    val isStreaming: Boolean = false,
+    val isCompactionDivider: Boolean = false,
+    val isCompacting: Boolean = false
 ) {
     val safeAttachments: List<BufferItem>
         get() = (attachments as List<BufferItem>?) ?: emptyList()

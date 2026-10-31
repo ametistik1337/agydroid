@@ -75,8 +75,8 @@ fun formatShortModelName(modelId: String): String {
     val lower = modelId.lowercase()
     return when {
         lower.contains("3.8") && lower.contains("flash") -> "gemini-3.8"
-        lower.startsWith("gemini-3.8") -> "gemini-3.8"
         lower.contains("3.8") && lower.contains("pro") -> "gemini-3.8-pro"
+        lower.startsWith("gemini-3.8") -> "gemini-3.8"
         (lower.contains("sonnet") && (lower.contains("4") || lower.contains("4.6") || lower.contains("4-6"))) -> "claude-sonnet-4.6"
         (lower.contains("opus") && (lower.contains("4") || lower.contains("4.6") || lower.contains("4-6"))) -> "claude-opus-4.6"
         lower.contains("gpt-oss") || lower.contains("120b") -> "gpt-oss-120b"
@@ -233,15 +233,9 @@ fun PromptInputBar(
             SlashCommandAutocompletePopup(
                 commands = matchingCommands,
                 onSelectCommand = { cmd ->
-                    if (cmd.isInstant) {
-                        updateTextInput("")
-                        onSlashCommand?.invoke(cmd)
-                    } else {
-                        val filled = "${cmd.command} "
-                        updateTextInput(filled)
-                        focusRequester?.requestFocus()
-                        onSlashCommand?.invoke(cmd)
-                    }
+                    val filled = "${cmd.command} "
+                    updateTextInput(filled)
+                    focusRequester?.requestFocus()
                 },
                 modifier = Modifier.padding(bottom = 8.dp)
             )
@@ -253,7 +247,7 @@ fun PromptInputBar(
                 .clip(RoundedCornerShape(8.dp))
                 .background(colors.surface)
                 .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)
         ) {
 
         // Horizontal strip of attached buffer items
@@ -273,8 +267,9 @@ fun PromptInputBar(
                 .fillMaxWidth()
                 .padding(bottom = 6.dp)
         ) {
-            // Model Pill with effort progress fill (lighter gray from left to right)
-            val fillGrayColor = Color(0xFF2E323D)
+            // Model Pill with effort progress fill in coin gold (#F59E0B)
+            val coinFillColor = Color(0xFFF59E0B).copy(alpha = 0.25f)
+            val coinAccentColor = Color(0xFFF59E0B)
 
             Box(
                 modifier = Modifier
@@ -284,15 +279,15 @@ fun PromptInputBar(
                         if (supportsEffort && animatedFraction > 0f) {
                             val progressWidth = size.width * animatedFraction
                             drawRect(
-                                color = fillGrayColor,
+                                color = coinFillColor,
                                 size = androidx.compose.ui.geometry.Size(progressWidth, size.height)
                             )
                         }
                         drawContent()
                     }
-                    .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+                    .border(1.dp, if (supportsEffort) coinAccentColor.copy(alpha = 0.45f) else colors.border, RoundedCornerShape(5.dp))
                     .tactileClickable(pressedScale = 0.96f) { onOpenModelSheet() }
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .padding(horizontal = 7.dp, vertical = 3.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically
@@ -300,12 +295,17 @@ fun PromptInputBar(
                     Icon(
                         imageVector = Icons.Default.Layers,
                         contentDescription = null,
-                        tint = colors.accent,
+                        tint = coinAccentColor,
                         modifier = Modifier.size(12.dp)
                     )
                     Spacer(modifier = Modifier.width(5.dp))
+                    val displayText = if (supportsEffort) {
+                        "${formatShortModelName(selectedModel)} (${selectedEffort.label.lowercase()})"
+                    } else {
+                        formatShortModelName(selectedModel)
+                    }
                     Text(
-                        text = formatShortModelName(selectedModel),
+                        text = displayText,
                         color = colors.textPrimary,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium

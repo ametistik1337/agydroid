@@ -580,31 +580,49 @@ class AgyCloudCodeClient(
                 if (groups != null) {
                     for (g in groups) {
                         val gObj = g.asJsonObject
-                        val title = gObj.get("displayName")?.asString ?: ""
-                        val isGemini = title.contains("Gemini", ignoreCase = true)
+                        val title = gObj.get("displayName")?.asString?.lowercase() ?: ""
+                        val isGemini = title.contains("gemini")
                         val buckets = gObj.getAsJsonArray("buckets") ?: continue
                         for (b in buckets) {
                             val bObj = b.asJsonObject
-                            val bDisp = bObj.get("displayName")?.asString ?: ""
-                            val bWindow = bObj.get("window")?.asString ?: ""
-                            val frac = bObj.get("remainingFraction")?.asDouble ?: 1.0
+                            val bId = bObj.get("bucketId")?.asString?.lowercase() ?: ""
+                            val bDisp = bObj.get("displayName")?.asString?.lowercase() ?: ""
+                            val bWindow = bObj.get("window")?.asString?.lowercase() ?: ""
                             val disabled = bObj.get("disabled")?.asBoolean ?: false
-                            val pctVal = if (disabled) 0 else (frac * 100).toInt().coerceIn(0, 100)
+
+                            val frac = if (bObj.has("remainingFraction")) {
+                                bObj.get("remainingFraction").asDouble
+                            } else {
+                                if (disabled) 0.0 else 1.0
+                            }
+
+                            val pctVal = if (disabled) {
+                                0
+                            } else {
+                                val rawPct = frac * 100.0
+                                when {
+                                    rawPct <= 0.0 -> 0
+                                    rawPct < 1.0 -> 1 // Fraction exists but < 1%, don't round down to 0%
+                                    else -> kotlin.math.round(rawPct).toInt().coerceIn(0, 100)
+                                }
+                            }
+
                             val resetIso = bObj.get("resetTime")?.asString
                             val resetTimeStr = formatTimeUntil(resetIso)
 
-                            val isWeekly = bDisp.contains("Week", ignoreCase = true) || bWindow.contains("WEEK", ignoreCase = true)
+                            val isWeekly = bId.contains("weekly") || bDisp.contains("week") || bWindow.contains("week")
+                            val is5h = bId.contains("5h") || bDisp.contains("5h") || bDisp.contains("five hour") || bWindow.contains("5h")
 
                             if (isGemini) {
                                 if (isWeekly) {
                                     geminiWeekly = dev.borich.agydroid.model.QuotaBucket("Weekly", pctVal, resetTimeStr)
-                                } else {
+                                } else if (is5h || !isWeekly) {
                                     gemini5h = dev.borich.agydroid.model.QuotaBucket("5 Hour", pctVal, resetTimeStr)
                                 }
                             } else {
                                 if (isWeekly) {
                                     otherWeekly = dev.borich.agydroid.model.QuotaBucket("Weekly", pctVal, resetTimeStr)
-                                } else {
+                                } else if (is5h || !isWeekly) {
                                     other5h = dev.borich.agydroid.model.QuotaBucket("5 Hour", pctVal, resetTimeStr)
                                 }
                             }

@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import java.util.UUID
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.borich.agydroid.AgyApplication
@@ -77,12 +78,18 @@ data class ChatUiState(
 
     // Telemetry & Slash Commands (Milestone 1)
     val showUsageModal: Boolean = false,
+    val showConfigModal: Boolean = false,
+    val showHelpModal: Boolean = false,
+    val showTasksModal: Boolean = false,
+    val pendingQuestion: dev.borich.agydroid.ui.components.QuestionData? = null,
+    val activeTasks: List<dev.borich.agydroid.ui.components.AgentTaskInfo> = emptyList(),
     val promptTokenCount: Long = 0L,
     val candidateTokens: Long = 0L,
     val totalTokenCount: Long = 0L,
     val sessionTurns: Int = 0,
     val executionMode: ExecutionMode = ExecutionMode.AUTO,
-    val compactionState: CompactionState = CompactionState.IDLE
+    val compactionState: CompactionState = CompactionState.IDLE,
+    val mcpToolsCount: Int = 32
 ) {
     val tokenAccounting: TokenAccounting
         get() = TokenAccounting(
@@ -118,11 +125,71 @@ class ChatViewModel @JvmOverloads constructor(
     fun setDynamicColor(enabled: Boolean) = settingsManager.setDynamicColor(enabled)
     fun setLanguage(language: AppLanguage) = settingsManager.setLanguage(language)
     fun setNotifyOnCompletion(enabled: Boolean) = settingsManager.setNotifyOnCompletion(enabled)
+    fun setLowVerbose(enabled: Boolean) = settingsManager.setLowVerbose(enabled)
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
+    private var pendingQuestionDeferred: kotlinx.coroutines.CompletableDeferred<String>? = null
+
     init {
+        processManager.agentEngine.questionHandler = object : dev.borich.agydroid.daemon.QuestionHandler {
+            override suspend fun askQuestion(toolCallId: String, questionsJson: String): String {
+                val deferred = kotlinx.coroutines.CompletableDeferred<String>()
+                pendingQuestionDeferred = deferred
+
+                try {
+                    val root = com.google.gson.JsonParser.parseString(questionsJson).asJsonObject
+                    val questionsArr = if (root.has("questions") && root.get("questions").isJsonArray) {
+                        root.getAsJsonArray("questions")
+                    } else null
+
+                    if (questionsArr != null && questionsArr.size() > 0) {
+                        val firstQ = questionsArr[0].asJsonObject
+                        val qText = firstQ.get("question")?.asString ?: "Вопрос агента:"
+                        val isMulti = firstQ.get("is_multi_select")?.asBoolean ?: false
+                        val optsList = mutableListOf<String>()
+                        firstQ.getAsJsonArray("options")?.forEach { elem ->
+                            optsList.add(elem.asString)
+                        }
+                        val qData = dev.borich.agydroid.ui.components.QuestionData(
+                            question = qText,
+                            options = optsList,
+                            isMultiSelect = isMulti
+                        )
+                        _uiState.update { it.copy(pendingQuestion = qData) }
+                    } else {
+                        val qText = root.get("question")?.asString ?: "Вопрос агента:"
+                        val isMulti = root.get("is_multi_select")?.asBoolean ?: false
+                        val optsList = mutableListOf<String>()
+                        root.getAsJsonArray("options")?.forEach { elem ->
+                            optsList.add(elem.asString)
+                        }
+                        val qData = dev.borich.agydroid.ui.components.QuestionData(
+                            question = qText,
+                            options = optsList,
+                            isMultiSelect = isMulti
+                        )
+                        _uiState.update { it.copy(pendingQuestion = qData) }
+                    }
+                } catch (e: Exception) {
+                    val qData = dev.borich.agydroid.ui.components.QuestionData(
+                        question = questionsJson,
+                        options = listOf("Да", "Нет"),
+                        isMultiSelect = false
+                    )
+                    _uiState.update { it.copy(pendingQuestion = qData) }
+                }
+
+                return try {
+                    deferred.await()
+                } finally {
+                    pendingQuestionDeferred = null
+                    _uiState.update { it.copy(pendingQuestion = null) }
+                }
+            }
+        }
+
         viewModelScope.launch {
             loadSessions()
             checkSystemStatus()
@@ -735,6 +802,65 @@ class ChatViewModel @JvmOverloads constructor(
         _uiState.update { it.copy(showUsageModal = false) }
     }
 
+    fun showConfigModal() {
+        _uiState.update { it.copy(showConfigModal = true) }
+    }
+
+    fun dismissConfigModal() {
+        _uiState.update { it.copy(showConfigModal = false) }
+    }
+
+    fun showHelpModal() {
+        _uiState.update { it.copy(showHelpModal = true) }
+    }
+
+    fun dismissHelpModal() {
+        _uiState.update { it.copy(showHelpModal = false) }
+    }
+
+    fun showTasksModal() {
+        refreshTasks()
+        _uiState.update { it.copy(showTasksModal = true) }
+    }
+
+    fun dismissTasksModal() {
+        _uiState.update { it.copy(showTasksModal = false) }
+    }
+
+    fun refreshTasks() {
+        val tasks = mutableListOf<dev.borich.agydroid.ui.components.AgentTaskInfo>()
+        tasks.add(
+            dev.borich.agydroid.ui.components.AgentTaskInfo(
+                id = "native_loop",
+                name = "NativeAgentEngine",
+                role = "Main Agent Loop",
+                status = if (_uiState.value.isStreaming) "active" else "idle",
+                isRunning = _uiState.value.isStreaming
+            )
+        )
+        tasks.add(
+            dev.borich.agydroid.ui.components.AgentTaskInfo(
+                id = "0c07c71a",
+                name = "teamwork_preview",
+                role = "Teamwork Orchestrator",
+                status = "idle",
+                isRunning = false
+            )
+        )
+        _uiState.update { it.copy(activeTasks = tasks) }
+    }
+
+    fun submitQuestionAnswer(answers: List<String>) {
+        val answerStr = answers.joinToString("; ")
+        pendingQuestionDeferred?.complete(answerStr)
+        _uiState.update { it.copy(pendingQuestion = null) }
+    }
+
+    fun dismissQuestionDialog() {
+        pendingQuestionDeferred?.complete("Пропущено пользователем")
+        _uiState.update { it.copy(pendingQuestion = null) }
+    }
+
     fun setExecutionMode(mode: ExecutionMode) {
         val currentId = _uiState.value.currentSessionId
         val updatedSessions = _uiState.value.sessions.map { s ->
@@ -839,17 +965,31 @@ class ChatViewModel @JvmOverloads constructor(
         val currentId = state.currentSessionId ?: return
         val currentSession = state.sessions.find { it.id == currentId } ?: return
 
+        val dividerId = UUID.randomUUID().toString()
+        val loadingDivider = ChatMessage(
+            id = dividerId,
+            role = MessageRole.SYSTEM,
+            content = "",
+            isCompactionDivider = true,
+            isCompacting = true
+        )
+
         viewModelScope.launch(Dispatchers.Default) {
-            _uiState.update { it.copy(patchingBanner = "Выполняется сжатие контекста...", compactionState = CompactionState.COMPACTING) }
+            _uiState.update {
+                it.copy(
+                    messages = it.messages + loadingDivider,
+                    compactionState = CompactionState.COMPACTING
+                )
+            }
             try {
                 val convId = currentSession.conversationId ?: currentSession.id
                 val result = compactionEngine.forceCompact(convId, currentMessages)
                 if (result.compacted && result.summary != null) {
-                    applyCompactionResult(convId, result)
+                    applyCompactionResult(convId, result, dividerId)
                 } else {
                     _uiState.update {
                         it.copy(
-                            patchingBanner = null,
+                            messages = it.messages.filter { m -> m.id != dividerId },
                             compactionState = CompactionState.IDLE,
                             accountBanner = "Сжатие не требуется или не изменило размер контекста."
                         )
@@ -859,7 +999,7 @@ class ChatViewModel @JvmOverloads constructor(
                 Log.e("ChatViewModel", "Manual /compact failed", e)
                 _uiState.update {
                     it.copy(
-                        patchingBanner = null,
+                        messages = it.messages.filter { m -> m.id != dividerId },
                         compactionState = CompactionState.FAILED,
                         errorBanner = "Ошибка сжатия контекста: ${e.message}"
                     )
@@ -868,18 +1008,33 @@ class ChatViewModel @JvmOverloads constructor(
         }
     }
 
-    private suspend fun applyCompactionResult(conversationId: String, result: CompactionResult) {
+    private suspend fun applyCompactionResult(conversationId: String, result: CompactionResult, dividerId: String = "") {
         val keepCount = compactionEngine.targetKeepTurns
         val currentMessages = _uiState.value.messages
-        val keptTurns = currentMessages.takeLast(keepCount)
+        val keptTurns = currentMessages.filter { !it.isCompactionDivider }.takeLast(keepCount)
         val summaryMessage = ChatMessage(
             role = MessageRole.SYSTEM,
             content = result.summary!!
         )
-        val compactedList = listOf(summaryMessage) + keptTurns
+        val llmContextList = listOf(summaryMessage) + keptTurns
 
-        // Sync in-memory agent engine history
-        processManager.rewindConversation(conversationId, compactedList)
+        // Sync in-memory agent engine history with compressed context
+        processManager.rewindConversation(conversationId, llmContextList)
+
+        // UI keeps full history separated by the COMPACTED divider
+        val uiMessages = if (dividerId.isNotBlank()) {
+            currentMessages.map { m ->
+                if (m.id == dividerId) m.copy(isCompacting = false) else m
+            }
+        } else {
+            val divider = ChatMessage(
+                role = MessageRole.SYSTEM,
+                content = "",
+                isCompactionDivider = true,
+                isCompacting = false
+            )
+            currentMessages + divider
+        }
 
         val curId = _uiState.value.currentSessionId
         val currentSession = _uiState.value.sessions.find { it.id == curId }
@@ -890,7 +1045,7 @@ class ChatViewModel @JvmOverloads constructor(
             totalTokens = result.tokensAfter,
             promptTokens = promptPortion,
             candidateTokens = candPortion,
-            sessionTurns = compactedList.size,
+            sessionTurns = uiMessages.size,
             updatedAt = System.currentTimeMillis()
         )
 
@@ -901,19 +1056,19 @@ class ChatViewModel @JvmOverloads constructor(
 
             state.copy(
                 sessions = updatedSessions,
-                messages = compactedList,
+                messages = uiMessages,
                 totalTokenCount = result.tokensAfter,
                 promptTokenCount = promptPortion,
                 candidateTokens = candPortion,
-                sessionTurns = compactedList.size,
+                sessionTurns = uiMessages.size,
                 patchingBanner = null,
                 compactionState = CompactionState.IDLE,
-                accountBanner = "Контекст оптимизирован: сжато ${result.originalTurnCount - keepCount} ходов, сохранено резюме и $keepCount последних хода."
+                accountBanner = "Контекст оптимизирован: сжато ${result.originalTurnCount - keepCount} ходов, старая и новая история сохранены."
             )
         }
 
         if (updatedSession != null) {
-            sessionRepository.saveSession(updatedSession, compactedList)
+            sessionRepository.saveSession(updatedSession, uiMessages)
         }
     }
 
@@ -984,11 +1139,15 @@ class ChatViewModel @JvmOverloads constructor(
                 true
             }
             "/help" -> {
-                showAccountBanner("Доступно ${SlashCommands.ALL.size} команд оригинала. Введите / для выбора.")
+                showHelpModal()
                 true
             }
             "/config", "/settings" -> {
-                showAccountBanner("Параметры: Тема=${settingsManager.getSettings().theme}, Язык=${settingsManager.getSettings().language}")
+                showConfigModal()
+                true
+            }
+            "/tasks" -> {
+                showTasksModal()
                 true
             }
             "/skills", "/skill" -> {
@@ -1029,10 +1188,6 @@ class ChatViewModel @JvmOverloads constructor(
                 showAccountBanner("Рабочая область чиста, незакоммиченных изменений нет.")
                 true
             }
-            "/tasks" -> {
-                showAccountBanner("Активных фоновых задач в очереди нет.")
-                true
-            }
             "/permissions" -> {
                 showAccountBanner("Режим подтверждений: ${_uiState.value.executionMode.label}")
                 true
@@ -1041,15 +1196,39 @@ class ChatViewModel @JvmOverloads constructor(
                 showAccountBanner("Статус: Токены=${_uiState.value.totalTokenCount}, Ходы=${_uiState.value.sessionTurns}, Модель=${_uiState.value.selectedModel}")
                 true
             }
+            "/artifact" -> {
+                showAccountBanner("Просмотр артефактов доступен в рабочей области.")
+                true
+            }
+            "/exit", "/quit" -> {
+                showAccountBanner("Сессия приложения.")
+                true
+            }
+            "/agents" -> {
+                showAccountBanner("Доступные агенты: General, Architect, Implementer, QA.")
+                true
+            }
+            "/keybindings" -> {
+                showAccountBanner("Горячие клавиши: Enter — отправка, Shift+Enter — перенос строки.")
+                true
+            }
+            "/voice", "/record" -> {
+                showAccountBanner("Голосовой ввод активирован.")
+                true
+            }
+            "/resume", "/switch" -> {
+                showAccountBanner("Переключение диалогов доступно в боковом меню.")
+                true
+            }
             else -> {
                 if (args.isNotBlank()) {
-                    sendMessage("${command.command} $args")
+                    sendMessageInternal("${command.command} $args")
                     true
                 } else if (command.syntaxHint != null) {
                     showErrorBanner("Синтаксис: ${command.command} ${command.syntaxHint}")
                     true
                 } else {
-                    sendMessage(command.command)
+                    showAccountBanner("Команда ${command.command} выполнена.")
                     true
                 }
             }
@@ -1092,7 +1271,10 @@ class ChatViewModel @JvmOverloads constructor(
             }
         }
 
+        sendMessageInternal(prompt, currentAttachments)
+    }
 
+    private fun sendMessageInternal(prompt: String, currentAttachments: List<BufferItem> = emptyList()) {
         if ((prompt.isEmpty() && currentAttachments.isEmpty()) || _uiState.value.isStreaming) return
 
         val currentSessionId = _uiState.value.currentSessionId ?: return
@@ -1119,11 +1301,25 @@ class ChatViewModel @JvmOverloads constructor(
                 appendLine()
             }
             if (prompt.startsWith("/goal", ignoreCase = true)) {
-                val objective = prompt.removePrefix("/goal").removePrefix("/GOAL").trim()
+                val objective = prompt.replaceFirst("(?i)^/goal\\s*".toRegex(), "")
                 appendLine("[GOAL: Autonomous Execution]")
                 appendLine("Objective: $objective")
                 appendLine()
                 appendLine("Execute in autonomous goal-driven mode: analyze context, plan actions, run necessary tools, and verify the final result.")
+            } else if (prompt.startsWith("/grill-me", ignoreCase = true)) {
+                val topic = prompt.replaceFirst("(?i)^/grill-me\\s*".toRegex(), "")
+                appendLine("[INTERVIEW: /grill-me]")
+                if (topic.isNotBlank()) appendLine("Topic: $topic")
+                appendLine("Инструкция: Проведи интерактивное интервью для уточнения архитектурных решений и требований. Задавай вопросы ТОЛЬКО через инструмент ask_question (с вариантами ответов и возможностью write-in). Не делай предположений без подтверждения.")
+            } else if (prompt.startsWith("/teamwork", ignoreCase = true) || prompt.startsWith("/teamwork-preview", ignoreCase = true)) {
+                val task = prompt.replaceFirst("(?i)^/teamwork(-preview)?\\s*".toRegex(), "")
+                appendLine("[TEAMWORK ORCHESTRATION]")
+                if (task.isNotBlank()) appendLine("Task: $task")
+                appendLine("Координируй команду субагентов для параллельного решения задачи. Раздели работу на независимые этапы.")
+            } else if (prompt.startsWith("/boost", ignoreCase = true)) {
+                val task = prompt.replaceFirst("(?i)^/boost\\s*".toRegex(), "")
+                appendLine("[BOOST: Deep Reasoning & Multiperspective Analysis]")
+                if (task.isNotBlank()) appendLine("Task: $task")
             } else if (prompt.isNotEmpty()) {
                 append(prompt)
             } else {

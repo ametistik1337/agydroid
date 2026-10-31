@@ -109,7 +109,9 @@ class SseMcpTransport(
             withTimeout(connectTimeoutMs) {
                 val resolvedPostUrl = deferred.await()
                 postEndpointUrl = resolvedPostUrl
-                _state.value = TransportState.CONNECTED
+                if (!isClosing.get() && _state.value != TransportState.CLOSED) {
+                    _state.value = TransportState.CONNECTED
+                }
                 Log.i(TAG, "[$serverName] Connected via SSE, postEndpoint=$resolvedPostUrl")
             }
         } catch (e: TimeoutCancellationException) {
@@ -148,7 +150,9 @@ class SseMcpTransport(
                         val resolved = resolveEndpoint(sseUrl, data.trim())
                         postEndpointUrl = resolved
                         endpointDeferred?.complete(resolved)
-                        _state.value = TransportState.CONNECTED
+                        if (!isClosing.get() && _state.value != TransportState.CLOSED) {
+                            _state.value = TransportState.CONNECTED
+                        }
                         Log.d(TAG, "[$serverName] Discovered endpoint: $resolved")
                     }
                     "message", null -> {
@@ -262,6 +266,7 @@ class SseMcpTransport(
 
             val response = httpClient.newCall(httpReqBuilder.build()).execute()
             if (!response.isSuccessful) {
+                response.close()
                 pendingRequests.remove(id)
                 throw McpRpcException(
                     code = response.code,

@@ -495,11 +495,12 @@ class NativeMobileMcpServer(
                 val res = Shell.cmd(command).exec()
                 Triple(res.out.joinToString("\n"), res.err.joinToString("\n"), res.code)
             } else {
-                val proc = ProcessBuilder("/system/bin/sh", "-c", command).start()
+                val proc = ProcessBuilder("/system/bin/sh", "-c", command)
+                    .redirectErrorStream(true)
+                    .start()
                 val out = proc.inputStream.bufferedReader().readText()
-                val err = proc.errorStream.bufferedReader().readText()
                 val code = proc.waitFor()
-                Triple(out, err, code)
+                Triple(out, "", code)
             }
         } catch (_: Exception) {
             val res = Shell.cmd(command).exec()

@@ -34,11 +34,16 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.UUID
 
+interface QuestionHandler {
+    suspend fun askQuestion(toolCallId: String, questionsJson: String): String
+}
+
 class NativeAgentEngine(
     private val client: AgyCloudCodeClient = AgyCloudCodeClient(),
     private val bufferManager: BufferManager? = null,
     val mcpClientManager: dev.borich.agydroid.mcp.McpClientManager = dev.borich.agydroid.mcp.McpClientManager()
 ) {
+    var questionHandler: QuestionHandler? = null
 
     private fun resolveBufferManager(): BufferManager? {
         if (bufferManager != null) return bufferManager
@@ -65,7 +70,8 @@ class NativeAgentEngine(
             "replace_file_content",
             "delete_file",
             "file_write",
-            "clipboard_write"
+            "clipboard_write",
+            "generate_image"
         )
 
         private val DESTRUCTIVE_SHELL_PATTERNS = listOf(
@@ -540,10 +546,51 @@ You have native tool execution capabilities on the device:
             add("parameters", params)
         })
 
+        // 6. ask_question (Antigravity Interactive Question Tool)
+        funcs.add(JsonObject().apply {
+            addProperty("name", "ask_question")
+            addProperty("description", "Ask the user interactive multiple-choice questions with a default write-in option. Execution pauses until user confirms.")
+            val params = JsonObject().apply {
+                addProperty("type", "OBJECT")
+                val props = JsonObject().apply {
+                    val qArray = JsonObject().apply {
+                        addProperty("type", "ARRAY")
+                        addProperty("description", "List of questions to ask.")
+                        val itemObj = JsonObject().apply {
+                            addProperty("type", "OBJECT")
+                            val itemProps = JsonObject().apply {
+                                propsProperty("question", "STRING", "The question text.")
+                                val optArray = JsonObject().apply {
+                                    addProperty("type", "ARRAY")
+                                    val strItem = JsonObject().apply { addProperty("type", "STRING") }
+                                    add("items", strItem)
+                                    addProperty("description", "Selectable options.")
+                                }
+                                add("options", optArray)
+                                propsProperty("is_multi_select", "BOOLEAN", "Allow multiple selections.")
+                            }
+                            add("properties", itemProps)
+                            val req = JsonArray().apply {
+                                add("question")
+                                add("options")
+                            }
+                            add("required", req)
+                        }
+                        add("items", itemObj)
+                    }
+                    add("questions", qArray)
+                }
+                add("properties", props)
+                val req = JsonArray().apply { add("questions") }
+                add("required", req)
+            }
+            add("parameters", params)
+        })
+
         // Dynamic MCP Tools from McpClientManager
         try {
             val mcpTools = mcpClientManager.listAllTools()
-            val registered = mutableSetOf("run_command", "read_file", "write_file", "list_dir", "generate_image")
+            val registered = mutableSetOf("run_command", "read_file", "write_file", "list_dir", "generate_image", "ask_question")
             for (tool in mcpTools) {
                 if (!registered.contains(tool.name)) {
                     funcs.add(dev.borich.agydroid.mcp.McpToolConverter.toCloudCodeToolDeclaration(tool))
@@ -608,11 +655,12 @@ You have native tool execution capabilities on the device:
                             val res = Shell.cmd(cmd).exec()
                             Triple(res.out.joinToString("\n"), res.err.joinToString("\n"), res.code)
                         } else {
-                            val proc = ProcessBuilder("su", "-c", cmd).start()
+                            val proc = ProcessBuilder("su", "-c", cmd)
+                                .redirectErrorStream(true)
+                                .start()
                             val outText = proc.inputStream.bufferedReader().readText()
-                            val errText = proc.errorStream.bufferedReader().readText()
                             val code = proc.waitFor()
-                            Triple(outText, errText, code)
+                            Triple(outText, "", code)
                         }
                     } catch (e: Exception) {
                         val res = Shell.cmd(cmd).exec()
@@ -732,6 +780,15 @@ You have native tool execution capabilities on the device:
                     }
                 }
 
+                "ask_question" -> {
+                    val handler = questionHandler
+                    if (handler != null) {
+                        handler.askQuestion(UUID.randomUUID().toString(), argsJson)
+                    } else {
+                        "Question presented to user. Please wait for response."
+                    }
+                }
+
                 else -> "Unknown tool '$name'"
             }
         } catch (e: Exception) {
@@ -757,7 +814,7 @@ You have native tool execution capabilities on the device:
         val effectiveConvId = conversationId ?: UUID.randomUUID().toString()
 
         // 1. Emit init event
-        val allToolsList = mutableListOf("run_command", "read_file", "write_file", "list_dir", "generate_image")
+        val allToolsList = mutableListOf("run_command", "read_file", "write_file", "list_dir", "generate_image", "ask_question")
         try {
             allToolsList.addAll(mcpClientManager.listAllTools().map { it.name })
         } catch (_: Exception) {}

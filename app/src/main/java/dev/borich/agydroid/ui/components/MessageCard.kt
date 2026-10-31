@@ -81,6 +81,12 @@ fun MessageCard(
 ) {
     val colors = LocalAppColors.current
     val context = LocalContext.current
+
+    if (message.isCompactionDivider) {
+        CompactedChatDivider(isCompacting = message.isCompacting, modifier = modifier)
+        return
+    }
+
     val isUser = message.role == MessageRole.USER
     val attachments = message.safeAttachments
     val toolCalls = message.safeToolCalls
@@ -420,6 +426,81 @@ fun MessageCard(
             source = src,
             alt = alt,
             onDismiss = { previewImage = null }
+        )
+    }
+}
+
+@Composable
+fun CompactedChatDivider(
+    isCompacting: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalAppColors.current
+    val infiniteTransition = rememberInfiniteTransition(label = "compactionPulse")
+    val alphaAnim by infiniteTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(800, easing = LinearOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "compactionLineAlpha"
+    )
+
+    val lineColor = if (isCompacting) colors.accent.copy(alpha = alphaAnim) else colors.border
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(lineColor)
+        )
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(colors.surfaceVariant)
+                .border(
+                    1.dp,
+                    if (isCompacting) colors.accent.copy(alpha = alphaAnim) else colors.border,
+                    RoundedCornerShape(4.dp)
+                )
+                .padding(horizontal = 10.dp, vertical = 3.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (isCompacting) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(colors.accent.copy(alpha = alphaAnim))
+                    )
+                }
+                Text(
+                    text = if (isCompacting) "COMPACTING..." else "── COMPACTED ──",
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = if (isCompacting) colors.accent else colors.textMuted,
+                    letterSpacing = 1.sp
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(lineColor)
         )
     }
 }

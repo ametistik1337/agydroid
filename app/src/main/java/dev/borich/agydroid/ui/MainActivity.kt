@@ -16,6 +16,10 @@ import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -122,6 +126,10 @@ import dev.borich.agydroid.ui.components.RewindConfirmationDialog
 import dev.borich.agydroid.ui.components.SettingsSheet
 import dev.borich.agydroid.ui.components.SuperswagAvatar
 import dev.borich.agydroid.ui.components.UsageModalDialog
+import dev.borich.agydroid.ui.components.ConfigModalDialog
+import dev.borich.agydroid.ui.components.HelpModalDialog
+import dev.borich.agydroid.ui.components.TasksModalDialog
+import dev.borich.agydroid.ui.components.AskQuestionDialog
 import dev.borich.agydroid.ui.components.formatShortModelName
 
 import dev.borich.agydroid.ui.components.tactileClickable
@@ -787,56 +795,6 @@ fun MainScreen(viewModel: ChatViewModel) {
                     }
                 }
 
-                // Auto-patching progress banner
-                AnimatedVisibility(visible = uiState.patchingBanner != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(colors.accent.copy(alpha = 0.85f))
-                            .padding(8.dp)
-                    ) {
-                        Text(
-                            text = uiState.patchingBanner ?: "",
-                            color = Color.White,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-
-                // Account switch confirmation banner
-                AnimatedVisibility(visible = uiState.accountBanner != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xFF059669))
-                            .clickable { viewModel.dismissAccountBanner() }
-                            .padding(8.dp)
-                    ) {
-                        Text(
-                            text = uiState.accountBanner ?: "",
-                            color = Color.White,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-
-                // Error banner if any (tap to dismiss, auto-dismiss in 5s)
-                AnimatedVisibility(visible = uiState.errorBanner != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(Color(0xFFEF4444))
-                            .clickable { viewModel.dismissErrorBanner() }
-                            .padding(8.dp)
-                    ) {
-                        Text(
-                            text = uiState.errorBanner ?: "",
-                            color = Color.White,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-
                 // Chat Messages List
                 LazyColumn(
                     state = listState,
@@ -898,6 +856,74 @@ fun MainScreen(viewModel: ChatViewModel) {
                                 Modifier.border(1.5.dp, colors.accent, RoundedCornerShape(8.dp))
                             } else Modifier
                         )
+                    }
+                }
+
+                // Dedicated Notification Banner plaque directly above the prompt input bar
+                AnimatedVisibility(
+                    visible = uiState.errorBanner != null || uiState.accountBanner != null || uiState.patchingBanner != null,
+                    enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) + slideInVertically(initialOffsetY = { it / 2 }),
+                    exit = fadeOut(spring(stiffness = Spring.StiffnessMediumLow)) + slideOutVertically(targetOffsetY = { it / 2 })
+                ) {
+                    val isError = uiState.errorBanner != null
+                    val isPatching = uiState.patchingBanner != null
+                    val bannerText = uiState.errorBanner ?: uiState.patchingBanner ?: uiState.accountBanner ?: ""
+                    val indicatorColor = if (isError) DriftDanger else if (isPatching) colors.accent else Color(0xFF10B981)
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(indicatorColor)
+                                )
+                                Text(
+                                    text = bannerText,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.5.sp,
+                                    color = colors.textPrimary,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(colors.surfaceVariant)
+                                    .tactileClickable(pressedScale = 0.9f) {
+                                        viewModel.dismissAccountBanner()
+                                        viewModel.dismissErrorBanner()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = null,
+                                    tint = colors.textMuted,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -1568,6 +1594,46 @@ fun MainScreen(viewModel: ChatViewModel) {
                 onDismiss = { viewModel.dismissUsageModal() },
                 onCompactClick = { viewModel.compactCurrentSession() },
                 onRefreshQuota = { viewModel.refreshAccounts() }
+            )
+        }
+
+        if (uiState.showConfigModal) {
+            ConfigModalDialog(
+                currentMode = uiState.executionMode,
+                currentEffort = uiState.selectedEffort,
+                isLowVerbose = settings.isLowVerbose,
+                mcpToolsCount = uiState.mcpToolsCount,
+                onSelectMode = { viewModel.setExecutionMode(it) },
+                onSelectEffort = { viewModel.selectEffort(it) },
+                onToggleLowVerbose = { viewModel.setLowVerbose(!settings.isLowVerbose) },
+                onDismiss = { viewModel.dismissConfigModal() }
+            )
+        }
+
+        if (uiState.showHelpModal) {
+            HelpModalDialog(
+                onSelectCommand = { cmd ->
+                    promptInputText = "${cmd.command} "
+                    focusRequester.requestFocus()
+                },
+                onDismiss = { viewModel.dismissHelpModal() }
+            )
+        }
+
+        if (uiState.showTasksModal) {
+            TasksModalDialog(
+                tasks = uiState.activeTasks,
+                isAgentBusy = uiState.isStreaming,
+                onRefresh = { viewModel.refreshTasks() },
+                onDismiss = { viewModel.dismissTasksModal() }
+            )
+        }
+
+        uiState.pendingQuestion?.let { qData ->
+            AskQuestionDialog(
+                questionData = qData,
+                onConfirm = { answers -> viewModel.submitQuestionAnswer(answers) },
+                onDismiss = { viewModel.dismissQuestionDialog() }
             )
         }
     }

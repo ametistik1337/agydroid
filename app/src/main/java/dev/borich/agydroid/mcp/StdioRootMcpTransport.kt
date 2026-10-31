@@ -8,6 +8,7 @@ import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
@@ -305,24 +306,26 @@ class StdioRootMcpTransport(
         val isRoot = isRootActive
 
         if (proc != null) {
-            coroutineScope.launch(Dispatchers.IO) {
-                try {
-                    val exited = proc.waitFor(graceStopTimeout(gracefulStopTimeoutMs), TimeUnit.MILLISECONDS)
-                    if (!exited) {
-                        proc.destroy() // SIGTERM
-                        val terminated = proc.waitFor(500, TimeUnit.MILLISECONDS)
-                        if (!terminated) {
-                            proc.destroyForcibly() // SIGKILL
-                        }
-                    }
-                } catch (_: Exception) {
-                    proc.destroyForcibly()
-                }
-
-                if (isRoot && pid != null) {
+            CoroutineScope(Dispatchers.IO).launch {
+                withContext(NonCancellable) {
                     try {
-                        Shell.cmd("kill -9 $pid 2>/dev/null").exec()
-                    } catch (_: Exception) {}
+                        val exited = proc.waitFor(graceStopTimeout(gracefulStopTimeoutMs), TimeUnit.MILLISECONDS)
+                        if (!exited) {
+                            proc.destroy() // SIGTERM
+                            val terminated = proc.waitFor(500, TimeUnit.MILLISECONDS)
+                            if (!terminated) {
+                                proc.destroyForcibly() // SIGKILL
+                            }
+                        }
+                    } catch (_: Exception) {
+                        proc.destroyForcibly()
+                    }
+
+                    if (isRoot && pid != null) {
+                        try {
+                            Shell.cmd("kill -9 $pid 2>/dev/null").exec()
+                        } catch (_: Exception) {}
+                    }
                 }
             }
         }
@@ -350,8 +353,11 @@ class StdioRootMcpTransport(
     private fun escapeQuotes(s: String): String = s.replace("\"", "\\\"")
 
     private fun quoteShellArg(arg: String): String {
-        return if (arg.contains(" ") || arg.contains("\"") || arg.contains("'")) {
-            "\"" + arg.replace("\"", "\\\"") + "\""
+        return if (arg.contains(" ") || arg.contains("\"") || arg.contains("'") || arg.contains("$") || arg.contains("`") || arg.contains("\\")) {
+            "\"" + arg.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\$", "\\\$")
+                .replace("`", "\\`") + "\""
         } else {
             arg
         }

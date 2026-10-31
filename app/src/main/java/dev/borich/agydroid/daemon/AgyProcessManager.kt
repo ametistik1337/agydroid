@@ -22,7 +22,7 @@ class AgyProcessManager(
     val accountManager: AgyAccountManager = AgyAccountManager(),
     val cloudClient: AgyCloudCodeClient = AgyCloudCodeClient(accountManager),
     val mcpClientManager: dev.borich.agydroid.mcp.McpClientManager = dev.borich.agydroid.mcp.McpClientManager(),
-    private val agentEngine: NativeAgentEngine = NativeAgentEngine(cloudClient, null, mcpClientManager)
+    val agentEngine: NativeAgentEngine = NativeAgentEngine(cloudClient, null, mcpClientManager)
 ) {
 
     suspend fun initializeMcp(context: android.content.Context? = null) = withContext(Dispatchers.IO) {

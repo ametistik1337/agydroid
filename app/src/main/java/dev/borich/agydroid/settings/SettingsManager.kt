@@ -24,7 +24,8 @@ data class AppSettings(
     val theme: AppTheme = AppTheme.DARK,
     val dynamicColor: Boolean = false,
     val language: AppLanguage = AppLanguage.RU,
-    val notifyOnCompletion: Boolean = true
+    val notifyOnCompletion: Boolean = true,
+    val isLowVerbose: Boolean = false
 )
 
 class SettingsManager(private val context: Context) {
@@ -52,12 +53,14 @@ class SettingsManager(private val context: Context) {
         val language = runCatching { AppLanguage.valueOf(langStr) }.getOrDefault(AppLanguage.RU)
 
         val notifyOnCompletion = prefs.getBoolean(KEY_NOTIFY_COMPLETION, true)
+        val isLowVerbose = prefs.getBoolean(KEY_LOW_VERBOSE, false)
 
         return AppSettings(
             theme = theme,
             dynamicColor = dynamicColor,
             language = language,
-            notifyOnCompletion = notifyOnCompletion
+            notifyOnCompletion = notifyOnCompletion,
+            isLowVerbose = isLowVerbose
         )
     }
 
@@ -80,6 +83,11 @@ class SettingsManager(private val context: Context) {
     fun setNotifyOnCompletion(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_NOTIFY_COMPLETION, enabled).apply()
         _settingsState.value = _settingsState.value.copy(notifyOnCompletion = enabled)
+    }
+
+    fun setLowVerbose(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_LOW_VERBOSE, enabled).apply()
+        _settingsState.value = _settingsState.value.copy(isLowVerbose = enabled)
     }
 
     private fun applyLocale(language: AppLanguage) {
@@ -106,5 +114,6 @@ class SettingsManager(private val context: Context) {
         private const val KEY_DYNAMIC_COLOR = "dynamic_color"
         private const val KEY_LANGUAGE = "app_language"
         private const val KEY_NOTIFY_COMPLETION = "notify_on_completion"
+        private const val KEY_LOW_VERBOSE = "low_verbose"
     }
 }
