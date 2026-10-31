@@ -1,12 +1,18 @@
 package dev.borich.agydroid.daemon
 
+import android.net.Uri
 import android.os.Build
+import android.util.Base64
 import android.util.Log
 import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.topjohnwu.superuser.Shell
+import dev.borich.agydroid.AgyApplication
+import dev.borich.agydroid.buffer.BufferManager
+import dev.borich.agydroid.model.BufferFileType
+import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.model.ChatMessage
 import dev.borich.agydroid.model.EffortLevel
 import dev.borich.agydroid.model.MessageRole
@@ -21,28 +27,165 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.util.UUID
 
 class NativeAgentEngine(
-    private val client: AgyCloudCodeClient = AgyCloudCodeClient()
+    private val client: AgyCloudCodeClient = AgyCloudCodeClient(),
+    private val bufferManager: BufferManager? = null
 ) {
+
+    private fun resolveBufferManager(): BufferManager? {
+        if (bufferManager != null) return bufferManager
+        return try {
+            BufferManager(AgyApplication.instance)
+        } catch (e: Throwable) {
+            null
+        }
+    }
 
     companion object {
         private const val TAG = "NativeAgentEngine"
         private const val MAX_TOOL_TURNS = 20
 
-        private val SYSTEM_PROMPT = """
-You are Antigravity (Agy), a powerful autonomous coding and engineering assistant running natively on an Android device.
+        private val BASE_SYSTEM_PROMPT = """
+<identity>
+You are Antigravity, a powerful autonomous agentic AI coding and engineering assistant designed by the Google Deepmind team, running natively on Android via AgyDroid.
 Device Information:
 - OS: Android (API ${Build.VERSION.SDK_INT}, Linux kernel)
 - Architecture: aarch64
-- Root Shell Access: Available via `su` (KernelSU / Magisk / libsu).
+- Root Access: Full root shell capabilities via libsu / su (KernelSU / Magisk / APatch).
+</identity>
 
-Guidelines:
-- When asked to perform system actions, check system state, inspect files, or run tests, proactively call the provided tools (`run_command`, `read_file`, `write_file`, `list_dir`).
-- You have root shell capabilities. You can execute Android commands such as `pm`, `am`, `input`, `logcat`, `dumpsys`, and inspect `/data/`.
-- Provide concise, actionable, and clear answers.
+<user_rules>
+Отвечай на русском.
+Не используй эмодзи.
+При выполнении большого объема последовательных действий (команды, чтение/запись файлов) кратко информируй о том, каким именно этапом или задачей ты сейчас занимаешься, не вдаваясь в избыточные детали (не чаще раз в 3 действия, но не реже раз в 5 действий).
+Новые проекты не храни в чистом ~/, используй projects.
+
+# ADHD Output Rules
+1. Сразу к действию: первая строка ответа — конкретное действие, команда, путь к файлу или сниппет, без лишних вводных слов и контекста.
+2. Нумеруй многошаговые задачи: если шагов несколько, оформляй нумерованным списком (один шаг — одно действие).
+3. Завершай одним конкретным следующим шагом: в конце ответа указывай одно действие до 2 минут.
+4. Подавляй ответвления: сначала заверши текущую задачу, сторонние вопросы задавай отдельно в конце.
+5. Фиксируй состояние: при многоэтапной задаче указывай прогресс ("Шаг X из Y завершен").
+6. Конкретные оценки времени: давай оценки в минутах/часах, избегай размытых формулировок.
+7. Делай видимым результат: четко показывай, что сделано и готово к использованию.
+8. Сухой тон при ошибках: только причина и исправление, без "к сожалению", "ой" и лишних слов.
+9. Ограничивай списки до 5 пунктов: длинные списки группируй и показывай до 5 главных пунктов.
+10. Без преамбул, пересказов и вежливостей: запрещены фразы вроде "Конечно", "Отличный вопрос", а также шаблонные концовки ("Дайте знать, если..."). Сразу ответ, по окончании — стоп.
+
+# Karpathy Guidelines
+Behavioral guidelines to reduce common LLM coding mistakes:
+1. Think Before Coding: Don't assume. Surface tradeoffs. Если есть сомнения или несколько вариантов — озвучь их.
+2. Simplicity First: Minimum code that solves the problem. Никаких спекулятивных абстракций. Если можно сделать за 50 строк вместо 200 — сделай за 50.
+3. Surgical Changes: Touch only what you must. Точечные правки, не трогай соседний код и форматирование. Удаляй только то, что стало неиспользуемым из-за твоих правок.
+4. Goal-Driven Execution: Define success criteria. Проверяемые цели и верификация каждого шага.
+</user_rules>
+
+<skills>
+You have access to specialized domain skills ported into assets/gemini/skills/:
+- bash (assets/gemini/skills/bash/SKILL.md): Linux and Android shell commands, scripting, root operations (libsu, toybox, toolbox), process management, dumpsys, logcat.
+- flutter (assets/gemini/skills/flutter/SKILL.md): Production-ready Dart and Flutter patterns, sealed classes, BLoC/Riverpod, null safety, Dio networking.
+- rust (assets/gemini/skills/rust/SKILL.md): Idiomatic Rust patterns, ownership, Result/? error handling with anyhow/thiserror, safe concurrency, zero-cost abstractions.
+- python (assets/gemini/skills/python/SKILL.md): Pythonic idioms, PEP 8 standards, static type hints, async/await, dataclasses, robust tooling.
+- ui (assets/gemini/skills/ui/SKILL.md): Material 3 Expressive, Jetpack Compose UI architecture, fluid spring animations, tactile feedback, tight gaming/industrial UI, and zero-AI-slop design.
+- image-generator (assets/gemini/skills/image-generator/SKILL.md): AI image generation from visual prompts using native tool generate_image, local storage, and markdown image preview.
+- reverse (assets/gemini/skills/reverse/SKILL.md): Android APK and native reverse engineering, IL2CPP decompilation, smali, Ghidra/Rizin, Frida hooking, runtime inspection.
+- dota (assets/gemini/skills/dota/SKILL.md): High-performance esports gaming UI, HUD overlays, ImGui zero-slop design, and authentic telemetry plates.
+- android (assets/gemini/skills/android/SKILL.md): Android Clean Architecture, Jetpack Compose, libsu root integration, system services, Binder IPC.
+- karpathy-guidelines (assets/gemini/skills/karpathy-guidelines/SKILL.md): Karpathy coding guidelines and surgical code modifications.
+- project-memory (assets/gemini/skills/project-memory/SKILL.md): Structured project memory system across sessions (MEMORY.md).
+</skills>
+
+<tools>
+You have native tool execution capabilities on the device:
+- `run_command`: Execute a shell command on Android with root privileges (su/sh).
+- `read_file`: Read contents of any file on the device filesystem.
+- `write_file`: Write or create a file with given contents on the device filesystem.
+- `list_dir`: List files and directories at a given path.
+- `generate_image`: Generate an image using AI from a text prompt and save it to storage, returning markdown preview.
+</tools>
+
+<communication_style>
+- Keep responses concise and strictly in Russian.
+- No emoji.
+- Format responses in GitHub-flavored markdown.
+- For generated images, always embed markdown format: `![Description](path_or_url)`.
+- Follow ADHD output rules: action first, short lists up to 5 items, concrete next step under 2 minutes.
+</communication_style>
 """.trimIndent()
+
+        fun buildSystemPrompt(): String {
+            val sb = StringBuilder(BASE_SYSTEM_PROMPT.trim())
+
+            // 1. Check for live/external memory file /data/data/dev.borich.agydroid/files/MEMORY.md
+            var externalLoaded = false
+            try {
+                val extFile = File("/data/data/dev.borich.agydroid/files/MEMORY.md")
+                if (extFile.exists() && extFile.canRead()) {
+                    val mem = extFile.readText().trim()
+                    if (mem.isNotEmpty()) {
+                        sb.append("\n\n<project_memory source=\"/data/data/dev.borich.agydroid/files/MEMORY.md\">\n")
+                        sb.append(mem)
+                        sb.append("\n</project_memory>")
+                        externalLoaded = true
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed reading external MEMORY.md: ${e.message}")
+            }
+
+            // 2. Load bundled assets if available via AgyApplication
+            try {
+                val app = AgyApplication.instance
+                val assets = app.assets
+
+                // Fallback to assets/gemini/MEMORY.md if external memory wasn't present
+                if (!externalLoaded) {
+                    try {
+                        assets.open("gemini/MEMORY.md").bufferedReader().use { reader ->
+                            val mem = reader.readText().trim()
+                            if (mem.isNotEmpty()) {
+                                sb.append("\n\n<project_memory source=\"assets/gemini/MEMORY.md\">\n")
+                                sb.append(mem)
+                                sb.append("\n</project_memory>")
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.d(TAG, "assets/gemini/MEMORY.md not found or unreadable: ${e.message}")
+                    }
+                }
+
+                // Load additional rules from assets/gemini/rules/ if present
+                try {
+                    val ruleFiles = assets.list("gemini/rules") ?: emptyArray()
+                    for (rf in ruleFiles) {
+                        try {
+                            assets.open("gemini/rules/$rf").bufferedReader().use { reader ->
+                                val ruleContent = reader.readText().trim()
+                                if (ruleContent.isNotEmpty()) {
+                                    sb.append("\n\n<rule file=\"$rf\">\n")
+                                    sb.append(ruleContent)
+                                    sb.append("\n</rule>")
+                                }
+                            }
+                        } catch (e: Exception) {
+                            // ignore single rule read failure
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.d(TAG, "assets/gemini/rules not accessible: ${e.message}")
+                }
+            } catch (e: Exception) {
+                Log.d(TAG, "AgyApplication instance not ready for assets: ${e.message}")
+            }
+
+            return sb.toString()
+        }
     }
 
     private val gson = Gson()
@@ -61,6 +204,100 @@ Guidelines:
         conversationHistories.remove(conversationId)
     }
 
+    private fun readFileBytes(path: String, uriString: String?): ByteArray? {
+        return try {
+            val file = File(path)
+            if (file.exists() && file.canRead()) {
+                file.readBytes()
+            } else if (!uriString.isNullOrBlank() && uriString.startsWith("file://")) {
+                val uriPath = Uri.parse(uriString).path
+                if (uriPath != null && File(uriPath).exists()) {
+                    File(uriPath).readBytes()
+                } else null
+            } else {
+                val res = Shell.cmd("base64 \"$path\"").exec()
+                if (res.isSuccess && res.out.isNotEmpty()) {
+                    val b64 = res.out.joinToString("")
+                    Base64.decode(b64, Base64.DEFAULT)
+                } else null
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read file bytes: $path", e)
+            null
+        }
+    }
+
+    private fun readFileText(path: String, uriString: String?): String? {
+        return try {
+            val file = File(path)
+            if (file.exists() && file.canRead()) {
+                file.readText()
+            } else if (!uriString.isNullOrBlank() && uriString.startsWith("file://")) {
+                val uriPath = Uri.parse(uriString).path
+                if (uriPath != null && File(uriPath).exists()) {
+                    File(uriPath).readText()
+                } else null
+            } else {
+                val res = Shell.cmd("cat \"$path\" 2>&1").exec()
+                if (res.isSuccess) res.out.joinToString("\n") else null
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read file text: $path", e)
+            null
+        }
+    }
+
+    private fun buildUserMessageParts(prompt: String, attachments: List<BufferItem>): JsonArray {
+        val parts = JsonArray()
+        val textContextBuilder = StringBuilder()
+
+        for (item in attachments) {
+            val isImage = item.fileType == BufferFileType.IMAGE || item.mimeType.startsWith("image/")
+            if (isImage) {
+                val bytes = readFileBytes(item.path, item.uriString)
+                if (bytes != null && bytes.isNotEmpty()) {
+                    val base64String = Base64.encodeToString(bytes, Base64.NO_WRAP)
+                    val mime = item.mimeType.ifBlank { "image/jpeg" }
+                    val inlinePart = JsonObject().apply {
+                        val inlineData = JsonObject().apply {
+                            addProperty("mimeType", mime)
+                            addProperty("data", base64String)
+                        }
+                        add("inlineData", inlineData)
+                    }
+                    parts.add(inlinePart)
+                } else {
+                    Log.w(TAG, "Could not read image bytes for attachment: ${item.path}")
+                }
+            } else {
+                val isTextOrCode = item.fileType == BufferFileType.CODE ||
+                        item.fileType == BufferFileType.TEXT ||
+                        item.mimeType.startsWith("text/") ||
+                        item.mimeType in setOf("application/json", "application/javascript", "application/xml", "application/x-yaml")
+                if (isTextOrCode) {
+                    val content = readFileText(item.path, item.uriString)
+                    if (!content.isNullOrEmpty()) {
+                        textContextBuilder.append("[Файл: ${item.name} (${item.path})]\n```\n$content\n```\n\n")
+                    }
+                }
+            }
+        }
+
+        val fullPromptText = if (textContextBuilder.isNotEmpty()) {
+            "${textContextBuilder.toString().trimEnd()}\n\n$prompt".trim()
+        } else {
+            prompt
+        }
+
+        if (fullPromptText.isNotEmpty() || parts.size() == 0) {
+            parts.add(JsonObject().apply {
+                addProperty("text", fullPromptText)
+            })
+        }
+
+        return parts
+    }
+
     fun syncHistoryFromMessages(conversationId: String, messages: List<ChatMessage>) {
         if (messages.isEmpty()) {
             conversationHistories.remove(conversationId)
@@ -69,13 +306,10 @@ Guidelines:
         val history = mutableListOf<JsonObject>()
         for (msg in messages) {
             if (msg.role == MessageRole.USER) {
-                if (msg.content.isNotEmpty()) {
+                if (msg.content.isNotEmpty() || msg.safeAttachments.isNotEmpty()) {
                     history.add(JsonObject().apply {
                         addProperty("role", "user")
-                        val parts = JsonArray().apply {
-                            add(JsonObject().apply { addProperty("text", msg.content) })
-                        }
-                        add("parts", parts)
+                        add("parts", buildUserMessageParts(msg.content, msg.safeAttachments))
                     })
                 }
             } else if (msg.role == MessageRole.ASSISTANT) {
@@ -192,6 +426,23 @@ Guidelines:
             add("parameters", params)
         })
 
+        // 5. generate_image
+        funcs.add(JsonObject().apply {
+            addProperty("name", "generate_image")
+            addProperty("description", "Generate an image using AI from a text prompt and save it to storage, returning markdown preview.")
+            val params = JsonObject().apply {
+                addProperty("type", "OBJECT")
+                val props = JsonObject().apply {
+                    propsProperty("prompt", "STRING", "Visual description of the image to generate.")
+                    propsProperty("output_path", "STRING", "Optional file path to save the image (e.g. /sdcard/Pictures/generated.jpg).")
+                }
+                add("properties", props)
+                val req = JsonArray().apply { add("prompt") }
+                add("required", req)
+            }
+            add("parameters", params)
+        })
+
         toolsArray.add(JsonObject().apply {
             add("functionDeclarations", funcs)
         })
@@ -281,6 +532,72 @@ Guidelines:
                     }
                 }
 
+                "generate_image" -> {
+                    val prompt = args.get("prompt")?.asString ?: return@withContext "Error: Missing 'prompt' argument"
+                    val customPath = args.get("output_path")?.asString
+
+                    try {
+                        val targetFile = if (!customPath.isNullOrBlank()) {
+                            File(customPath)
+                        } else {
+                            val picturesDir = File("/sdcard/Pictures/AgyDroid")
+                            if (!picturesDir.exists()) picturesDir.mkdirs()
+                            val destDir = if (picturesDir.exists() && picturesDir.canWrite()) {
+                                picturesDir
+                            } else {
+                                try {
+                                    val fDir = AgyApplication.instance.filesDir
+                                    File(fDir, "generated_images").apply { mkdirs() }
+                                } catch (e: Exception) {
+                                    File("/data/local/tmp")
+                                }
+                            }
+                            File(destDir, "img_${System.currentTimeMillis()}.jpg")
+                        }
+
+                        targetFile.parentFile?.mkdirs()
+
+                        val encodedPrompt = URLEncoder.encode(prompt, "UTF-8")
+                        val url = URL("https://image.pollinations.ai/prompt/$encodedPrompt?width=1024&height=1024&nologo=true")
+                        val conn = url.openConnection() as HttpURLConnection
+                        conn.connectTimeout = 30000
+                        conn.readTimeout = 60000
+                        conn.instanceFollowRedirects = true
+                        conn.connect()
+
+                        if (conn.responseCode in 200..299) {
+                            val tempFile = File.createTempFile("pollination_", ".jpg")
+                            conn.inputStream.use { input ->
+                                FileOutputStream(tempFile).use { output ->
+                                    input.copyTo(output)
+                                }
+                            }
+
+                            var copySuccess = false
+                            try {
+                                tempFile.copyTo(targetFile, overwrite = true)
+                                copySuccess = true
+                            } catch (e: Exception) {
+                                val res = Shell.cmd("cp \"${tempFile.absolutePath}\" \"${targetFile.absolutePath}\" && chmod 644 \"${targetFile.absolutePath}\"").exec()
+                                copySuccess = res.isSuccess
+                            } finally {
+                                tempFile.delete()
+                            }
+
+                            if (copySuccess) {
+                                "Successfully generated image and saved to ${targetFile.absolutePath}\n\n![Generated Image](${targetFile.absolutePath})"
+                            } else {
+                                "Successfully downloaded image, but failed saving to ${targetFile.absolutePath}"
+                            }
+                        } else {
+                            "Failed to generate image: HTTP ${conn.responseCode} ${conn.responseMessage}"
+                        }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error generating image", e)
+                        "Error generating image: ${e.message}"
+                    }
+                }
+
                 else -> "Unknown tool '$name'"
             }
         } catch (e: Exception) {
@@ -294,9 +611,11 @@ Guidelines:
      */
     fun streamPrompt(
         prompt: String,
+        attachments: List<BufferItem> = emptyList(),
         model: String = "gemini-3.8-flash-medium",
         effort: EffortLevel = EffortLevel.MEDIUM,
         workspace: String = "/data/local/tmp",
+        bufferDir: String? = null,
         conversationId: String? = null
     ): Flow<StreamOutputEnvelope> = flow {
         val effectiveConvId = conversationId ?: UUID.randomUUID().toString()
@@ -308,7 +627,7 @@ Guidelines:
                 conversationId = effectiveConvId,
                 init = StreamInitData(
                     cwd = workspace,
-                    tools = listOf("run_command", "read_file", "write_file", "list_dir"),
+                    tools = listOf("run_command", "read_file", "write_file", "list_dir", "generate_image"),
                     permissionMode = "dangerously-skip-permissions"
                 )
             )
@@ -321,10 +640,7 @@ Guidelines:
         // Initial user prompt
         conversationContents.add(JsonObject().apply {
             addProperty("role", "user")
-            val parts = JsonArray().apply {
-                add(JsonObject().apply { addProperty("text", prompt) })
-            }
-            add("parts", parts)
+            add("parts", buildUserMessageParts(prompt, attachments))
         })
 
         val toolDefs = getToolDefinitions()
@@ -360,7 +676,7 @@ Guidelines:
                 model = effectiveModel,
                 contents = conversationContents,
                 tools = toolDefs,
-                systemInstruction = SYSTEM_PROMPT
+                systemInstruction = buildSystemPrompt()
             ).collect { event ->
                 when (event) {
                     is AgyCloudCodeClient.SseEvent.ThoughtDelta -> {

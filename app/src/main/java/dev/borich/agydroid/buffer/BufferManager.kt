@@ -99,6 +99,23 @@ class BufferManager(private val context: Context) {
         }
     }
 
+    val generatedDir: File by lazy {
+        File(bufferDir, "generated").apply {
+            if (!exists()) {
+                mkdirs()
+                try {
+                    setReadable(true, false)
+                    setWritable(true, false)
+                    setExecutable(true, false)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to set generated permissions", e)
+                }
+            }
+        }
+    }
+
+    private val registeredOutputs = java.util.concurrent.CopyOnWriteArrayList<BufferItem>()
+
     suspend fun saveAttachment(uri: Uri): BufferItem = withContext(Dispatchers.IO) {
         var displayName = "file_${System.currentTimeMillis()}"
         var size: Long = 0
@@ -348,7 +365,7 @@ class BufferManager(private val context: Context) {
     suspend fun registerOutputFile(file: File): BufferItem = withContext(Dispatchers.IO) {
         val mimeType = detectMimeType(file.name)
         val fileType = resolveFileType(mimeType, file.extension)
-        BufferItem(
+        val item = BufferItem(
             id = UUID.randomUUID().toString(),
             name = file.name,
             path = file.absolutePath,
@@ -358,6 +375,23 @@ class BufferManager(private val context: Context) {
             sizeBytes = file.length(),
             isUserAttachment = false
         )
+        registeredOutputs.add(item)
+        item
+    }
+
+    suspend fun registerGeneratedImage(file: File): BufferItem = withContext(Dispatchers.IO) {
+        val item = BufferItem(
+            id = UUID.randomUUID().toString(),
+            name = file.name,
+            path = file.absolutePath,
+            uriString = Uri.fromFile(file).toString(),
+            mimeType = "image/png",
+            fileType = BufferFileType.IMAGE,
+            sizeBytes = file.length(),
+            isUserAttachment = false
+        )
+        registeredOutputs.add(item)
+        item
     }
 
     fun detectMimeType(fileName: String, fallbackMime: String? = null): String {
@@ -430,7 +464,14 @@ class BufferManager(private val context: Context) {
     fun extractReferencedFiles(content: String, toolCalls: List<ToolCallInfo>): List<BufferItem> {
         val detectedPaths = mutableSetOf<String>()
 
-        // 1. Tool calls extraction (e.g. write_file, edit_file)
+        // 0. Include any registered output items whose file exists on disk
+        for (item in registeredOutputs) {
+            if (File(item.path).exists()) {
+                detectedPaths.add(item.path)
+            }
+        }
+
+        // 1. Tool calls extraction (e.g. write_file, edit_file, generate_image)
         val gson = Gson()
         for (tool in toolCalls) {
             try {
@@ -441,14 +482,27 @@ class BufferManager(private val context: Context) {
                     if (!pathStr.isNullOrBlank()) {
                         detectedPaths.add(pathStr)
                     }
+                } else if (tool.name == "generate_image") {
+                    tool.output?.let { out ->
+                        val mdMatch = Regex("""!?\[([^\]]+)\]\((?:file://)?(/[^\s)]+)\)""").find(out)
+                        if (mdMatch != null) {
+                            detectedPaths.add(mdMatch.groupValues[2])
+                        }
+                        for (match in Regex("""(?<![\w/])(/(?:data|sdcard|storage|tmp)[a-zA-Z0-9_\-./]+[a-zA-Z0-9_\-])""").findAll(out)) {
+                            val candidate = match.groupValues[1]
+                            if (File(candidate).exists()) {
+                                detectedPaths.add(candidate)
+                            }
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 // Ignore parse errors
             }
         }
 
-        // 2. Markdown links: [label](file:///path) or [label](/path)
-        val mdLinkRegex = Regex("""\[([^\]]+)\]\((?:file://)?(/[^\s)]+)\)""")
+        // 2. Markdown links and images: ![label](file:///path) or [label](/path)
+        val mdLinkRegex = Regex("""!?\[([^\]]+)\]\((?:file://)?(/[^\s)]+)\)""")
         for (match in mdLinkRegex.findAll(content)) {
             val path = match.groupValues[2]
             detectedPaths.add(path)
@@ -470,7 +524,11 @@ class BufferManager(private val context: Context) {
             val file = File(path)
             if (file.exists() && file.isFile && file.length() > 0) {
                 val mime = detectMimeType(file.name)
-                val type = resolveFileType(mime, file.extension)
+                val type = if (mime.startsWith("image/") || file.extension.lowercase(Locale.ROOT) in setOf("png", "jpg", "jpeg", "webp")) {
+                    BufferFileType.IMAGE
+                } else {
+                    resolveFileType(mime, file.extension)
+                }
                 results.add(
                     BufferItem(
                         id = UUID.nameUUIDFromBytes(file.absolutePath.toByteArray()).toString(),

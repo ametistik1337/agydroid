@@ -83,7 +83,10 @@ data class ModelOption(
     val id: String,
     val displayName: String,
     val description: String,
-    val supportsEffort: Boolean = false
+    val supportsEffort: Boolean = false,
+    val isNotice: Boolean = false,
+    val isUnavailable: Boolean = false,
+    val badgeText: String? = null
 )
 
 enum class EffortLevel(val flagValue: String, val label: String, val fraction: Float) {
@@ -95,13 +98,16 @@ enum class EffortLevel(val flagValue: String, val label: String, val fraction: F
 fun isModelSelected(optionId: String, currentModelId: String): Boolean {
     val cleanCurrent = currentModelId.removeSuffix("-low").removeSuffix("-medium").removeSuffix("-high")
     val cleanOption = optionId.removeSuffix("-low").removeSuffix("-medium").removeSuffix("-high")
-    return cleanCurrent.equals(cleanOption, ignoreCase = true)
+    if (cleanCurrent.equals(cleanOption, ignoreCase = true)) return true
+    val normCurrent = cleanCurrent.replace('.', '-')
+    val normOption = cleanOption.replace('.', '-')
+    return normCurrent.equals(normOption, ignoreCase = true)
 }
 
 fun modelSupportsEffort(modelId: String): Boolean {
     val lower = modelId.lowercase()
     return (lower.startsWith("gemini-3.8") || (lower.contains("gemini") && lower.contains("3.8"))) &&
-            !lower.contains("claude")
+            !lower.contains("claude") && !lower.contains("argon")
 }
 
 data class GoogleAccount(

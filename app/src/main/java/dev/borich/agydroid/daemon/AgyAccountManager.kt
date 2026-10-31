@@ -37,6 +37,8 @@ class AgyAccountManager {
         const val ACCOUNTS_JSON = "$BASE_DIR/google_accounts.json"
         const val ACTIVE_SECRET_PATH = "$BASE_DIR/secret.json"
         const val ACTIVE_OAUTH_PATH = "$BASE_DIR/oauth_creds.json"
+        const val HOST_OAUTH_PATH = "/home/ametist1337/.gemini/oauth_creds.json"
+        const val HOST_ACCOUNTS_PATH = "/home/ametist1337/.gemini/google_accounts.json"
 
         const val OAUTH_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
         const val OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -284,16 +286,24 @@ class AgyAccountManager {
             return try {
                 val s = ServerSocket()
                 s.reuseAddress = true
-                s.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), preferred))
+                // Dual-stack wildcard binding: accepts connections on both 127.0.0.1 (IPv4) and [::1] (IPv6 localhost)
+                s.bind(InetSocketAddress(preferred))
                 Pair(s, preferred)
             } catch (e: Exception) {
                 Log.w(TAG, "Could not bind to preferred port $preferred, falling back to dynamic port", e)
-                val s = ServerSocket(0, 10, InetAddress.getByName("127.0.0.1"))
-                Pair(s, s.localPort)
+                try {
+                    val s = ServerSocket()
+                    s.reuseAddress = true
+                    s.bind(InetSocketAddress(0))
+                    Pair(s, s.localPort)
+                } catch (e2: Exception) {
+                    val s = ServerSocket(0)
+                    Pair(s, s.localPort)
+                }
             }
         }
 
-        suspend fun waitForAuthCode(timeoutMs: Long = 180_000L): Result<String> = withContext(Dispatchers.IO) {
+        suspend fun waitForAuthCode(timeoutMs: Long = 300_000L): Result<String> = withContext(Dispatchers.IO) {
             val socket = serverSocket ?: return@withContext Result.failure(IllegalStateException("Server socket is closed"))
             try {
                 socket.soTimeout = timeoutMs.toInt()
@@ -307,6 +317,7 @@ class AgyAccountManager {
                     }
 
                     client.use { cl ->
+                        cl.soTimeout = 10_000
                         val reader = BufferedReader(InputStreamReader(cl.getInputStream(), Charsets.UTF_8))
                         val requestLine = reader.readLine() ?: return@use
                         Log.d(TAG, "OAuth loopback received HTTP request: $requestLine")
@@ -315,7 +326,25 @@ class AgyAccountManager {
                         if (parts.size < 2) return@use
 
                         val rawUrl = parts[1]
-                        val uri = Uri.parse("http://localhost$rawUrl")
+                        val uri = Uri.parse(
+                            if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
+                                rawUrl
+                            } else {
+                                "http://localhost$rawUrl"
+                            }
+                        )
+
+                        // Accept and log headers, supporting Host: localhost, Host: 127.0.0.1, Host: [::1]
+                        var hostHeader: String? = null
+                        var headerLine: String?
+                        while (true) {
+                            headerLine = reader.readLine()
+                            if (headerLine.isNullOrEmpty()) break
+                            if (headerLine.startsWith("Host:", ignoreCase = true)) {
+                                hostHeader = headerLine.substringAfter(":").trim()
+                            }
+                        }
+                        Log.d(TAG, "OAuth loopback HTTP Host: $hostHeader, path: ${uri.path}")
 
                         if (uri.path == OAUTH_CALLBACK_PATH) {
                             val code = uri.getQueryParameter("code")
@@ -355,6 +384,9 @@ class AgyAccountManager {
                 out.write(header.toByteArray(Charsets.UTF_8))
                 out.write(bytes)
                 out.flush()
+                try {
+                    Thread.sleep(100)
+                } catch (ignored: InterruptedException) {}
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to send HTTP response", e)
             }
@@ -378,7 +410,7 @@ class AgyAccountManager {
         private val accountManager: AgyAccountManager
     ) {
         suspend fun waitForCompletion(setAsActive: Boolean = true): Result<GoogleAccount> {
-            val codeResult = server.waitForAuthCode()
+            val codeResult = server.waitForAuthCode(300_000L)
             val code = codeResult.getOrElse { return Result.failure(it) }
             return accountManager.exchangeOAuthCodeAndAddAccount(
                 authCodeOrToken = code,
@@ -733,9 +765,10 @@ class AgyAccountManager {
             val effectiveRedirectUri = if (input.startsWith("http://") || input.startsWith("https://")) {
                 try {
                     val uri = Uri.parse(input)
-                    if (uri.host == "localhost" || uri.host == "127.0.0.1") {
+                    val host = uri.host ?: ""
+                    if (host == "localhost" || host == "127.0.0.1" || host == "::1" || host == "[::1]") {
                         val p = if (uri.port != -1) uri.port else DEFAULT_OAUTH_PORT
-                        "http://${uri.host}:$p${uri.path ?: OAUTH_CALLBACK_PATH}"
+                        "http://localhost:$p${uri.path ?: OAUTH_CALLBACK_PATH}"
                     } else {
                         redirectUri
                     }
@@ -875,6 +908,54 @@ class AgyAccountManager {
         }
     }
 
+    suspend fun preseedDefaultAccount(): GoogleAccount? = withContext(Dispatchers.IO) {
+        try {
+            ensureInitialized()
+            val currentActive = getActiveEmail()
+            if (!currentActive.isNullOrBlank() && hasCredentialsFor(currentActive)) {
+                Log.d(TAG, "Active account ($currentActive) already configured, skipping preseed")
+                return@withContext null
+            }
+
+            // Check host / preseed files
+            val oauthContent = readRootFile(HOST_OAUTH_PATH)
+            if (oauthContent.isNullOrBlank()) {
+                Log.d(TAG, "No preseed token found at $HOST_OAUTH_PATH")
+                return@withContext null
+            }
+
+            var targetEmail: String? = null
+            val accountsContent = readRootFile(HOST_ACCOUNTS_PATH)
+            if (!accountsContent.isNullOrBlank()) {
+                try {
+                    val root = JsonParser.parseString(accountsContent).asJsonObject
+                    if (root.has("active") && !root.get("active").isJsonNull) {
+                        targetEmail = root.get("active").asString
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to parse host google_accounts.json", e)
+                }
+            }
+
+            Log.i(TAG, "Preseeding default account (hint email: $targetEmail) from $HOST_OAUTH_PATH")
+            val result = addAccount(
+                targetEmail = targetEmail ?: "",
+                credentialsInput = oauthContent,
+                setAsActive = true
+            )
+            val preseeded = result.getOrNull()
+            if (preseeded != null) {
+                Log.i(TAG, "Preseeded default account: ${preseeded.email}")
+            } else {
+                Log.w(TAG, "Failed to preseed default account: ${result.exceptionOrNull()?.message}")
+            }
+            preseeded
+        } catch (e: Exception) {
+            Log.e(TAG, "preseedDefaultAccount failed", e)
+            null
+        }
+    }
+
     // ─── Helpers ─────────────────────────────────────────────────────────────
 
     private fun ensureInitialized() {
@@ -993,9 +1074,17 @@ class AgyAccountManager {
 
     private fun readRootFile(path: String): String? {
         val res = Shell.cmd("cat $path 2>/dev/null").exec()
-        return if (res.isSuccess && res.out.isNotEmpty()) {
-            res.out.joinToString("\n")
-        } else null
+        if (res.isSuccess && res.out.isNotEmpty()) {
+            return res.out.joinToString("\n")
+        }
+        return try {
+            val file = java.io.File(path)
+            if (file.exists() && file.canRead()) {
+                file.readText()
+            } else null
+        } catch (e: Exception) {
+            null
+        }
     }
 
     private fun writeRootFile(path: String, content: String): Boolean {

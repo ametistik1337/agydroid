@@ -146,6 +146,7 @@ object ToolFormatter {
             "send_message" -> "Отправка сообщения"
             "invoke_subagent" -> "Запуск субагента"
             "fetch_web_page", "browser_navigate" -> "Загрузка страницы"
+            "generate_image", "image_generation" -> "Генерация изображения"
             else -> {
                 if (toolName.startsWith("browser_")) "Действие в браузере"
                 else toolName.replace('_', ' ')
@@ -200,6 +201,9 @@ object ToolFormatter {
                         ?: json.get("Role")?.asString
                         ?: json.get("typeName")?.asString
                         ?: json.get("TypeName")?.asString
+                }
+                "generate_image" -> {
+                    json.get("prompt")?.asString
                 }
                 else -> {
                     json.get("command")?.asString
@@ -285,6 +289,10 @@ object ToolFormatter {
                     "list_dir", "ls", "dir_list" -> {
                         val path = obj.get("path")?.asString ?: obj.get("Path")?.asString
                         if (!path.isNullOrBlank()) "${headerPrefix}$ ls -la $path" else "${headerPrefix}$ ${tool.name}"
+                    }
+                    "generate_image" -> {
+                        val prompt = obj.get("prompt")?.asString
+                        if (!prompt.isNullOrBlank()) "${headerPrefix}$ generate_image \"$prompt\"" else "${headerPrefix}$ ${tool.name}"
                     }
                     else -> "${headerPrefix}$ ${tool.name}"
                 }

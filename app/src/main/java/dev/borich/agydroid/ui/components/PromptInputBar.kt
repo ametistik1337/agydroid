@@ -65,12 +65,17 @@ import dev.borich.agydroid.voice.rememberVoiceToTextManager
 fun formatShortModelName(modelId: String): String {
     val lower = modelId.lowercase()
     return when {
+        lower.contains("argon") -> "gemini-4-argon"
+        (lower.contains("sonnet") && (lower.contains("4") || lower.contains("4.6") || lower.contains("4-6"))) -> "claude-sonnet-4.6"
+        (lower.contains("opus") && (lower.contains("4") || lower.contains("4.6") || lower.contains("4-6"))) -> "claude-opus-4.6"
+        lower.contains("gpt-oss") || lower.contains("120b") -> "gpt-oss-120b"
         lower.contains("3.8") && lower.contains("flash") -> "gemini-3.8-flash"
         lower.contains("3.8") && lower.contains("pro") -> "gemini-3.8-pro"
         (lower.contains("3-7") || lower.contains("3.7")) && lower.contains("sonnet") -> "claude-3.7"
         (lower.contains("3-5") || lower.contains("3.5")) && lower.contains("sonnet") -> "claude-3.5"
         lower.startsWith("gemini-3.8") -> "gemini-3.8-flash"
-        lower.contains("sonnet") -> "claude-3.5"
+        lower.contains("sonnet") -> "claude-sonnet-4.6"
+        lower.contains("opus") -> "claude-opus-4.6"
         else -> modelId.removeSuffix("-low").removeSuffix("-medium").removeSuffix("-high").take(18)
     }
 }

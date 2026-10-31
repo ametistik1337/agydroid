@@ -52,6 +52,10 @@ object ImageShareSaveHelper {
             if (inBuffer.exists()) return inBuffer
             val inOutputs = File(context.filesDir, "buffer/outputs/$trimmed")
             if (inOutputs.exists()) return inOutputs
+            val inGenerated = File(context.filesDir, "buffer/generated/$trimmed")
+            if (inGenerated.exists()) return inGenerated
+            val inGeneratedImages = File(context.filesDir, "buffer/generated_images/$trimmed")
+            if (inGeneratedImages.exists()) return inGeneratedImages
         }
         return trimmed
     }

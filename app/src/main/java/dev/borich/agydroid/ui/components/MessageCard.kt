@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -257,7 +258,16 @@ fun MessageCard(
                 horizontalArrangement = Arrangement.Start,
                 verticalAlignment = Alignment.Top
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(
+                            animationSpec = spring(
+                                dampingRatio = 0.85f,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        )
+                ) {
                     // Thinking block
                     if (!message.thinking.isNullOrEmpty()) {
                         ThinkingCard(
@@ -282,6 +292,12 @@ fun MessageCard(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .animateContentSize(
+                                    animationSpec = spring(
+                                        dampingRatio = 0.85f,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
                                 .padding(vertical = 2.dp)
                         ) {
                             if (message.content.isEmpty() && message.isStreaming) {
@@ -296,26 +312,12 @@ fun MessageCard(
                                         fontStyle = FontStyle.Italic
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    val infiniteTransition = rememberInfiniteTransition(label = "streamPulse")
-                                    val streamAlpha by infiniteTransition.animateFloat(
-                                        initialValue = 0.3f,
-                                        targetValue = 1f,
-                                        animationSpec = infiniteRepeatable(
-                                            animation = tween(600, easing = FastOutSlowInEasing),
-                                            repeatMode = RepeatMode.Reverse
-                                        ),
-                                        label = "streamAlpha"
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(colors.accent.copy(alpha = streamAlpha))
-                                    )
+                                    StreamingCursor(height = 14.dp)
                                 }
                             } else {
                                 MarkdownContent(
                                     content = message.content,
+                                    isStreaming = message.isStreaming,
                                     onImageClick = { src, alt ->
                                         previewImage = Pair(src, alt)
                                     }

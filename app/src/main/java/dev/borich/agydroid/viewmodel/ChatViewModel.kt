@@ -54,6 +54,8 @@ data class ChatUiState(
     val accounts: List<GoogleAccount> = emptyList(),
     val activeAccountEmail: String? = null,
     val accountBanner: String? = null,
+    val isWaitingForOAuth: Boolean = false,
+    val oauthErrorMessage: String? = null,
     val pendingAttachments: List<BufferItem> = emptyList(),
     val previewBufferItem: BufferItem? = null,
     val searchQuery: String = "",
@@ -135,8 +137,15 @@ class ChatViewModel @JvmOverloads constructor(
                 processManager.ensureBinaryPatched()
             }
 
-            val accounts = accountManager.getAccounts()
-            val activeEmail = accountManager.getActiveEmail()
+            var accounts = accountManager.getAccounts()
+            var activeEmail = accountManager.getActiveEmail()
+            if (activeEmail.isNullOrBlank() || accounts.isEmpty()) {
+                val preseeded = accountManager.preseedDefaultAccount()
+                if (preseeded != null) {
+                    activeEmail = preseeded.email
+                    accounts = accountManager.getAccounts()
+                }
+            }
 
             _uiState.update {
                 val isModelValid = models.any { m -> isModelSelected(m.id, it.selectedModel) }
@@ -233,6 +242,122 @@ class ChatViewModel @JvmOverloads constructor(
 
     fun dismissAccountBanner() {
         _uiState.update { it.copy(accountBanner = null) }
+    }
+
+    var activeOAuthSession: AgyAccountManager.OAuthSession? = null
+        private set
+    private var oAuthJob: Job? = null
+
+    fun startOAuthLogin(onBrowserLaunch: (String) -> Unit) {
+        oAuthJob?.cancel()
+        activeOAuthSession?.cancel()
+
+        val session = accountManager.createLoopbackAuthSession()
+        activeOAuthSession = session
+
+        _uiState.update {
+            it.copy(
+                isWaitingForOAuth = true,
+                oauthErrorMessage = null
+            )
+        }
+
+        try {
+            onBrowserLaunch(session.authUrl)
+        } catch (e: Exception) {
+            _uiState.update {
+                it.copy(
+                    isWaitingForOAuth = false,
+                    oauthErrorMessage = "Не удалось открыть браузер: ${e.message}"
+                )
+            }
+            session.cancel()
+            activeOAuthSession = null
+            return
+        }
+
+        oAuthJob = viewModelScope.launch {
+            try {
+                val result = session.waitForCompletion(setAsActive = true)
+                _uiState.update { it.copy(isWaitingForOAuth = false) }
+                activeOAuthSession = null
+
+                result.onSuccess { account ->
+                    refreshAccounts()
+                    _uiState.update {
+                        it.copy(
+                            accountBanner = "Вход выполнен: ${account.email}",
+                            oauthErrorMessage = null
+                        )
+                    }
+                }.onFailure { err ->
+                    if (err !is kotlinx.coroutines.CancellationException) {
+                        _uiState.update {
+                            it.copy(
+                                oauthErrorMessage = err.message ?: "Ошибка авторизации Google"
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                if (e !is kotlinx.coroutines.CancellationException) {
+                    _uiState.update {
+                        it.copy(
+                            isWaitingForOAuth = false,
+                            oauthErrorMessage = "Ошибка авторизации: ${e.message}"
+                        )
+                    }
+                }
+                activeOAuthSession = null
+            }
+        }
+    }
+
+    fun cancelOAuthLogin() {
+        oAuthJob?.cancel()
+        oAuthJob = null
+        activeOAuthSession?.cancel()
+        activeOAuthSession = null
+        _uiState.update {
+            it.copy(isWaitingForOAuth = false)
+        }
+    }
+
+    fun confirmManualOAuthCode(codeOrUrl: String, onSuccess: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            try {
+                _uiState.update { it.copy(oauthErrorMessage = null) }
+                val redirect = activeOAuthSession?.redirectUri ?: AgyAccountManager.OAUTH_REDIRECT_URI
+                val result = accountManager.exchangeOAuthCodeAndAddAccount(
+                    authCodeOrToken = codeOrUrl,
+                    redirectUri = redirect,
+                    setAsActive = true
+                )
+                result.onSuccess { account ->
+                    cancelOAuthLogin()
+                    refreshAccounts()
+                    _uiState.update {
+                        it.copy(
+                            accountBanner = "Вход выполнен: ${account.email}",
+                            oauthErrorMessage = null
+                        )
+                    }
+                    onSuccess?.invoke()
+                }.onFailure { err ->
+                    _uiState.update {
+                        it.copy(
+                            oauthErrorMessage = err.message ?: "Ошибка авторизации Google"
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        oauthErrorMessage = e.message ?: "Ошибка авторизации"
+                    )
+                }
+            }
+        }
     }
 
     fun selectModel(modelId: String) {
@@ -525,6 +650,7 @@ class ChatViewModel @JvmOverloads constructor(
             try {
                 processManager.streamPrompt(
                     prompt = effectivePrompt,
+                    attachments = currentAttachments,
                     model = _uiState.value.selectedModel,
                     effort = _uiState.value.selectedEffort,
                     workspace = bufferManager.bufferDir.absolutePath,

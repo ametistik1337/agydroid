@@ -15,19 +15,26 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -46,6 +53,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Info
 import androidx.core.content.ContextCompat
 import android.Manifest
 import android.content.pm.PackageManager
@@ -666,14 +674,15 @@ fun MainScreen(viewModel: ChatViewModel) {
                         )
                     }
 
-                    // Round New Chat button in TopBar
+                    // Minimalist Drift-Shell-RS New Chat button in TopBar (R_SMALL = 5dp)
+                    val newChatShape = RoundedCornerShape(5.dp)
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
+                            .size(32.dp)
+                            .clip(newChatShape)
                             .background(colors.surfaceVariant)
-                            .border(1.dp, colors.border, CircleShape)
-                            .tactileClickable(pressedScale = 0.95f) {
+                            .border(1.dp, colors.border, newChatShape)
+                            .tactileClickable(pressedScale = 0.92f) {
                                 viewModel.createNewSession()
                             },
                         contentAlignment = Alignment.Center
@@ -682,7 +691,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                             imageVector = Icons.Default.Add,
                             contentDescription = stringResource(R.string.new_chat),
                             tint = colors.accent,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -842,7 +851,8 @@ fun MainScreen(viewModel: ChatViewModel) {
                 },
                 onRemoveAccount = { email ->
                     viewModel.removeAccount(email)
-                }
+                },
+                viewModel = viewModel
             )
         }
 
@@ -910,38 +920,85 @@ fun MainScreen(viewModel: ChatViewModel) {
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            // Segmented 3-level selector matching Drift Shell RS tabs
-                            Row(
+                            // Segmented 3-level selector matching Drift Shell RS tabs with spring motion
+                            val effortTargetIndex = when (uiState.selectedEffort) {
+                                EffortLevel.LOW -> 0f
+                                EffortLevel.MEDIUM -> 1f
+                                EffortLevel.HIGH -> 2f
+                            }
+                            val animatedEffortIndex by animateFloatAsState(
+                                targetValue = effortTargetIndex,
+                                animationSpec = spring(
+                                    dampingRatio = 0.75f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                ),
+                                label = "effortIndicatorOffset"
+                            )
+
+                            BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(5.dp))
                                     .background(colors.surface)
                                     .border(1.dp, colors.border, RoundedCornerShape(5.dp))
-                                    .padding(3.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    .padding(3.dp)
                             ) {
-                                val effortLevels = listOf(
-                                    EffortLevel.LOW to stringResource(R.string.effort_low),
-                                    EffortLevel.MEDIUM to stringResource(R.string.effort_med),
-                                    EffortLevel.HIGH to stringResource(R.string.effort_high)
-                                )
-                                effortLevels.forEach { (level, title) ->
-                                    val isEffortSelected = level == uiState.selectedEffort
+                                val spacing = 4.dp
+                                val segmentCount = 3
+                                val segmentWidth = if (maxWidth > spacing * (segmentCount - 1)) {
+                                    (maxWidth - spacing * (segmentCount - 1)) / segmentCount
+                                } else {
+                                    0.dp
+                                }
+
+                                // Continuous spring sliding pill indicator
+                                Box(modifier = Modifier.matchParentSize()) {
                                     Box(
                                         modifier = Modifier
-                                            .weight(1f)
+                                            .offset(x = (segmentWidth + spacing) * animatedEffortIndex)
+                                            .width(segmentWidth)
+                                            .fillMaxHeight()
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(if (isEffortSelected) colors.accent else Color.Transparent)
-                                            .clickable { viewModel.selectEffort(level) }
-                                            .padding(vertical = 7.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = title,
-                                            color = if (isEffortSelected) colors.onAccent else colors.textMuted,
-                                            fontSize = 12.sp,
-                                            fontWeight = if (isEffortSelected) FontWeight.Bold else FontWeight.Medium
+                                            .background(colors.accent)
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(spacing)
+                                ) {
+                                    val effortLevels = listOf(
+                                        EffortLevel.LOW to stringResource(R.string.effort_low),
+                                        EffortLevel.MEDIUM to stringResource(R.string.effort_med),
+                                        EffortLevel.HIGH to stringResource(R.string.effort_high)
+                                    )
+                                    effortLevels.forEach { (level, title) ->
+                                        val isEffortSelected = level == uiState.selectedEffort
+                                        val animatedTextColor by animateColorAsState(
+                                            targetValue = if (isEffortSelected) colors.onAccent else colors.textMuted,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            ),
+                                            label = "effortTextColor"
                                         )
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .tactileClickable(pressedScale = 0.96f) {
+                                                    viewModel.selectEffort(level)
+                                                }
+                                                .padding(vertical = 7.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = title,
+                                                color = animatedTextColor,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -963,53 +1020,132 @@ fun MainScreen(viewModel: ChatViewModel) {
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(uiState.availableModels) { model ->
-                            val isSelected = isModelSelected(model.id, uiState.selectedModel)
+                            val isUnavailable = model.isUnavailable
+                            val isSelected = !isUnavailable && isModelSelected(model.id, uiState.selectedModel)
+
+                            val itemBgColor = when {
+                                isUnavailable -> colors.surface.copy(alpha = 0.45f)
+                                isSelected -> colors.surfaceVariant
+                                else -> colors.surface
+                            }
+                            val itemBorderColor = when {
+                                isUnavailable -> colors.border.copy(alpha = 0.25f)
+                                isSelected -> colors.accent
+                                else -> colors.border
+                            }
+                            val titleColor = when {
+                                isUnavailable -> colors.textMuted.copy(alpha = 0.45f)
+                                isSelected -> colors.accent
+                                else -> colors.textPrimary
+                            }
+
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isSelected) colors.surfaceVariant else colors.surface)
+                                    .background(itemBgColor)
                                     .border(
                                         width = 1.dp,
-                                        color = if (isSelected) colors.accent else colors.border,
+                                        color = itemBorderColor,
                                         shape = RoundedCornerShape(8.dp)
                                     )
-                                    .clickable {
-                                        viewModel.selectModel(model.id)
-                                        showModelPicker = false
-                                    }
+                                    .then(
+                                        if (!isUnavailable) {
+                                            Modifier.clickable {
+                                                viewModel.selectModel(model.id)
+                                                showModelPicker = false
+                                            }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
                                         Text(
                                             text = model.displayName,
-                                            color = if (isSelected) colors.accent else colors.textPrimary,
+                                            color = titleColor,
                                             fontSize = 14.5.sp,
                                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                                         )
-                                        if (model.supportsEffort) {
-                                            Spacer(modifier = Modifier.width(6.dp))
+
+                                        if (isUnavailable) {
+                                            Spacer(modifier = Modifier.width(7.dp))
                                             Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(4.dp))
-                                                    .background(colors.accent.copy(alpha = 0.15f))
-                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(colors.surfaceVariant.copy(alpha = 0.4f))
+                                                    .border(0.5.dp, colors.border.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
                                             ) {
-                                                Text(
-                                                    text = "effort",
-                                                    color = colors.accent,
-                                                    fontSize = 9.5.sp,
-                                                    fontWeight = FontWeight.Medium
-                                                )
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "Unavailable",
+                                                        color = colors.textMuted.copy(alpha = 0.5f),
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Info,
+                                                        contentDescription = null,
+                                                        tint = colors.textMuted.copy(alpha = 0.5f),
+                                                        modifier = Modifier.size(11.dp)
+                                                    )
+                                                }
                                             }
+                                        } else if (model.isNotice) {
+                                            Spacer(modifier = Modifier.width(7.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(colors.surfaceVariant.copy(alpha = 0.7f))
+                                                    .border(0.5.dp, colors.border.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "Notice",
+                                                        color = colors.textMuted,
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Info,
+                                                        contentDescription = null,
+                                                        tint = colors.textMuted,
+                                                        modifier = Modifier.size(11.dp)
+                                                    )
+                                                }
+                                            }
+                                        } else if (model.supportsEffort) {
+                                            Spacer(modifier = Modifier.width(7.dp))
+                                            val effortBadge = when (uiState.selectedEffort) {
+                                                EffortLevel.LOW -> "Low"
+                                                EffortLevel.MEDIUM -> "Medium"
+                                                EffortLevel.HIGH -> "High"
+                                            }
+                                            Text(
+                                                text = effortBadge,
+                                                color = if (isSelected) colors.accent else colors.textMuted,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium
+                                            )
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = if (isSelected && model.supportsEffort) uiState.selectedModel else model.id,
-                                        color = colors.textMuted,
+                                        color = if (isUnavailable) colors.textMuted.copy(alpha = 0.35f) else colors.textMuted,
                                         fontSize = 11.5.sp
                                     )
                                 }

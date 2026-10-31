@@ -2,6 +2,7 @@ package dev.borich.agydroid.daemon
 
 import android.util.Log
 import com.topjohnwu.superuser.Shell
+import dev.borich.agydroid.model.BufferItem
 import dev.borich.agydroid.model.ChatMessage
 import dev.borich.agydroid.model.EffortLevel
 import dev.borich.agydroid.model.ModelOption
@@ -30,12 +31,48 @@ class AgyProcessManager(
         const val DBUS_SOCK = ""
         const val SSL_CERT = ""
 
-        // Authoritative fallback models from Antigravity backend
+        // Authoritative fallback models matching user screenshot and Cloud Code catalog
         val FALLBACK_MODELS = listOf(
-            ModelOption("gemini-3.8-flash", "Gemini 3.8 Flash", "Агент с настраиваемым уровнем рассуждений", supportsEffort = true),
-            ModelOption("gemini-3.8-pro", "Gemini 3.8 Pro", "Продвинутая модель для сложных инженерных задач", supportsEffort = true),
-            ModelOption("claude-3-5-sonnet", "Claude 3.5 Sonnet", "Anthropic агентская модель для кодинга", supportsEffort = false),
-            ModelOption("claude-3-7-sonnet", "Claude 3.7 Sonnet", "Anthropic флагманская гибридная модель", supportsEffort = false)
+            ModelOption(
+                id = "gemini-3.8-flash",
+                displayName = "Gemini 3.8 Flash",
+                description = "Google DeepMind мультимодальный агент с рассуждениями",
+                supportsEffort = true,
+                isNotice = false,
+                isUnavailable = false
+            ),
+            ModelOption(
+                id = "claude-sonnet-4-6",
+                displayName = "Claude Sonnet 4.6 (Thinking)",
+                description = "Anthropic адаптивная reasoning-модель для кодинга",
+                supportsEffort = false,
+                isNotice = true,
+                isUnavailable = false
+            ),
+            ModelOption(
+                id = "claude-opus-4-6",
+                displayName = "Claude Opus 4.6 (Thinking)",
+                description = "Anthropic флагманская reasoning-модель максимальной мощности",
+                supportsEffort = false,
+                isNotice = true,
+                isUnavailable = false
+            ),
+            ModelOption(
+                id = "gpt-oss-120b",
+                displayName = "GPT-OSS 120B (Medium)",
+                description = "Открытая архитектура высокой плотности с reasoning",
+                supportsEffort = false,
+                isNotice = true,
+                isUnavailable = false
+            ),
+            ModelOption(
+                id = "gemini-4-argon",
+                displayName = "Gemini 4 Argon",
+                description = "Модель нового поколения в закрытом тестировании",
+                supportsEffort = false,
+                isNotice = false,
+                isUnavailable = true
+            )
         )
 
         const val EVENT_PATCHING   = "eligibility_patching"
@@ -72,9 +109,11 @@ class AgyProcessManager(
     suspend fun fetchAvailableModels(binaryPath: String = DEFAULT_BINARY_PATH): List<ModelOption> = withContext(Dispatchers.IO) {
         try {
             val apiModels = cloudClient.fetchAvailableModels()
-            val filteredApi = AgyCloudCodeClient.filterAndSortModels(apiModels)
-            val combined = (filteredApi + FALLBACK_MODELS).distinctBy { it.id }
-            AgyCloudCodeClient.filterAndSortModels(combined)
+            if (apiModels.isNotEmpty()) {
+                apiModels
+            } else {
+                FALLBACK_MODELS
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Error fetching models from CloudCode client", e)
             FALLBACK_MODELS
@@ -110,6 +149,7 @@ class AgyProcessManager(
 
     fun streamPrompt(
         prompt: String,
+        attachments: List<BufferItem> = emptyList(),
         binaryPath: String = DEFAULT_BINARY_PATH,
         model: String = "gemini-3.8-flash-medium",
         effort: EffortLevel = EffortLevel.MEDIUM,
@@ -121,9 +161,11 @@ class AgyProcessManager(
         val effectiveWorkspace = bufferDir ?: workspace
         return agentEngine.streamPrompt(
             prompt = prompt,
+            attachments = attachments,
             model = model,
             effort = effort,
             workspace = effectiveWorkspace,
+            bufferDir = bufferDir,
             conversationId = conversationId
         ).flowOn(Dispatchers.IO)
     }

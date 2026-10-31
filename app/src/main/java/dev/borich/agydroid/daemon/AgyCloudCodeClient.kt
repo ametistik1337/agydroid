@@ -47,70 +47,69 @@ class AgyCloudCodeClient(
                     lower.contains("mquery")
         }
 
-        fun getModelRelevanceRank(id: String, displayName: String = ""): Int? {
+        fun getModelRelevanceRank(id: String, displayName: String = ""): Int {
             val lowerId = id.lowercase()
             val lowerName = displayName.lowercase()
 
-            // 1. Gemini 3.8 Flash
+            if (lowerId.contains("argon") || lowerName.contains("argon")) return 99
             if ((lowerId.contains("3.8") && lowerId.contains("flash")) ||
                 (lowerName.contains("3.8") && lowerName.contains("flash"))) {
                 return 10
             }
-
-            // 2. Gemini 3.8 Pro
             if ((lowerId.contains("3.8") && lowerId.contains("pro")) ||
                 (lowerName.contains("3.8") && lowerName.contains("pro"))) {
+                return 15
+            }
+            if (lowerId.contains("sonnet") || lowerName.contains("sonnet")) {
                 return 20
             }
-
-            // 3. Claude 3.5 Sonnet
-            if ((lowerId.contains("3-5") || lowerId.contains("3.5")) && lowerId.contains("sonnet")) {
+            if (lowerId.contains("opus") || lowerName.contains("opus")) {
                 return 30
             }
-
-            // 4. Claude 3.7 Sonnet
-            if ((lowerId.contains("3-7") || lowerId.contains("3.7")) && lowerId.contains("sonnet")) {
+            if (lowerId.contains("gpt-oss") || lowerId.contains("120b") || lowerName.contains("gpt-oss")) {
                 return 40
             }
-
-            return null
+            return 50
         }
 
         fun cleanDisplayName(id: String, rawDisplayName: String): String {
             val lowerId = id.lowercase()
             val lowerName = rawDisplayName.lowercase()
-            if (rawDisplayName.isNotBlank() && rawDisplayName != id && !lowerName.startsWith("gemini-") && !lowerName.startsWith("claude-")) {
+            if (rawDisplayName.isNotBlank() && rawDisplayName != id &&
+                !lowerName.startsWith("gemini-") && !lowerName.startsWith("claude-") && !lowerName.startsWith("gpt-")) {
                 return rawDisplayName
             }
             return when {
+                lowerId.contains("argon") || lowerName.contains("argon") -> "Gemini 4 Argon"
+                (lowerId.contains("opus") || lowerName.contains("opus")) && (lowerId.contains("4") || lowerName.contains("4")) -> "Claude Opus 4.6 (Thinking)"
+                (lowerId.contains("sonnet") || lowerName.contains("sonnet")) && (lowerId.contains("4") || lowerName.contains("4")) -> "Claude Sonnet 4.6 (Thinking)"
+                lowerId.contains("gpt-oss") || lowerId.contains("120b") || lowerName.contains("gpt-oss") -> "GPT-OSS 120B (Medium)"
                 lowerId.contains("3.8") && lowerId.contains("pro") -> "Gemini 3.8 Pro"
                 lowerId.contains("3.8") -> "Gemini 3.8 Flash"
                 (lowerId.contains("3-7") || lowerId.contains("3.7")) && lowerId.contains("sonnet") -> "Claude 3.7 Sonnet"
                 (lowerId.contains("3-5") || lowerId.contains("3.5")) && lowerId.contains("sonnet") -> "Claude 3.5 Sonnet"
-                lowerId.contains("sonnet") -> "Claude 3.5 Sonnet"
+                lowerId.contains("sonnet") -> "Claude Sonnet 4.6 (Thinking)"
+                lowerId.contains("opus") -> "Claude Opus 4.6 (Thinking)"
                 else -> rawDisplayName.ifBlank { id }
             }
         }
 
+        fun sortModels(models: List<ModelOption>): List<ModelOption> {
+            return models.sortedWith(
+                compareBy<ModelOption> { if (it.isUnavailable) 1 else 0 }
+                    .thenBy { getModelRelevanceRank(it.id, it.displayName) }
+                    .thenBy { it.displayName }
+            )
+        }
+
         fun filterAndSortModels(models: List<ModelOption>): List<ModelOption> {
-            val list = mutableListOf<ModelOption>()
-            val hasGemini38Flash = models.any { it.id.contains("3.8") && (it.id.contains("flash") || !it.id.contains("pro")) }
-            if (hasGemini38Flash || models.isEmpty()) {
-                list.add(ModelOption("gemini-3.8-flash", "Gemini 3.8 Flash", "Агент с настраиваемым уровнем рассуждений", supportsEffort = true))
+            val nonInternal = models.filterNot { isInternalOrService(it.id) }
+            val cleaned = if (nonInternal.isEmpty()) {
+                AgyProcessManager.FALLBACK_MODELS
+            } else {
+                nonInternal
             }
-            val hasGemini38Pro = models.any { it.id.contains("3.8") && it.id.contains("pro") }
-            if (hasGemini38Pro || models.isEmpty()) {
-                list.add(ModelOption("gemini-3.8-pro", "Gemini 3.8 Pro", "Продвинутая модель для сложных инженерных задач", supportsEffort = true))
-            }
-            val hasClaude35 = models.any { (it.id.contains("3-5") || it.id.contains("3.5")) && it.id.contains("sonnet") }
-            if (hasClaude35 || models.isEmpty()) {
-                list.add(ModelOption("claude-3-5-sonnet", "Claude 3.5 Sonnet", "Anthropic агентская модель для кодинга", supportsEffort = false))
-            }
-            val hasClaude37 = models.any { (it.id.contains("3-7") || it.id.contains("3.7")) && it.id.contains("sonnet") }
-            if (hasClaude37 || models.isEmpty()) {
-                list.add(ModelOption("claude-3-7-sonnet", "Claude 3.7 Sonnet", "Anthropic флагманская гибридная модель", supportsEffort = false))
-            }
-            return if (list.isNotEmpty()) list else AgyProcessManager.FALLBACK_MODELS
+            return sortModels(cleaned.distinctBy { it.id })
         }
     }
 
@@ -345,7 +344,7 @@ class AgyCloudCodeClient(
      * Получить каталог доступных моделей через v1internal:fetchAvailableModels
      */
     suspend fun fetchAvailableModels(): List<ModelOption> = withContext(Dispatchers.IO) {
-        val token = getValidAccessToken() ?: return@withContext emptyList()
+        val token = getValidAccessToken() ?: return@withContext AgyProcessManager.FALLBACK_MODELS
         try {
             val req = Request.Builder()
                 .url(MODELS_URL)
@@ -356,26 +355,104 @@ class AgyCloudCodeClient(
                 .build()
 
             httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext emptyList()
-                val body = resp.body?.string() ?: return@withContext emptyList()
+                if (!resp.isSuccessful) return@withContext AgyProcessManager.FALLBACK_MODELS
+                val body = resp.body?.string() ?: return@withContext AgyProcessManager.FALLBACK_MODELS
                 val root = JsonParser.parseString(body).asJsonObject
 
                 val modelsList = mutableListOf<ModelOption>()
-                if (root.has("models") && root.get("models").isJsonObject) {
-                    val modelsObj = root.getAsJsonObject("models")
-                    for ((modelId, modelVal) in modelsObj.entrySet()) {
-                        val mObj = modelVal.asJsonObject
-                        val rawName = mObj.get("displayName")?.asString ?: modelId
-                        val description = mObj.get("description")?.asString ?: "Google Cloud Code model"
-                        val displayName = cleanDisplayName(modelId, rawName)
-                        modelsList.add(ModelOption(id = modelId, displayName = displayName, description = description))
+
+                fun parseModelEntry(id: String, mObj: JsonObject): ModelOption? {
+                    val cleanId = id.removePrefix("models/")
+                    if (isInternalOrService(cleanId)) return null
+
+                    val rawName = mObj.get("displayName")?.asString
+                        ?: mObj.get("name")?.asString
+                        ?: cleanId
+                    val desc = mObj.get("description")?.asString ?: "Google Cloud Code model"
+                    val displayName = cleanDisplayName(cleanId, rawName)
+
+                    val lowerId = cleanId.lowercase()
+                    val lowerName = displayName.lowercase()
+
+                    val supportsEffort = if (mObj.has("supportsEffort")) {
+                        mObj.get("supportsEffort").asBoolean
+                    } else {
+                        dev.borich.agydroid.model.modelSupportsEffort(cleanId)
+                    }
+
+                    val isUnavailable = if (mObj.has("isUnavailable")) {
+                        mObj.get("isUnavailable").asBoolean
+                    } else if (mObj.has("state")) {
+                        mObj.get("state").asString.equals("UNAVAILABLE", ignoreCase = true)
+                    } else {
+                        lowerId.contains("argon") || lowerName.contains("argon")
+                    }
+
+                    val isNotice = if (mObj.has("isNotice")) {
+                        mObj.get("isNotice").asBoolean
+                    } else {
+                        lowerId.contains("sonnet") || lowerId.contains("opus") || lowerId.contains("gpt-oss") ||
+                                lowerName.contains("sonnet") || lowerName.contains("opus") || lowerName.contains("gpt-oss")
+                    }
+
+                    return ModelOption(
+                        id = cleanId,
+                        displayName = displayName,
+                        description = desc,
+                        supportsEffort = supportsEffort,
+                        isNotice = isNotice,
+                        isUnavailable = isUnavailable
+                    )
+                }
+
+                if (root.has("models")) {
+                    val modelsElem = root.get("models")
+                    if (modelsElem.isJsonObject) {
+                        for ((modelId, modelVal) in modelsElem.asJsonObject.entrySet()) {
+                            if (modelVal.isJsonObject) {
+                                parseModelEntry(modelId, modelVal.asJsonObject)?.let { modelsList.add(it) }
+                            }
+                        }
+                    } else if (modelsElem.isJsonArray) {
+                        for (elem in modelsElem.asJsonArray) {
+                            if (elem.isJsonObject) {
+                                val obj = elem.asJsonObject
+                                val id = obj.get("id")?.asString
+                                    ?: obj.get("name")?.asString
+                                    ?: obj.get("modelId")?.asString
+                                    ?: ""
+                                if (id.isNotBlank()) {
+                                    parseModelEntry(id, obj)?.let { modelsList.add(it) }
+                                }
+                            }
+                        }
                     }
                 }
-                filterAndSortModels(modelsList)
+
+                if (root.has("availableModels") && root.get("availableModels").isJsonArray) {
+                    for (elem in root.getAsJsonArray("availableModels")) {
+                        if (elem.isJsonObject) {
+                            val obj = elem.asJsonObject
+                            val id = obj.get("id")?.asString
+                                ?: obj.get("name")?.asString
+                                ?: obj.get("modelId")?.asString
+                                ?: ""
+                            if (id.isNotBlank()) {
+                                parseModelEntry(id, obj)?.let { modelsList.add(it) }
+                            }
+                        }
+                    }
+                }
+
+                if (modelsList.isEmpty()) {
+                    AgyProcessManager.FALLBACK_MODELS
+                } else {
+                    filterAndSortModels(modelsList)
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to fetch models from Cloud Code API", e)
-            emptyList()
+            AgyProcessManager.FALLBACK_MODELS
         }
     }
 
@@ -427,5 +504,163 @@ class AgyCloudCodeClient(
             Log.e(TAG, "Failed to retrieve quota", e)
             Pair("—", "—")
         }
+    }
+
+    /**
+     * Генерация изображения по текстовому описанию через Imagen 3 API.
+     * Эндпоинт: https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict
+     * При ошибке или недоступности выполняется fallback на альтернативный эндпоинт или Gemini multimodal generation.
+     */
+    suspend fun generateImage(
+        prompt: String,
+        aspectRatio: String = "1:1"
+    ): ByteArray = withContext(Dispatchers.IO) {
+        val token = getValidAccessToken()
+            ?: throw IllegalStateException("Google OAuth токен не найден. Войдите в Google аккаунт в настройках.")
+
+        val errors = mutableListOf<String>()
+
+        // 1. Попытка через Imagen 3.0 API (generate-002 и fast-generate-001)
+        val imagenEndpoints = listOf(
+            "https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict",
+            "https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-fast-generate-001:predict"
+        )
+
+        for (endpoint in imagenEndpoints) {
+            try {
+                val payload = JsonObject().apply {
+                    val instances = JsonArray().apply {
+                        add(JsonObject().apply {
+                            addProperty("prompt", prompt)
+                        })
+                    }
+                    add("instances", instances)
+
+                    val parameters = JsonObject().apply {
+                        addProperty("sampleCount", 1)
+                        addProperty("aspectRatio", aspectRatio)
+                    }
+                    add("parameters", parameters)
+                }
+
+                val req = Request.Builder()
+                    .url(endpoint)
+                    .addHeader("Authorization", "Bearer $token")
+                    .addHeader("Content-Type", "application/json")
+                    .addHeader("User-Agent", USER_AGENT)
+                    .post(gson.toJson(payload).toRequestBody("application/json".toMediaType()))
+                    .build()
+
+                httpClient.newCall(req).execute().use { resp ->
+                    val respStr = resp.body?.string() ?: ""
+                    if (resp.isSuccessful) {
+                        val root = JsonParser.parseString(respStr).asJsonObject
+                        val predictions = root.getAsJsonArray("predictions")
+                        if (predictions != null && predictions.size() > 0) {
+                            val pred = predictions[0].asJsonObject
+                            val b64 = pred.get("bytesBase64Encoded")?.asString
+                                ?: pred.getAsJsonObject("image")?.get("imageBytes")?.asString
+                                ?: pred.get("image")?.asString
+                            if (!b64.isNullOrEmpty()) {
+                                val cleanB64 = b64.trim().replace("\n", "").replace("\r", "")
+                                val decoded = try {
+                                    android.util.Base64.decode(cleanB64, android.util.Base64.DEFAULT)
+                                } catch (e: Exception) {
+                                    java.util.Base64.getDecoder().decode(cleanB64)
+                                }
+                                return@withContext decoded
+                            }
+                        }
+                    } else {
+                        Log.w(TAG, "Imagen API ($endpoint) error HTTP ${resp.code}: $respStr")
+                        errors.add("Imagen HTTP ${resp.code}: ${respStr.take(200)}")
+                    }
+                    Unit
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Imagen API call failed for $endpoint", e)
+                errors.add("${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+
+        // 2. Fallback: Gemini multimodal generation (responseModalities IMAGE)
+        val geminiEndpoints = listOf(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent",
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+        )
+
+        for (endpoint in geminiEndpoints) {
+            try {
+                val geminiPayload = JsonObject().apply {
+                    val contents = JsonArray().apply {
+                        add(JsonObject().apply {
+                            val parts = JsonArray().apply {
+                                add(JsonObject().apply {
+                                    addProperty("text", "Generate image: $prompt")
+                                })
+                            }
+                            add("parts", parts)
+                        })
+                    }
+                    add("contents", contents)
+
+                    val genConfig = JsonObject().apply {
+                        val modalities = JsonArray().apply {
+                            add("IMAGE")
+                            add("TEXT")
+                        }
+                        add("responseModalities", modalities)
+                    }
+                    add("generationConfig", genConfig)
+                }
+
+                val req = Request.Builder()
+                    .url(endpoint)
+                    .addHeader("Authorization", "Bearer $token")
+                    .addHeader("Content-Type", "application/json")
+                    .addHeader("User-Agent", USER_AGENT)
+                    .post(gson.toJson(geminiPayload).toRequestBody("application/json".toMediaType()))
+                    .build()
+
+                httpClient.newCall(req).execute().use { resp ->
+                    val respStr = resp.body?.string() ?: ""
+                    if (resp.isSuccessful) {
+                        val root = JsonParser.parseString(respStr).asJsonObject
+                        val candidates = root.getAsJsonArray("candidates")
+                        if (candidates != null && candidates.size() > 0) {
+                            val parts = candidates[0].asJsonObject
+                                .getAsJsonObject("content")
+                                ?.getAsJsonArray("parts")
+                            if (parts != null) {
+                                for (p in parts) {
+                                    val inlineData = p.asJsonObject.getAsJsonObject("inlineData")
+                                    val dataB64 = inlineData?.get("data")?.asString
+                                    if (!dataB64.isNullOrEmpty()) {
+                                        val cleanB64 = dataB64.trim().replace("\n", "").replace("\r", "")
+                                        val decoded = try {
+                                            android.util.Base64.decode(cleanB64, android.util.Base64.DEFAULT)
+                                        } catch (e: Exception) {
+                                            java.util.Base64.getDecoder().decode(cleanB64)
+                                        }
+                                        return@withContext decoded
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Log.w(TAG, "Gemini fallback ($endpoint) error HTTP ${resp.code}: $respStr")
+                        errors.add("Gemini HTTP ${resp.code}: ${respStr.take(200)}")
+                    }
+                    Unit
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Gemini multimodal fallback failed for $endpoint", e)
+                errors.add("Gemini: ${e.message}")
+            }
+        }
+
+        throw IllegalStateException(
+            "Не удалось сгенерировать изображение через Imagen 3 / Gemini. Причина: ${errors.joinToString("; ")}"
+        )
     }
 }
