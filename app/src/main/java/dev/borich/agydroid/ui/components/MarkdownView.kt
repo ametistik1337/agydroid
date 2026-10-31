@@ -69,11 +69,16 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import dev.borich.agydroid.ui.theme.BorderDark
 import dev.borich.agydroid.ui.theme.GeminiAmber
 import dev.borich.agydroid.ui.theme.GeminiBlue
 import dev.borich.agydroid.ui.theme.GeminiCyan
 import dev.borich.agydroid.ui.theme.GeminiPurple
 import dev.borich.agydroid.ui.theme.LocalAppColors
+import dev.borich.agydroid.ui.theme.SurfaceVariantDark
+import dev.borich.agydroid.ui.theme.TextMuted
+import dev.borich.agydroid.ui.theme.TextPrimary
+import dev.borich.agydroid.ui.theme.TextSecondary
 
 enum class AlertType(val title: String) {
     NOTE("Note"),
@@ -259,6 +264,7 @@ fun CodeBlockView(
     language: String,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalAppColors.current
     val context = LocalContext.current
     val scrollState = rememberScrollState()
     val displayLang = if (language.isNotBlank()) language.uppercase() else "CODE"
@@ -276,7 +282,7 @@ fun CodeBlockView(
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(Color(0xFF090D14))
-            .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
     ) {
         // Top bar
         Row(
@@ -292,19 +298,19 @@ fun CodeBlockView(
                     modifier = Modifier
                         .size(7.dp)
                         .clip(RoundedCornerShape(3.5.dp))
-                        .background(GeminiCyan)
+                        .background(colors.accent)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = displayLang,
-                    color = GeminiCyan,
+                    color = colors.accent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.Monospace
                 )
                 Text(
                     text = "  •  $lineCount ${if (lineCount == 1) "строка" else "строк"}",
-                    color = TextMuted,
+                    color = colors.textMuted,
                     fontSize = 10.5.sp,
                     fontFamily = FontFamily.Monospace
                 )
@@ -321,7 +327,7 @@ fun CodeBlockView(
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = "Copy code",
-                    tint = TextSecondary,
+                    tint = colors.textSecondary,
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -379,6 +385,7 @@ fun MermaidCardView(
     code: String,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalAppColors.current
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Diagram, 1 = Code
 
@@ -387,7 +394,7 @@ fun MermaidCardView(
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(Color(0xFF080808))
-            .border(1.dp, BorderDark, RoundedCornerShape(8.dp))
+            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
     ) {
         // Tab Header
         Row(
@@ -402,13 +409,13 @@ fun MermaidCardView(
                 Icon(
                     imageVector = Icons.Default.AccountTree,
                     contentDescription = null,
-                    tint = GeminiCyan,
+                    tint = colors.accent,
                     modifier = Modifier.size(14.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "MERMAID",
-                    color = TextMuted,
+                    color = colors.textMuted,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = FontFamily.Monospace
@@ -425,23 +432,23 @@ fun MermaidCardView(
                 ) {
                     Text(
                         text = "Diagram",
-                        color = if (selectedTab == 0) Color.White else TextMuted,
+                        color = if (selectedTab == 0) Color.White else colors.textMuted,
                         fontSize = 10.5.sp,
                         fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .background(if (selectedTab == 0) SurfaceVariantDark else Color.Transparent)
+                            .background(if (selectedTab == 0) colors.surfaceVariant else Color.Transparent)
                             .clickable { selectedTab = 0 }
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                     Text(
                         text = "Code",
-                        color = if (selectedTab == 1) Color.White else TextMuted,
+                        color = if (selectedTab == 1) Color.White else colors.textMuted,
                         fontSize = 10.5.sp,
                         fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .background(if (selectedTab == 1) SurfaceVariantDark else Color.Transparent)
+                            .background(if (selectedTab == 1) colors.surfaceVariant else Color.Transparent)
                             .clickable { selectedTab = 1 }
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     )
@@ -460,7 +467,7 @@ fun MermaidCardView(
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
                         contentDescription = "Copy code",
-                        tint = TextSecondary,
+                        tint = colors.textSecondary,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -1190,8 +1197,10 @@ fun parseMarkdownInline(
     text: String,
     primaryColor: Color = TextPrimary,
     codeColor: Color = GeminiCyan,
-    linkColor: Color = GeminiBlue
+    linkColor: Color = GeminiBlue,
+    accentColor: Color = codeColor
 ): AnnotatedString {
+    val effectiveCodeColor = if (accentColor != codeColor) accentColor else codeColor
     return buildAnnotatedString {
         var i = 0
         val len = text.length
@@ -1228,7 +1237,7 @@ fun parseMarkdownInline(
                         SpanStyle(
                             fontFamily = FontFamily.Monospace,
                             background = Color(0xFF161616),
-                            color = codeColor,
+                            color = effectiveCodeColor,
                             fontSize = 12.5.sp
                         )
                     )
