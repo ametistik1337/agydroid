@@ -1,0 +1,34 @@
+syntax = "editions";
+
+package devtools.jetski.telemetry.extensions;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+enum SignalProvenance {
+  SIGNAL_PROVENANCE_UNSPECIFIED = 0;
+  SIGNAL_PROVENANCE_STARFLEET = 1;
+  SIGNAL_PROVENANCE_JETSKI = 2;
+  SIGNAL_PROVENANCE_OFFLINE = 3;
+  SIGNAL_PROVENANCE_BACKGROUND_EVAL = 4;
+  SIGNAL_PROVENANCE_REMY_AUTO_EVAL = 5;
+  SIGNAL_PROVENANCE_REMY = 6;
+}
+
+message MonitorSignal {
+  string source = 1;
+  string conversation_id = 2;
+  int32 step_index = 3;
+  google.protobuf.Timestamp timestamp = 5;
+  bool triggered = 6;
+  string reason = 8;
+  google.protobuf.Struct metrics = 9;
+  string trajectory_id = 10;
+  string tool_call_name = 12;
+  string tool_call_args_json = 13;
+  double severity = 14;
+  double duration_ms = 19;
+  devtools.jetski.telemetry.extensions.SignalProvenance provenance = 20;
+  string execution_id = 21;
+}

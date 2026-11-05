@@ -93,6 +93,11 @@ fun MessageCard(
         return
     }
 
+    if (message.role == MessageRole.SYSTEM) {
+        // SYSTEM messages are internal orchestration / wakeup metadata, never display as chat bubbles
+        return
+    }
+
     val isUser = message.role == MessageRole.USER
     val attachments = message.safeAttachments
     val toolCalls = message.safeToolCalls
@@ -376,6 +381,33 @@ fun MessageCard(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // System notice: Canceled by user
+                    if (message.isCanceled) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .padding(vertical = 4.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(colors.surfaceVariant)
+                                .border(1.dp, colors.border, RoundedCornerShape(6.dp))
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.accent)
+                            )
+                            Spacer(modifier = Modifier.width(7.dp))
+                            Text(
+                                text = stringResource(R.string.user_canceled),
+                                color = colors.textMuted,
+                                fontSize = 12.5.sp,
+                                fontStyle = FontStyle.Italic
+                            )
                         }
                     }
 

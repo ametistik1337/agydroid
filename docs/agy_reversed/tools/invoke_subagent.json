@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "invoke_subagent",
+  "description": "Invoke one or more subagents concurrently to perform isolated tasks, investigations, or code modifications.",
+  "type": "object",
+  "properties": {
+    "Subagents": {
+      "type": "array",
+      "description": "Array of subagents to invoke. Each entry specifies a separate subagent to launch concurrently.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "TypeName": {
+            "type": "string",
+            "description": "Type name of the subagent to invoke."
+          },
+          "Role": {
+            "type": "string",
+            "description": "A 2-5 word description of the subagent's role. Should read similar to a job title, e.g. 'Codebase Researcher', 'Database Debugger', etc. Should also be detailed enough to distinguish between different subagents who might share similar purposes."
+          },
+          "Prompt": {
+            "type": "string",
+            "description": "Message sent to you as a high-priority notification when the timer fires or the cron triggers."
+          },
+          "Workspace": {
+            "type": "string",
+            "description": "Workspace mode for the subagent. 'inherit' (default) uses the same workspace as the parent. 'branch' creates a new isolated workspace branched or cloned from the parent. 'share' creates a new workspace sharing the parent's underlying repository directory (similar to a git worktree or Mercurial 'hg share'), allowing independent branching without duplicating storage. If omitted, defaults to 'inherit'.",
+            "enum": [
+              "inherit",
+              "branch",
+              "share"
+            ],
+            "default": "inherit"
+          }
+        },
+        "required": [
+          "TypeName",
+          "Role",
+          "Prompt"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "Subagents"
+  ],
+  "additionalProperties": false
+}

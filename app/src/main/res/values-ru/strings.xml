@@ -58,6 +58,7 @@
     <string name="toggle_thinking">Свернуть/развернуть</string>
     <string name="tool_done">Готово</string>
     <string name="tool_error">Ошибка</string>
+    <string name="user_canceled">Отменено пользователем</string>
 
     <!-- Accounts -->
     <string name="accounts_title">Аккаунты Google</string>

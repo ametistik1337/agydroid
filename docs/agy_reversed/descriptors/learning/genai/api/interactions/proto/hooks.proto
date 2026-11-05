@@ -1,0 +1,119 @@
+syntax = "editions";
+
+package genai;
+
+import "learning/genai/api/interactions/proto/agents.proto";
+import "learning/genai/api/interactions/proto/content.proto";
+import "learning/genai/api/interactions/proto/state_update.proto";
+import "learning/genai/api/interactions/proto/steps.proto";
+
+message CallHookRequest {
+  string request_id = 1;
+  string name = 2;
+  genai.AntigravityAgentConfig.LifecycleHook type = 7;
+  oneof args {
+    genai.PreTurnArgs pre_turn_args = 3;
+    genai.PostTurnArgs post_turn_args = 4;
+    genai.PreToolArgs pre_tool_args = 5;
+    genai.PostToolArgs post_tool_args = 6;
+    genai.OnToolErrorArgs on_tool_error_args = 8;
+    genai.OnCompactionArgs on_compaction_args = 9;
+    genai.StopArgs stop_args = 10;
+  }
+}
+
+message CallHookResponse {
+  string request_id = 1;
+  oneof result {
+    genai.PreTurnResult pre_turn_result = 2;
+    genai.PreToolResult pre_tool_result = 3;
+    genai.EmptyResult empty_result = 4;
+    string error_message = 5;
+    genai.OnToolErrorResult on_tool_error_result = 6;
+    genai.StopResult stop_result = 7;
+  }
+}
+
+message PreTurnArgs {
+  genai.UserInputStep user_input = 1;
+}
+
+message PostTurnArgs {
+  string response_text = 1;
+}
+
+message PreToolArgs {
+  string tool_name = 1;
+  string arguments_json = 2;
+  string server_name = 3;
+  string call_id = 4;
+}
+
+message PostToolArgs {
+  string tool_name = 1;
+  string result = 2;
+  string server_name = 3;
+  string call_id = 4;
+}
+
+message OnToolErrorArgs {
+  string tool_name = 1;
+  string error_message = 2;
+  string server_name = 3;
+  string call_id = 4;
+}
+
+message EmptyResult {
+}
+
+message OnToolErrorResult {
+  string custom_error_message = 1;
+}
+
+message PreToolResult {
+  enum Decision {
+    DECISION_UNSPECIFIED = 0;
+    ALLOW = 1;
+    DENY = 2;
+  }
+
+  genai.PreToolResult.Decision decision = 1;
+  string reason = 2;
+  genai.Struct modified_args = 4;
+}
+
+message PreTurnResult {
+  enum Decision {
+    DECISION_UNSPECIFIED = 0;
+    ALLOW = 1;
+    DENY = 2;
+  }
+
+  genai.PreTurnResult.Decision decision = 1;
+  string reason = 2;
+}
+
+message OnCompactionArgs {
+  string interaction_id = 1;
+  uint32 step_index = 2;
+  string summary = 3;
+}
+
+message StopArgs {
+  string response_text = 1;
+  string interaction_id = 2;
+  int32 continuation_count = 3;
+  genai.StopReason stop_reason = 4;
+  string error_message = 5;
+}
+
+message StopResult {
+  enum Decision {
+    DECISION_UNSPECIFIED = 0;
+    ALLOW_STOP = 1;
+    CONTINUE = 2;
+  }
+
+  genai.StopResult.Decision decision = 1;
+  string reason = 2;
+}

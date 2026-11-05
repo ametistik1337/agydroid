@@ -68,6 +68,7 @@
     <string name="tool_reject">Отклонить</string>
     <string name="tool_awaiting_approval">Ожидает подтверждения пользователем…</string>
     <string name="tool_rejected">Отклонено пользователем</string>
+    <string name="user_canceled">Отменено пользователем</string>
     <string name="agent_execution_mode">Режим агента</string>
 
     <!-- Accounts -->

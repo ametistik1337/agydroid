@@ -1,0 +1,12 @@
+syntax = "proto2";
+
+package jspb;
+
+import "net/proto2/proto/descriptor.proto";
+
+enum JsType {
+  INT52 = 0;
+  NUMBER = 1;
+  STRING = 2;
+  GBIGINT = 3;
+}

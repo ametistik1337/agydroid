@@ -1,0 +1,6 @@
+syntax = "editions";
+
+package exa.cortex_pb;
+
+message CustomExtensions {
+}

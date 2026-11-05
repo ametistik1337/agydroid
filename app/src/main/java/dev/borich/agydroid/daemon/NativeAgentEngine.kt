@@ -41,7 +41,9 @@ interface QuestionHandler {
 class NativeAgentEngine(
     private val client: AgyCloudCodeClient = AgyCloudCodeClient(),
     private val bufferManager: BufferManager? = null,
-    val mcpClientManager: dev.borich.agydroid.mcp.McpClientManager = dev.borich.agydroid.mcp.McpClientManager()
+    val mcpClientManager: dev.borich.agydroid.mcp.McpClientManager = dev.borich.agydroid.mcp.McpClientManager(),
+    var subagentManager: dev.borich.agydroid.daemon.subagents.SubagentManager? = null,
+    var scheduleManager: dev.borich.agydroid.daemon.scheduler.ScheduleManager? = null
 ) {
     var questionHandler: QuestionHandler? = null
 
@@ -154,8 +156,16 @@ You have native tool execution capabilities on the device:
 - `read_file`: Read contents of any file on the device filesystem. Always supply `toolSummary`.
 - `write_file`: Write or create a file with given contents on the device filesystem. Always supply `toolSummary`.
 - `list_dir`: List files and directories at a given path. Always supply `toolSummary`.
+- `read_transcript`: Read execution transcript, tool calls, logs, and outputs for a specific subagent or conversationId.
 - `generate_image`: Generate an image using AI from a text prompt and save it to storage, returning markdown preview.
 </tools>
+
+<conversation_transcript>
+Transcripts are located at:
+`/sdcard/.gemini/antigravity/brain/<conversation-id>/transcript.jsonl`
+To inspect what a subagent or previous conversation did, use the `read_transcript` tool with the subagent's `conversationId` or `taskId`.
+CRITICAL: Never attempt to decompile the application APK, search `/data/data` directories, or inspect Android processes to read conversation logs or transcripts. Always use `read_transcript` or `read_file` on the transcript path.
+</conversation_transcript>
 
 <communication_style>
 - Keep responses concise and strictly in Russian.
@@ -312,6 +322,22 @@ You have native tool execution capabilities on the device:
     private val gson = Gson()
     var workspaceChangeListener: ((String) -> Unit)? = null
     private val conversationHistories = java.util.concurrent.ConcurrentHashMap<String, MutableList<JsonObject>>()
+
+    fun appendTranscriptLine(conversationId: String, line: String) {
+        try {
+            val baseDirs = listOfNotNull(
+                File("/sdcard/.gemini/antigravity/brain/$conversationId"),
+                AgyApplication.instance?.filesDir?.let { File(it, "brain/$conversationId") }
+            )
+            for (dir in baseDirs) {
+                try {
+                    dir.mkdirs()
+                    val f = File(dir, "transcript.jsonl")
+                    f.appendText(line + "\n")
+                } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {}
+    }
 
     fun truncateConversation(conversationId: String, maxItems: Int) {
         val history = conversationHistories[conversationId] ?: return
@@ -505,7 +531,7 @@ You have native tool execution capabilities on the device:
         conversationHistories[conversationId] = java.util.Collections.synchronizedList(history)
     }
 
-    private suspend fun getToolDefinitions(): JsonArray {
+    suspend fun getToolDefinitions(): JsonArray {
         val toolsArray = JsonArray()
         val funcs = JsonArray()
 
@@ -657,10 +683,165 @@ You have native tool execution capabilities on the device:
             add("parameters", params)
         })
 
+        // 8. invoke_subagent (Antigravity Subagent Invocation Tool)
+        funcs.add(JsonObject().apply {
+            addProperty("name", "invoke_subagent")
+            addProperty("description", "Invoke one or more subagents concurrently to perform isolated tasks, investigations, or code modifications.")
+            val params = JsonObject().apply {
+                addProperty("type", "OBJECT")
+                val props = JsonObject().apply {
+                    val subagentsArray = JsonObject().apply {
+                        addProperty("type", "ARRAY")
+                        addProperty("description", "Array of subagents to invoke. Each entry specifies a separate subagent to launch concurrently.")
+                        val itemObj = JsonObject().apply {
+                            addProperty("type", "OBJECT")
+                            val itemProps = JsonObject().apply {
+                                propsProperty("TypeName", "STRING", "Type name of the subagent archetype to invoke (e.g. 'research', 'DeepCoder', 'DeepInvestigator', 'teamwork_preview').")
+                                propsProperty("Role", "STRING", "A 2-5 word description of the subagent's role (e.g. 'Codebase Researcher').")
+                                propsProperty("Prompt", "STRING", "Initial task prompt or instructions for the subagent.")
+                                propsProperty("Workspace", "STRING", "Workspace mode for the subagent: 'inherit' (default), 'branch', or custom directory path.")
+                                propsProperty("Model", "STRING", "Optional model override (e.g. 'gemini-3.8-pro', 'gemini-3.8-flash').")
+                                propsProperty("ExecutionMode", "STRING", "Execution mode: 'auto', 'plan', 'accept-edits'. Default 'auto'.")
+                                propsProperty("RunAsTask", "BOOLEAN", "Whether to run asynchronously in background. Default true.")
+                            }
+                            add("properties", itemProps)
+                            val req = JsonArray().apply {
+                                add("TypeName")
+                                add("Role")
+                                add("Prompt")
+                            }
+                            add("required", req)
+                        }
+                        add("items", itemObj)
+                    }
+                    add("Subagents", subagentsArray)
+                }
+                add("properties", props)
+                val req = JsonArray().apply { add("Subagents") }
+                add("required", req)
+            }
+            add("parameters", params)
+        })
+
+        // 9. manage_subagents (Antigravity Subagent Lifecycle & Monitoring)
+        funcs.add(JsonObject().apply {
+            addProperty("name", "manage_subagents")
+            addProperty("description", "Lifecycle monitoring, status querying, and termination of child or sibling subagents.")
+            val params = JsonObject().apply {
+                addProperty("type", "OBJECT")
+                val props = JsonObject().apply {
+                    propsProperty("Action", "STRING", "Action to perform: 'list' (direct subagents), 'list_peers' (sibling subagents), 'kill' (terminate specified), 'kill_all', or 'status'.")
+                    val idsArray = JsonObject().apply {
+                        addProperty("type", "ARRAY")
+                        val strItem = JsonObject().apply { addProperty("type", "STRING") }
+                        add("items", strItem)
+                        addProperty("description", "Subagent conversation IDs or task IDs to target.")
+                    }
+                    add("ConversationIds", idsArray)
+                }
+                add("properties", props)
+                val req = JsonArray().apply { add("Action") }
+                add("required", req)
+            }
+            add("parameters", params)
+        })
+
+        // 10. define_subagent (Antigravity Dynamic Custom Subagent Archetype Definition)
+        funcs.add(JsonObject().apply {
+            addProperty("name", "define_subagent")
+            addProperty("description", "Dynamically define and register a new custom subagent archetype for the session.")
+            val params = JsonObject().apply {
+                addProperty("type", "OBJECT")
+                val props = JsonObject().apply {
+                    propsProperty("name", "STRING", "Unique identifier name for the subagent archetype.")
+                    propsProperty("description", "STRING", "Human-readable description of what this subagent does and when to use it.")
+                    propsProperty("system_prompt", "STRING", "System prompt instructions for this custom archetype.")
+                    val tgArray = JsonObject().apply {
+                        addProperty("type", "ARRAY")
+                        val strItem = JsonObject().apply { addProperty("type", "STRING") }
+                        add("items", strItem)
+                        addProperty("description", "Allowed tool groups (e.g. ['read', 'shell', 'write']).")
+                    }
+                    add("toolGroups", tgArray)
+                }
+                add("properties", props)
+                val req = JsonArray().apply {
+                    add("name")
+                    add("description")
+                    add("system_prompt")
+                }
+                add("required", req)
+            }
+            add("parameters", params)
+        })
+
+        // 11. send_message (Antigravity Inter-Agent Message Delivery & Wakeup)
+        funcs.add(JsonObject().apply {
+            addProperty("name", "send_message")
+            addProperty("description", "Send a coordination message to another agent or broadcast to all children ('@children').")
+            val params = JsonObject().apply {
+                addProperty("type", "OBJECT")
+                val props = JsonObject().apply {
+                    propsProperty("Recipient", "STRING", "Conversation ID of target agent, or '@children' to broadcast.")
+                    propsProperty("Message", "STRING", "Content of the message.")
+                }
+                add("properties", props)
+                val req = JsonArray().apply {
+                    add("Recipient")
+                    add("Message")
+                }
+                add("required", req)
+            }
+            add("parameters", params)
+        })
+
+        // 12. schedule (Antigravity Background Timers & Cron Scheduling)
+        funcs.add(JsonObject().apply {
+            addProperty("name", "schedule")
+            addProperty("description", "Schedule a one-shot timer or recurring cron job that sends notifications in the background.")
+            val params = JsonObject().apply {
+                addProperty("type", "OBJECT")
+                val props = JsonObject().apply {
+                    propsProperty("Prompt", "STRING", "Message sent to you as a high-priority notification when the timer fires or the cron triggers.")
+                    propsProperty("DurationSeconds", "INTEGER", "Seconds to wait for a one-shot timer. Mutually exclusive with CronExpression.")
+                    propsProperty("CronExpression", "STRING", "Standard 5-field cron expression for a recurring schedule (e.g. '*/5 * * * *'). Mutually exclusive with DurationSeconds.")
+                    propsProperty("TimerCondition", "STRING", "Timer only: 'never' (default), 'any', or a sender ID.")
+                    propsProperty("MaxIterations", "INTEGER", "Cron only: Maximum number of triggers before the schedule stops.")
+                    propsProperty("IsDaemon", "BOOLEAN", "Cron only: Set true for independent standing job.")
+                    propsProperty("ExactTiming", "BOOLEAN", "Cron only: Set true for exact wall-clock timing.")
+                }
+                add("properties", props)
+                val req = JsonArray().apply { add("Prompt") }
+                add("required", req)
+            }
+            add("parameters", params)
+        })
+
+        // 13. read_transcript (Inspect subagent execution and conversation transcripts)
+        funcs.add(JsonObject().apply {
+            addProperty("name", "read_transcript")
+            addProperty("description", "Read full execution transcript, tool calls, logs, and outputs for a specific subagent or conversation. Use this whenever asked what a subagent is doing, what steps it performed, or to view conversation history. DO NOT decompile the APK or search internal /data/data folders to read transcripts.")
+            val params = JsonObject().apply {
+                addProperty("type", "OBJECT")
+                val props = JsonObject().apply {
+                    propsProperty("conversationId", "STRING", "The conversationId or taskId of the subagent or session.")
+                    propsProperty("maxLines", "INTEGER", "Maximum number of recent transcript lines to return (default 100).")
+                    propsProperty("toolSummary", "STRING", "Brief 2-5 word noun phrase describing the transcript read action.")
+                }
+                add("properties", props)
+                val req = JsonArray().apply { add("conversationId") }
+                add("required", req)
+            }
+            add("parameters", params)
+        })
+
         // Dynamic MCP Tools from McpClientManager
         try {
             val mcpTools = mcpClientManager.listAllTools()
-            val registered = mutableSetOf("run_command", "read_file", "write_file", "list_dir", "generate_image", "ask_question", "set_workspace")
+            val registered = mutableSetOf(
+                "run_command", "read_file", "write_file", "list_dir", "generate_image", "ask_question", "set_workspace",
+                "invoke_subagent", "manage_subagents", "define_subagent", "send_message", "schedule", "read_transcript"
+            )
             for (tool in mcpTools) {
                 if (!registered.contains(tool.name)) {
                     funcs.add(dev.borich.agydroid.mcp.McpToolConverter.toCloudCodeToolDeclaration(tool))
@@ -694,7 +875,8 @@ You have native tool execution capabilities on the device:
         name: String,
         argsJson: String,
         defaultWorkspace: String,
-        executionMode: ExecutionMode = ExecutionMode.AUTO
+        executionMode: ExecutionMode = ExecutionMode.AUTO,
+        conversationId: String = ""
     ): String = withContext(Dispatchers.IO) {
         if (executionMode == ExecutionMode.PLAN && !isToolAllowedInPlanMode(name, argsJson)) {
             Log.w(TAG, "Tool execution blocked in PLAN mode: $name")
@@ -876,11 +1058,253 @@ You have native tool execution capabilities on the device:
                     }
                 }
 
+                "invoke_subagent" -> {
+                    val manager = subagentManager ?: return@withContext "Error: Subagent manager not initialized"
+                    try {
+                        manager.invokeSubagent(conversationId, argsJson)
+                    } catch (e: Exception) {
+                        "Error in invoke_subagent: ${e.message}"
+                    }
+                }
+
+                "manage_subagents" -> {
+                    val manager = subagentManager ?: return@withContext "Error: Subagent manager not initialized"
+                    val action = args.get("Action")?.asString
+                        ?: args.get("action")?.asString
+                        ?: return@withContext "Error: Missing 'action' argument"
+                    val idsList = mutableListOf<String>()
+                    val convIdsElem = args.get("ConversationIds") ?: args.get("conversationIds")
+                    if (convIdsElem != null && convIdsElem.isJsonArray) {
+                        for (item in convIdsElem.asJsonArray) {
+                            idsList.add(item.asString)
+                        }
+                    }
+                    try {
+                        manager.manageSubagents(conversationId, action, idsList)
+                    } catch (e: Exception) {
+                        "Error in manage_subagents: ${e.message}"
+                    }
+                }
+
+                "define_subagent" -> {
+                    val manager = subagentManager ?: return@withContext "Error: Subagent manager not initialized"
+                    val subName = args.get("name")?.asString
+                        ?: args.get("Name")?.asString
+                        ?: return@withContext "Error: Missing 'name' argument"
+                    val description = args.get("description")?.asString
+                        ?: args.get("Description")?.asString
+                        ?: return@withContext "Error: Missing 'description' argument"
+                    val prompt = args.get("system_prompt")?.asString
+                        ?: args.get("prompt")?.asString
+                        ?: args.get("Prompt")?.asString
+                        ?: args.get("SystemPrompt")?.asString
+                        ?: return@withContext "Error: Missing 'prompt' argument"
+
+                    val toolGroupsList = mutableListOf<String>()
+                    val tgElem = args.get("toolGroups")
+                        ?: args.get("ToolGroups")
+                        ?: args.get("tool_groups")
+                    if (tgElem != null && tgElem.isJsonArray) {
+                        for (item in tgElem.asJsonArray) {
+                            toolGroupsList.add(item.asString)
+                        }
+                    }
+
+                    val enableWrite = args.get("enable_write_tools")?.asBoolean
+                        ?: args.get("EnableWriteTools")?.asBoolean
+                        ?: false
+                    val enableSubagent = args.get("enable_subagent_tools")?.asBoolean
+                        ?: args.get("EnableSubagentTools")?.asBoolean
+                        ?: false
+                    val enableMcp = args.get("enable_mcp_tools")?.asBoolean
+                        ?: args.get("EnableMcpTools")?.asBoolean
+                        ?: false
+
+                    try {
+                        manager.defineSubagent(
+                            name = subName,
+                            description = description,
+                            prompt = prompt,
+                            toolGroups = toolGroupsList,
+                            enableWriteTools = enableWrite,
+                            enableSubagentTools = enableSubagent,
+                            enableMcpTools = enableMcp
+                        )
+                    } catch (e: Exception) {
+                        "Error in define_subagent: ${e.message}"
+                    }
+                }
+
+                "send_message" -> {
+                    val manager = subagentManager ?: return@withContext "Error: Subagent manager not initialized"
+                    val recipient = args.get("Recipient")?.asString
+                        ?: args.get("recipient")?.asString
+                        ?: return@withContext "Error: Missing 'recipient' argument"
+                    val message = args.get("Message")?.asString
+                        ?: args.get("message")?.asString
+                        ?: return@withContext "Error: Missing 'message' argument"
+                    try {
+                        val result = manager.sendMessage(conversationId, recipient, message)
+                        scheduleManager?.onMessageReceived(conversationId)
+                        result
+                    } catch (e: Exception) {
+                        "Error in send_message: ${e.message}"
+                    }
+                }
+
+                "schedule" -> {
+                    val manager = scheduleManager ?: return@withContext "Error: Schedule manager not initialized"
+                    val prompt = args.get("Prompt")?.asString
+                        ?: args.get("prompt")?.asString
+                        ?: return@withContext "Error: Missing 'Prompt' argument"
+                    val durationSec = args.get("DurationSeconds")?.asLong
+                        ?: args.get("durationSeconds")?.asLong
+                        ?: args.get("duration_seconds")?.asLong
+                    val cronExpr = args.get("CronExpression")?.asString
+                        ?: args.get("cronExpression")?.asString
+                        ?: args.get("cron_expression")?.asString
+                    val timerCond = args.get("TimerCondition")?.asString
+                        ?: args.get("timerCondition")?.asString
+                        ?: args.get("timer_condition")?.asString
+                    val maxIter = args.get("MaxIterations")?.asInt
+                        ?: args.get("maxIterations")?.asInt
+                        ?: args.get("max_iterations")?.asInt
+                    val isDaemon = args.get("IsDaemon")?.asBoolean
+                        ?: args.get("isDaemon")?.asBoolean
+                        ?: args.get("is_daemon")?.asBoolean
+                        ?: false
+                    val exactTiming = args.get("ExactTiming")?.asBoolean
+                        ?: args.get("exactTiming")?.asBoolean
+                        ?: args.get("exact_timing")?.asBoolean
+                        ?: false
+
+                    try {
+                        manager.schedule(
+                            conversationId = conversationId,
+                            args = dev.borich.agydroid.daemon.scheduler.ScheduleArgs(
+                                prompt = prompt,
+                                durationSeconds = durationSec,
+                                cronExpression = cronExpr,
+                                timerCondition = timerCond,
+                                maxIterations = maxIter,
+                                isDaemon = isDaemon,
+                                exactTiming = exactTiming
+                            )
+                        )
+                    } catch (e: Exception) {
+                        "Error in schedule: ${e.message}"
+                    }
+                }
+
+                "read_transcript" -> {
+                    val targetId = args.get("conversationId")?.asString
+                        ?: args.get("ConversationId")?.asString
+                        ?: args.get("id")?.asString
+                        ?: args.get("taskId")?.asString
+                        ?: ""
+                    val maxLines = args.get("maxLines")?.asInt ?: 100
+
+                    val targetTask = subagentManager?.getTask(targetId)
+                        ?: subagentManager?.tasksFlow?.value?.firstOrNull { it.conversationId == targetId || it.id == targetId }
+
+                    val convId = targetTask?.conversationId ?: targetId
+                    val diskTranscript = try {
+                        val candidates = listOfNotNull(
+                            File("/sdcard/.gemini/antigravity/brain/$convId/transcript.jsonl"),
+                            File("/sdcard/.gemini/antigravity/brain/$targetId/transcript.jsonl"),
+                            AgyApplication.instance?.filesDir?.let { File(it, "brain/$convId/transcript.jsonl") },
+                            AgyApplication.instance?.filesDir?.let { File(it, "brain/$targetId/transcript.jsonl") }
+                        )
+                        val f = candidates.firstOrNull { it.exists() && it.canRead() }
+                        if (f != null) f.readLines().takeLast(maxLines).joinToString("\n") else null
+                    } catch (_: Exception) { null }
+
+                    val history = conversationHistories[convId] ?: conversationHistories[targetId]
+
+                    val sb = StringBuilder()
+                    if (targetTask != null) {
+                        sb.append("=== Subagent Task: ${targetTask.id} (${targetTask.typeName}) ===\n")
+                        sb.append("Role: ${targetTask.role}\n")
+                        sb.append("Status: ${targetTask.status} (running=${targetTask.isRunning})\n")
+                        sb.append("Prompt: ${targetTask.prompt}\n")
+                        sb.append("Model: ${targetTask.model ?: "inherit"}\n")
+                        sb.append("Logs (${targetTask.logs.size}):\n")
+                        targetTask.logs.takeLast(maxLines).forEach { sb.append("  - $it\n") }
+                    }
+                    if (!diskTranscript.isNullOrBlank()) {
+                        sb.append("\n=== Transcript File ===\n$diskTranscript\n")
+                    } else if (history != null && history.isNotEmpty()) {
+                        sb.append("\n=== Conversation Turns (${history.size}) ===\n")
+                        synchronized(history) {
+                            history.takeLast(maxLines).forEach { turn ->
+                                val role = turn.get("role")?.asString ?: "unknown"
+                                val text = turn.getAsJsonArray("parts")?.joinToString(" ") { p ->
+                                    p.asJsonObject.get("text")?.asString ?: ""
+                                } ?: ""
+                                sb.append("[$role]: ${text.take(200)}\n")
+                            }
+                        }
+                    }
+                    if (sb.isEmpty()) {
+                        "No transcript or task found for '$targetId'. Active subagents: " +
+                            (subagentManager?.tasksFlow?.value?.joinToString(", ") { "${it.id} (${it.typeName})" } ?: "none")
+                    } else {
+                        sb.toString()
+                    }
+                }
+
                 else -> "Unknown tool '$name'"
             }
         } catch (e: Exception) {
             Log.e(TAG, "Tool execution exception: $name", e)
             "Error executing $name: ${e.message}"
+        }
+    }
+
+    /**
+     * Injects a reactive wakeup event into conversation history.
+     */
+    fun injectWakeupEvent(event: dev.borich.agydroid.daemon.subagents.WakeupEvent) {
+        when (event) {
+            is dev.borich.agydroid.daemon.subagents.WakeupEvent.SubagentFinished -> {
+                val conv = conversationHistories.getOrPut(event.parentConversationId) {
+                    java.util.Collections.synchronizedList(mutableListOf())
+                }
+                val notif = "[Notification] Subagent '${event.typeName}' (task: ${event.taskId}) finished with status: ${event.status}.\n\nReport:\n${event.report}"
+                conv.add(JsonObject().apply {
+                    addProperty("role", "user")
+                    val parts = JsonArray().apply {
+                        add(JsonObject().apply { addProperty("text", notif) })
+                    }
+                    add("parts", parts)
+                })
+            }
+            is dev.borich.agydroid.daemon.subagents.WakeupEvent.MessageReceived -> {
+                val conv = conversationHistories.getOrPut(event.recipientConversationId) {
+                    java.util.Collections.synchronizedList(mutableListOf())
+                }
+                val notif = "[Message from ${event.senderConversationId}]: ${event.message}"
+                conv.add(JsonObject().apply {
+                    addProperty("role", "user")
+                    val parts = JsonArray().apply {
+                        add(JsonObject().apply { addProperty("text", notif) })
+                    }
+                    add("parts", parts)
+                })
+            }
+            is dev.borich.agydroid.daemon.subagents.WakeupEvent.ScheduleTrigger -> {
+                val conv = conversationHistories.getOrPut(event.conversationId) {
+                    java.util.Collections.synchronizedList(mutableListOf())
+                }
+                val notif = "[Schedule Trigger ${event.taskId}]: ${event.notification}"
+                conv.add(JsonObject().apply {
+                    addProperty("role", "user")
+                    val parts = JsonArray().apply {
+                        add(JsonObject().apply { addProperty("text", notif) })
+                    }
+                    add("parts", parts)
+                })
+            }
         }
     }
 
@@ -902,7 +1326,10 @@ You have native tool execution capabilities on the device:
         var currentEffectiveWorkspace = workspace
 
         // 1. Emit init event
-        val allToolsList = mutableListOf("run_command", "read_file", "write_file", "list_dir", "generate_image", "ask_question", "set_workspace")
+        val allToolsList = mutableListOf(
+            "run_command", "read_file", "write_file", "list_dir", "generate_image", "ask_question", "set_workspace",
+            "invoke_subagent", "manage_subagents", "define_subagent", "send_message", "schedule", "read_transcript"
+        )
         try {
             allToolsList.addAll(mcpClientManager.listAllTools().map { it.name })
         } catch (_: Exception) {}
@@ -928,6 +1355,7 @@ You have native tool execution capabilities on the device:
             addProperty("role", "user")
             add("parts", buildUserMessageParts(prompt, attachments))
         })
+        appendTranscriptLine(effectiveConvId, """{"step": 0, "role": "user", "prompt": ${gson.toJson(prompt)}}""")
 
         val toolDefs = getToolDefinitions()
         var turnCount = 0
@@ -1146,12 +1574,12 @@ You have native tool execution capabilities on the device:
 
                         val isApproved = approvalGate.awaitApproval(callId, tc.name, tc.argsJson)
                         if (isApproved) {
-                            executeTool(tc.name, tc.argsJson, currentEffectiveWorkspace, executionMode)
+                            executeTool(tc.name, tc.argsJson, currentEffectiveWorkspace, executionMode, effectiveConvId)
                         } else {
                             USER_REJECTED_MESSAGE
                         }
                     } else {
-                        executeTool(tc.name, tc.argsJson, currentEffectiveWorkspace, executionMode)
+                        executeTool(tc.name, tc.argsJson, currentEffectiveWorkspace, executionMode, effectiveConvId)
                     }
 
                     if (tc.name == "set_workspace" && !output.startsWith("Error")) {
@@ -1188,6 +1616,8 @@ You have native tool execution capabilities on the device:
                             )
                         )
                     )
+
+                    appendTranscriptLine(effectiveConvId, """{"step": $stepIndex, "tool": "${tc.name}", "output": ${gson.toJson(output.take(500))}}""")
 
                     // Format tool output for next turn
                     val fnResp = JsonObject().apply {
@@ -1231,6 +1661,7 @@ You have native tool execution capabilities on the device:
                         )
                     )
                 )
+                appendTranscriptLine(effectiveConvId, """{"step": $stepIndex, "role": "model", "response": ${gson.toJson(totalResponseText)}}""")
                 break
             }
         }

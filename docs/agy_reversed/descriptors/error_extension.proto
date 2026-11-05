@@ -1,0 +1,6 @@
+syntax = "proto2";
+
+package google.rpc;
+
+import "google/rpc/status.proto";
+import "net/proto2/bridge/proto/message_set.proto";

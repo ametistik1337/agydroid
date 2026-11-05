@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package exa.browser_pb;
+
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+enum BrowserOutcomeStatus {
+  BROWSER_OUTCOME_STATUS_UNSPECIFIED = 0;
+  BROWSER_OUTCOME_STATUS_COMPLETED = 1;
+  BROWSER_OUTCOME_STATUS_BLOCKED = 2;
+  BROWSER_OUTCOME_STATUS_REFUSED = 3;
+}
+
+enum BrowserOutcomeReason {
+  BROWSER_OUTCOME_REASON_UNSPECIFIED = 0;
+  BROWSER_OUTCOME_REASON_TASK_COMPLETED = 1;
+  BROWSER_OUTCOME_REASON_AUTH_REQUIRED = 2;
+  BROWSER_OUTCOME_REASON_BOT_CHECK_HIT = 3;
+  BROWSER_OUTCOME_REASON_ORIGIN_PERMISSION_REQUIRED = 4;
+  BROWSER_OUTCOME_REASON_SITE_BROKEN_OR_UNATTAINABLE = 5;
+  BROWSER_OUTCOME_REASON_SUSPICIOUS_OR_PHISHING_PAGE = 6;
+  BROWSER_OUTCOME_REASON_POLICY_REFUSAL_ENGAGEMENT_ABUSE = 7;
+  BROWSER_OUTCOME_REASON_POLICY_REFUSAL_COMPLIANCE_TRAINING = 8;
+  BROWSER_OUTCOME_REASON_POLICY_REFUSAL_UNSAFE_CONTENT = 9;
+  BROWSER_OUTCOME_REASON_NEEDS_USER_CHOICE = 10;
+}
+
+enum BlockerChallengeKind {
+  BLOCKER_CHALLENGE_KIND_UNSPECIFIED = 0;
+  BLOCKER_CHALLENGE_KIND_CAPTCHA = 1;
+  BLOCKER_CHALLENGE_KIND_CLOUDFLARE_TURNSTILE = 2;
+  BLOCKER_CHALLENGE_KIND_LOGIN_FORM = 3;
+  BLOCKER_CHALLENGE_KIND_SSO_OR_2FA = 4;
+  BLOCKER_CHALLENGE_KIND_HTTP_5XX = 5;
+  BLOCKER_CHALLENGE_KIND_MISSING_RESOURCE = 6;
+  BLOCKER_CHALLENGE_KIND_ORIGIN_GATE = 7;
+  BLOCKER_CHALLENGE_KIND_PHISHING_SUSPECTED = 8;
+}
+
+message BrowserOutcomeTemplateParams {
+  string origin = 1;
+  exa.browser_pb.BlockerChallengeKind challenge_kind = 2;
+  optional int32 http_status = 3;
+  optional int32 completed_items = 4;
+  optional int32 requested_items = 5;
+  optional int32 verified_items = 6;
+  optional bool completion_verified = 7;
+}
+
+message BrowserOutcomeReport {
+  exa.browser_pb.BrowserOutcomeStatus status = 1;
+  exa.browser_pb.BrowserOutcomeReason reason = 2;
+  exa.browser_pb.BrowserOutcomeTemplateParams template_params = 3;
+  string completion_summary = 4;
+  repeated string evidence_artifact_uris = 5;
+}

@@ -7,6 +7,8 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import dev.borich.agydroid.model.ModelOption
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -269,112 +271,320 @@ class AgyCloudCodeClient(
             .post(bodyStr.toRequestBody("application/json".toMediaType()))
             .build()
 
+        val call = httpClient.newCall(req)
         try {
-            val response = httpClient.newCall(req).execute()
-            if (!response.isSuccessful) {
-                val errBody = response.body?.string() ?: ""
-                emit(SseEvent.Error("Cloud Code API HTTP ${response.code}: $errBody"))
-                return@flow
-            }
+            val response = call.execute()
+            response.use { resp ->
+                if (!resp.isSuccessful) {
+                    val errBody = resp.body?.string() ?: ""
+                    emit(SseEvent.Error("Cloud Code API HTTP ${resp.code}: $errBody"))
+                    return@flow
+                }
 
-            val source = response.body?.byteStream() ?: run {
-                emit(SseEvent.Error("Empty response stream from Cloud Code API"))
-                return@flow
-            }
+                val source = resp.body?.byteStream() ?: run {
+                    emit(SseEvent.Error("Empty response stream from Cloud Code API"))
+                    return@flow
+                }
 
-            val reader = BufferedReader(InputStreamReader(source))
-            var line: String?
-            var lastPromptTokens = 0L
-            var lastCandidateTokens = 0L
-            var lastTotalTokens = 0L
-            while (reader.readLine().also { line = it } != null) {
-                val l = line?.trim() ?: continue
-                if (l.isEmpty() || !l.startsWith("data: ")) continue
+                val reader = BufferedReader(InputStreamReader(source))
+                var line: String?
+                var lastPromptTokens = 0L
+                var lastCandidateTokens = 0L
+                var lastTotalTokens = 0L
+                while (reader.readLine().also { line = it } != null) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    val l = line?.trim() ?: continue
+                    if (l.isEmpty() || !l.startsWith("data: ")) continue
 
-                val jsonStr = l.substring(6).trim()
-                if (jsonStr == "[DONE]") break
+                    val jsonStr = l.substring(6).trim()
+                    if (jsonStr == "[DONE]") break
 
-                try {
-                    val root = JsonParser.parseString(jsonStr).asJsonObject
-                    val respObj = root.getAsJsonObject("response") ?: continue
+                    try {
+                        val root = JsonParser.parseString(jsonStr).asJsonObject
+                        val respObj = root.getAsJsonObject("response") ?: continue
 
-                    // Continuous token accounting from usageMetadata (Milestone 4 / F14)
-                    val usage = respObj.getAsJsonObject("usageMetadata")
-                    if (usage != null) {
-                        val pTok = usage.get("promptTokenCount")?.asLong ?: 0L
-                        val cTok = usage.get("candidatesTokenCount")?.asLong ?: 0L
-                        val tTok = usage.get("totalTokenCount")?.asLong ?: (pTok + cTok)
-                        lastPromptTokens = pTok
-                        lastCandidateTokens = cTok
-                        lastTotalTokens = tTok
-                        emit(SseEvent.UsageUpdate(pTok, cTok, tTok))
-                    }
+                        // Continuous token accounting from usageMetadata (Milestone 4 / F14)
+                        val usage = respObj.getAsJsonObject("usageMetadata")
+                        if (usage != null) {
+                            val pTok = usage.get("promptTokenCount")?.asLong ?: 0L
+                            val cTok = usage.get("candidatesTokenCount")?.asLong ?: 0L
+                            val tTok = usage.get("totalTokenCount")?.asLong ?: (pTok + cTok)
+                            lastPromptTokens = pTok
+                            lastCandidateTokens = cTok
+                            lastTotalTokens = tTok
+                            emit(SseEvent.UsageUpdate(pTok, cTok, tTok))
+                        }
 
-                    val candidates = respObj.getAsJsonArray("candidates")
-                    if (candidates != null && candidates.size() > 0) {
-                        val candidate = candidates[0].asJsonObject
-                        val finishReason = candidate.get("finishReason")?.asString
-                        val content = candidate.getAsJsonObject("content")
-                        if (content != null) {
-                            val parts = content.getAsJsonArray("parts")
-                            if (parts != null) {
-                                for (p in parts) {
-                                    val partObj = p.asJsonObject
-                                    // 1. Text delta
-                                    if (partObj.has("text")) {
-                                        val t = partObj.get("text").asString
-                                        if (!t.isNullOrEmpty()) {
-                                            emit(SseEvent.TextDelta(t))
+                        val candidates = respObj.getAsJsonArray("candidates")
+                        if (candidates != null && candidates.size() > 0) {
+                            val candidate = candidates[0].asJsonObject
+                            val finishReason = candidate.get("finishReason")?.asString
+                            val content = candidate.getAsJsonObject("content")
+                            if (content != null) {
+                                val parts = content.getAsJsonArray("parts")
+                                if (parts != null) {
+                                    for (p in parts) {
+                                        val partObj = p.asJsonObject
+                                        // 1. Text delta
+                                        if (partObj.has("text")) {
+                                            val t = partObj.get("text").asString
+                                            if (!t.isNullOrEmpty()) {
+                                                emit(SseEvent.TextDelta(t))
+                                            }
                                         }
-                                    }
-                                    // 2. Thought delta (Extended thinking / Chain of Thought)
-                                    if (partObj.has("thought")) {
-                                        val th = partObj.get("thought").asString
-                                        if (!th.isNullOrEmpty()) {
-                                            emit(SseEvent.ThoughtDelta(th))
+                                        // 2. Thought delta (Extended thinking / Chain of Thought)
+                                        if (partObj.has("thought")) {
+                                            val th = partObj.get("thought").asString
+                                            if (!th.isNullOrEmpty()) {
+                                                emit(SseEvent.ThoughtDelta(th))
+                                            }
                                         }
-                                    }
-                                    // 3. Tool call / Function call
-                                    if (partObj.has("functionCall")) {
-                                        val fc = partObj.getAsJsonObject("functionCall")
-                                        val fnName = fc.get("name")?.asString ?: ""
-                                        val fnId = fc.get("id")?.asString ?: "call_${System.currentTimeMillis()}"
-                                        val args = fc.get("args")
-                                        val argsJson = if (args != null) gson.toJson(args) else "{}"
-                                        val thoughtSig = partObj.get("thoughtSignature")?.asString
-                                        emit(
-                                            SseEvent.ToolCall(
-                                                id = fnId,
-                                                name = fnName,
-                                                argsJson = argsJson,
-                                                thoughtSignature = thoughtSig
+                                        // 3. Tool call / Function call
+                                        if (partObj.has("functionCall")) {
+                                            val fc = partObj.getAsJsonObject("functionCall")
+                                            val fnName = fc.get("name")?.asString ?: ""
+                                            val fnId = fc.get("id")?.asString ?: "call_${System.currentTimeMillis()}"
+                                            val args = fc.get("args")
+                                            val argsJson = if (args != null) gson.toJson(args) else "{}"
+                                            val thoughtSig = partObj.get("thoughtSignature")?.asString
+                                            emit(
+                                                SseEvent.ToolCall(
+                                                    id = fnId,
+                                                    name = fnName,
+                                                    argsJson = argsJson,
+                                                    thoughtSignature = thoughtSig
+                                                )
                                             )
-                                        )
-                                    }
-                                    // 4. Inline image data (Gemini native image generation / gemini-3.1-flash-image)
-                                    if (partObj.has("inlineData")) {
-                                        val inline = partObj.getAsJsonObject("inlineData")
-                                        val mime = inline.get("mimeType")?.asString ?: "image/jpeg"
-                                        val b64 = inline.get("data")?.asString ?: ""
-                                        if (b64.isNotEmpty()) {
-                                            emit(SseEvent.ImageDelta(mime, b64))
+                                        }
+                                        // 4. Inline image data (Gemini native image generation / gemini-3.1-flash-image)
+                                        if (partObj.has("inlineData")) {
+                                            val inline = partObj.getAsJsonObject("inlineData")
+                                            val mime = inline.get("mimeType")?.asString ?: "image/jpeg"
+                                            val b64 = inline.get("data")?.asString ?: ""
+                                            if (b64.isNotEmpty()) {
+                                                emit(SseEvent.ImageDelta(mime, b64))
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
 
-                        if (!finishReason.isNullOrBlank()) {
-                            emit(SseEvent.Finished(finishReason, lastPromptTokens, lastCandidateTokens, lastTotalTokens))
+                            if (!finishReason.isNullOrBlank()) {
+                                emit(SseEvent.Finished(finishReason, lastPromptTokens, lastCandidateTokens, lastTotalTokens))
+                            }
                         }
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        Log.w(TAG, "Error parsing SSE chunk: ${e.message}")
                     }
-                } catch (e: Exception) {
-                    Log.w(TAG, "Error parsing SSE chunk: ${e.message}")
                 }
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Log.e(TAG, "SSE streaming exception", e)
             emit(SseEvent.Error("Connection error: ${e.message}"))
+        }
+    }.flowOn(Dispatchers.IO)
+
+    /**
+     * Потоковый запрос к Google Cloud Code с поддержкой протокола Continuation (streamGenerateContentWithContinuationFromCCPA).
+     * При получении finishReason == "MAX_TOKENS" и continuationToken автоматически запрашивает следующий сегмент ответа.
+     */
+    fun streamGenerateContentWithContinuation(
+        model: String,
+        contents: List<JsonObject>,
+        tools: JsonArray? = null,
+        systemInstruction: String? = null,
+        project: String = DEFAULT_PROJECT,
+        maxContinuationAttempts: Int = 10
+    ): Flow<SseEvent> = flow {
+        var currentToken: String? = null
+        var legIndex = 0
+        var totalPromptTokens = 0L
+        var totalCandidateTokens = 0L
+        var shouldContinue = true
+
+        while (shouldContinue && legIndex < maxContinuationAttempts) {
+            legIndex++
+            var nextContinuationToken: String? = null
+            var legFinishReason: String? = null
+
+            val innerRequest = JsonObject().apply {
+                val contentsArray = JsonArray()
+                contents.forEach { contentsArray.add(it) }
+                add("contents", contentsArray)
+
+                if (!systemInstruction.isNullOrBlank()) {
+                    val sysObj = JsonObject().apply {
+                        val parts = JsonArray()
+                        parts.add(JsonObject().apply { addProperty("text", systemInstruction) })
+                        add("parts", parts)
+                    }
+                    add("systemInstruction", sysObj)
+                }
+
+                if (tools != null && tools.size() > 0) {
+                    add("tools", tools)
+                }
+
+                if (!currentToken.isNullOrBlank()) {
+                    addProperty("continuationToken", currentToken)
+                }
+            }
+
+            val topPayload = JsonObject().apply {
+                addProperty("project", project)
+                addProperty("model", model)
+                add("request", innerRequest)
+            }
+
+            val authToken = getValidAccessToken()
+            if (authToken.isNullOrBlank()) {
+                emit(SseEvent.Error("No valid Google OAuth token found. Please add or select an account."))
+                return@flow
+            }
+
+            val bodyStr = gson.toJson(topPayload)
+            val req = Request.Builder()
+                .url(STREAM_URL)
+                .addHeader("Authorization", "Bearer $authToken")
+                .addHeader("Content-Type", "application/json")
+                .addHeader("User-Agent", USER_AGENT)
+                .post(bodyStr.toRequestBody("application/json".toMediaType()))
+                .build()
+
+            var legPromptTokens = 0L
+            var legCandidateTokens = 0L
+            var legTotalTokens = 0L
+
+            val call = httpClient.newCall(req)
+            val callSucceeded = try {
+                val response = call.execute()
+                response.use { resp ->
+                    if (!resp.isSuccessful) {
+                        val errBody = resp.body?.string() ?: ""
+                        emit(SseEvent.Error("Cloud Code API HTTP ${resp.code}: $errBody"))
+                        return@flow
+                    }
+
+                    val source = resp.body?.byteStream() ?: run {
+                        emit(SseEvent.Error("Empty response stream from Cloud Code API"))
+                        return@flow
+                    }
+
+                    val reader = BufferedReader(InputStreamReader(source))
+                    var line: String?
+                    while (reader.readLine().also { line = it } != null) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        val l = line?.trim() ?: continue
+                        if (l.isEmpty() || !l.startsWith("data: ")) continue
+                        val jsonStr = l.substring(6).trim()
+                        if (jsonStr == "[DONE]") break
+
+                        try {
+                            val root = JsonParser.parseString(jsonStr).asJsonObject
+                            val respObj = root.getAsJsonObject("response") ?: continue
+
+                            val usage = respObj.getAsJsonObject("usageMetadata")
+                            if (usage != null) {
+                                val pTok = usage.get("promptTokenCount")?.asLong ?: 0L
+                                val cTok = usage.get("candidatesTokenCount")?.asLong ?: 0L
+                                val tTok = usage.get("totalTokenCount")?.asLong ?: (pTok + cTok)
+                                legPromptTokens = pTok
+                                legCandidateTokens = cTok
+                                legTotalTokens = tTok
+                                emit(SseEvent.UsageUpdate(totalPromptTokens + pTok, totalCandidateTokens + cTok, totalPromptTokens + totalCandidateTokens + tTok))
+                            }
+
+                            val candidates = respObj.getAsJsonArray("candidates")
+                            if (candidates != null && candidates.size() > 0) {
+                                val candidate = candidates[0].asJsonObject
+                                val cTok = candidate.get("continuationToken")?.asString
+                                    ?: candidate.get("continuation_token")?.asString
+                                if (!cTok.isNullOrBlank()) {
+                                    nextContinuationToken = cTok
+                                }
+
+                                val finishReason = candidate.get("finishReason")?.asString
+                                if (!finishReason.isNullOrBlank()) {
+                                    legFinishReason = finishReason
+                                }
+
+                                val content = candidate.getAsJsonObject("content")
+                                if (content != null) {
+                                    val parts = content.getAsJsonArray("parts")
+                                    if (parts != null) {
+                                        for (p in parts) {
+                                            val partObj = p.asJsonObject
+                                            if (partObj.has("text")) {
+                                                val t = partObj.get("text").asString
+                                                if (!t.isNullOrEmpty()) {
+                                                    emit(SseEvent.TextDelta(t))
+                                                }
+                                            }
+                                            if (partObj.has("thought")) {
+                                                val th = partObj.get("thought").asString
+                                                if (!th.isNullOrEmpty()) {
+                                                    emit(SseEvent.ThoughtDelta(th))
+                                                }
+                                            }
+                                            if (partObj.has("functionCall")) {
+                                                val fc = partObj.getAsJsonObject("functionCall")
+                                                val fnName = fc.get("name")?.asString ?: ""
+                                                val fnId = fc.get("id")?.asString ?: "call_${System.currentTimeMillis()}"
+                                                val args = fc.get("args")
+                                                val argsJson = if (args != null) gson.toJson(args) else "{}"
+                                                val thoughtSig = partObj.get("thoughtSignature")?.asString
+                                                emit(
+                                                    SseEvent.ToolCall(
+                                                        id = fnId,
+                                                        name = fnName,
+                                                        argsJson = argsJson,
+                                                        thoughtSignature = thoughtSig
+                                                    )
+                                                )
+                                            }
+                                            if (partObj.has("inlineData")) {
+                                                val inline = partObj.getAsJsonObject("inlineData")
+                                                val mime = inline.get("mimeType")?.asString ?: "image/jpeg"
+                                                val b64 = inline.get("data")?.asString ?: ""
+                                                if (b64.isNotEmpty()) {
+                                                    emit(SseEvent.ImageDelta(mime, b64))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (pe: Exception) {
+                            if (pe is kotlinx.coroutines.CancellationException) throw pe
+                            Log.w(TAG, "Error parsing continuation SSE event: ${pe.message}")
+                        }
+                    }
+                    true
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                emit(SseEvent.Error("Network error during continuation leg $legIndex: ${e.message}"))
+                false
+            }
+
+            if (!callSucceeded) {
+                return@flow
+            }
+
+            totalPromptTokens += legPromptTokens
+            totalCandidateTokens += legCandidateTokens
+
+            if (legFinishReason == "MAX_TOKENS" && !nextContinuationToken.isNullOrBlank()) {
+                currentToken = nextContinuationToken
+                shouldContinue = true
+                Log.i(TAG, "CloudCode Continuation: Leg $legIndex reached MAX_TOKENS. Opening leg ${legIndex + 1}")
+            } else {
+                shouldContinue = false
+                val finalFinish = legFinishReason ?: "STOP"
+                emit(SseEvent.Finished(finalFinish, totalPromptTokens, totalCandidateTokens, totalPromptTokens + totalCandidateTokens))
+            }
         }
     }.flowOn(Dispatchers.IO)
 

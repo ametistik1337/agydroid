@@ -1,0 +1,12 @@
+syntax = "proto2";
+
+package logs.proto.wireless.performance.mobile;
+
+import "logs/proto/wireless/performance/mobile/cui_metric.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message CuiMetadata {
+  optional int32 cui_id = 1;
+  optional logs.proto.wireless.performance.mobile.CuiMetric.Status status = 2;
+  optional logs.proto.wireless.performance.mobile.CuiMetric.IncompleteReason incomplete_reason = 3;
+}

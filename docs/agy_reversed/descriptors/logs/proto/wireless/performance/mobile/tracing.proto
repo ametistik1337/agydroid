@@ -1,0 +1,137 @@
+syntax = "proto2";
+
+package logs.proto.wireless.performance.mobile;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+import "java/com/google/apps/jspb/jspb.proto";
+import "logs/proto/wireless/performance/mobile/annotations.proto";
+import "logs/proto/wireless/performance/mobile/cui_metadata.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message Fixed128 {
+  optional fixed64 high = 1;
+  optional fixed64 low = 2;
+}
+
+message Trace {
+  message Sampling {
+    oneof sampling_type {
+      float process_sampling_probability = 1;
+      float trace_sampling_probability = 2;
+    }
+  }
+
+  message ExternalTraceReference {
+    message EntityIdMapping {
+      optional uint64 from_entity_id = 1;
+      optional uint64 to_entity_id = 2;
+    }
+
+    enum ExternalTraceType {
+      EXTERNAL_TRACE_TYPE_UNSPECIFIED = 0;
+      PRIMES = 1;
+      DAPPER = 2;
+    }
+
+    optional logs.proto.wireless.performance.mobile.Trace.ExternalTraceReference.ExternalTraceType type = 1;
+    repeated logs.proto.wireless.performance.mobile.Trace.ExternalTraceReference.EntityIdMapping entity_id_mappings = 4;
+    optional float sampling_probability = 5;
+    oneof external_trace_id {
+      fixed64 id = 2;
+      logs.proto.wireless.performance.mobile.Fixed128 id_128 = 3;
+    }
+  }
+
+  message TracingOverheadMetrics {
+    optional google.protobuf.Duration capture_trace_context_avg = 1;
+    optional google.protobuf.Duration capture_trace_context_max = 2;
+    optional int64 capture_trace_context_count = 3;
+    optional google.protobuf.Duration install_trace_context_avg = 4;
+    optional google.protobuf.Duration install_trace_context_max = 5;
+    optional int64 install_trace_context_count = 6;
+    optional google.protobuf.Duration add_slice_begin_avg = 7;
+    optional google.protobuf.Duration add_slice_begin_max = 8;
+    optional google.protobuf.Duration add_slice_end_avg = 9;
+    optional google.protobuf.Duration add_slice_end_max = 10;
+    optional google.protobuf.Duration add_mark_avg = 11;
+    optional google.protobuf.Duration add_mark_max = 12;
+  }
+
+  message TraceFailure {
+    optional google.protobuf.Duration timed_out_after = 1;
+  }
+
+  message GlobalTraceMetadata {
+    repeated logs.proto.wireless.performance.mobile.CuiMetadata cui_metadata = 1;
+  }
+
+  optional fixed64 id = 1;
+  optional string name = 2;
+  optional logs.proto.wireless.performance.mobile.Trace.Sampling sampling = 10;
+  repeated logs.proto.wireless.performance.mobile.Trace.ExternalTraceReference external_trace_references = 8;
+  optional logs.proto.wireless.performance.mobile.Trace.TracingOverheadMetrics tracing_overhead_metrics = 9;
+  optional google.protobuf.Timestamp start_time = 4;
+  optional google.protobuf.Duration duration = 11;
+  optional int32 num_dropped_entities = 5;
+  optional logs.proto.wireless.performance.mobile.Trace.TraceFailure trace_failure = 6;
+  repeated logs.proto.wireless.performance.mobile.TraceEdge edges = 7;
+  optional logs.proto.wireless.performance.mobile.CallSite root_call_site = 12;
+  repeated string call_site_class_names = 13;
+  repeated string call_site_method_names = 14;
+  optional logs.proto.wireless.performance.mobile.Trace.GlobalTraceMetadata trace_metadata = 15;
+}
+
+message TraceEdge {
+  message TraceEntityDetails {
+    optional string name = 1;
+    optional uint64 parent_id = 2;
+    repeated uint64 follows_from_ids = 3;
+    repeated uint64 flow_ids = 4;
+    optional logs.proto.wireless.performance.mobile.CallSite call_site = 5;
+  }
+
+  message SliceBegin {
+    enum ExecutorType {
+      UNKNOWN = 0;
+      MAIN = 1;
+      SERIAL = 2;
+      CONCURRENT = 3;
+    }
+
+    optional logs.proto.wireless.performance.mobile.TraceEdge.TraceEntityDetails entity_details = 1;
+    optional uint64 thread_id = 2;
+    optional string thread_name = 5;
+    optional string executor_name = 6;
+    optional logs.proto.wireless.performance.mobile.TraceEdge.SliceBegin.ExecutorType executor_type = 7;
+    optional uint64 executor_id = 8;
+    optional google.protobuf.Duration total_cpu_time = 3;
+    optional google.protobuf.Duration user_cpu_time = 4;
+    optional bool interval = 9;
+  }
+
+  message SliceEnd {
+    optional google.protobuf.Duration total_cpu_time = 3;
+    optional google.protobuf.Duration user_cpu_time = 4;
+  }
+
+  message Mark {
+    optional logs.proto.wireless.performance.mobile.TraceEdge.TraceEntityDetails entity_details = 1;
+  }
+
+  optional uint64 id = 1;
+  optional google.protobuf.Duration trace_start_offset = 2;
+  oneof type {
+    logs.proto.wireless.performance.mobile.TraceEdge.SliceBegin slice_begin = 3;
+    logs.proto.wireless.performance.mobile.TraceEdge.SliceEnd slice_end = 4;
+    logs.proto.wireless.performance.mobile.TraceEdge.Mark mark = 5;
+  }
+}
+
+message CallSite {
+  optional string class_name = 1;
+  optional string method_name = 2;
+  optional int32 line_number = 3;
+  optional int32 class_name_index = 4;
+  optional int32 method_name_index = 5;
+}

@@ -1,0 +1,47 @@
+syntax = "proto2";
+
+package logs.proto.wireless.performance.mobile;
+
+import "google/protobuf/duration.proto";
+import "java/com/google/apps/jspb/jspb.proto";
+import "java/com/google/apps/jspb/jspb_generate_object_format.proto";
+import "privacy/pattributes/annotations/proto_field.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message CuiMetric {
+  message Operation {
+    optional int32 functional_requirement_id = 1;
+    optional google.protobuf.Duration start_offset = 2;
+    optional google.protobuf.Duration duration = 3;
+    optional logs.proto.wireless.performance.mobile.CuiMetric.Status status = 4;
+  }
+
+  enum Status {
+    UNKNOWN = 0;
+    SUCCESS = 1;
+    FAILURE = 2;
+    CANCELED = 3;
+    TIMEOUT = 4;
+    INTERRUPTED = 5;
+    INCOMPLETE = 6;
+  }
+
+  enum IncompleteReason {
+    UNKNOWN_INCOMPLETE_REASON = 0;
+    DUPLICATE_START = 1;
+    UNPROPAGATED_TRACE = 2;
+    MISMATCHED_CUI = 3;
+    DUPLICATE_END = 4;
+    NO_TRACE_AT_START = 5;
+    NO_TRACE_AT_END = 8;
+    NO_ACTIVE_CUI = 6;
+    NO_END = 7;
+  }
+
+  optional int32 cui_id = 1;
+  optional google.protobuf.Duration duration = 2;
+  optional fixed64 trace_id = 3;
+  optional logs.proto.wireless.performance.mobile.CuiMetric.Status status = 4;
+  optional logs.proto.wireless.performance.mobile.CuiMetric.IncompleteReason incomplete_reason = 5;
+  repeated logs.proto.wireless.performance.mobile.CuiMetric.Operation operation = 6;
+}

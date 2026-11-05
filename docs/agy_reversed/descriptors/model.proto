@@ -1,0 +1,20 @@
+syntax = "editions";
+
+package devtools.ai.autocomplete;
+
+message Model {
+  message Table {
+    bytes packed_ids = 6;
+    bytes packed_blocks = 7;
+    repeated uint64 raw_counts = 4;
+    bytes bucketed_counts = 8;
+    repeated double bucket_levels = 9;
+    repeated uint64 eos_counts = 5;
+    bytes eos_bucketed_counts = 10;
+    repeated double eos_bucket_levels = 11;
+  }
+
+  repeated string vocab = 2;
+  repeated devtools.ai.autocomplete.Model.Table entries = 1;
+  string name = 3;
+}

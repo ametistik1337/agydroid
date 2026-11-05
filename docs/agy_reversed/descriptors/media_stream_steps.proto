@@ -1,0 +1,16 @@
+syntax = "editions";
+
+package genai;
+
+import "learning/genai/api/parsing/genai_json_annotations.proto";
+
+message MediaStreamAppend {
+  oneof event_type {
+    genai.AudioStreamAppend audio = 2;
+  }
+}
+
+message AudioStreamAppend {
+  bytes data = 1;
+  string stream_id = 2;
+}

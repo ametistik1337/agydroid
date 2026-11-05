@@ -1,0 +1,193 @@
+syntax = "proto3";
+
+package privacy.data_governance.attributes.classification;
+
+import "google/api/inclusion.proto";
+import "net/proto2/proto/descriptor.proto";
+
+enum Source {
+  SOURCE_UNDEFINED = 0;
+  SOURCE_OTHER = 1;
+  SOURCE_GOOGLE = 2;
+  SOURCE_OTHER_BETS = 8;
+  SOURCE_GENERATED_TEST = 3;
+  SOURCE_USER = 4;
+  SOURCE_END_USER = 5;
+  SOURCE_CUSTOMER = 6;
+  SOURCE_CUSTOMER_OF_CUSTOMER = 10;
+  SOURCE_ENTERPRISE_CUSTOMER = 11;
+  SOURCE_PUBLIC = 7;
+  SOURCE_THIRD_PARTY = 9;
+  SOURCE_BUSINESS_USER = 12;
+}
+
+enum SemanticContext {
+  CONTEXT_UNDEFINED = 0;
+  CONTEXT_OTHER = 1;
+  CONTEXT_METADATA = 2;
+  CONTEXT_CONTENT = 3;
+  CONTEXT_CORE_CONTENT = 4;
+  CONTEXT_SECURITY_CONFIGURATION = 7;
+  CONTEXT_CONFIGURATION = 5;
+  CONTEXT_ATTRIBUTE = 6;
+}
+
+enum Confidentiality {
+  CONFIDENTIALITY_UNDEFINED = 0;
+  CONFIDENTIALITY_PUBLIC = 1;
+  CONFIDENTIALITY_CONFIDENTIAL = 2;
+  CONFIDENTIALITY_NEED_TO_KNOW = 3;
+}
+
+enum DatasetTag {
+  UNKNOWN_DATASET = 0;
+  OTHER_DATASET = 1;
+  HULK = 2;
+  OOLONG = 3;
+  PHOTOS_BACKEND_DATA = 4;
+  PHOTOS_BACKEND_GMAIL_DATA = 5;
+  PHOTOS_BACKEND_BENCHMARKS_DATA = 6;
+  GMAIL_DATA = 7;
+  LOCAL_REVIEWS = 8;
+  DATASET_FOOTPRINTS_ASSISTANT_DATA = 9;
+  DATASET_FOOTPRINTS_CHROME_DATA = 10;
+  DATASET_FOOTPRINTS_LENS_DATA = 11;
+  DATASET_FOOTPRINTS_PHOTOS_DATA = 12;
+  DATASET_FOOTPRINTS_SPEECH_DATA = 13;
+  DATASET_ASSISTANT_DATA = 14;
+  DATASET_PAYMENTS_DATA = 15;
+  DATASET_ML_WORKFLOW_DATA = 16;
+}
+
+enum Identifiability {
+  IDENTIFIABILITY_UNDEFINED = 0;
+  IDENTIFIABILITY_IDENTIFIABLE = 1;
+  IDENTIFIABILITY_PSEUDONYMOUS = 2;
+  IDENTIFIABILITY_ANONYMOUS = 3;
+  IDENTIFIABILITY_TWO_PHASE_AGGREGATED = 4;
+  IDENTIFIABILITY_INHERENTLY_NON_IDENTIFIABLE = 5;
+}
+
+enum Pseudonymization {
+  PSEUDONYMIZATION_UNDEFINED = 0;
+  PSEUDONYMIZATION_PER_USER_UNAGGREGATED_PSEUDO_IDENTIFIED = 1;
+  PSEUDONYMIZATION_PER_USER_UNAGGREGATED_DEIDENTIFIED = 2;
+  PSEUDONYMIZATION_PER_USER_AGGREGATED_PSEUDO_IDENTIFIED = 3;
+  PSEUDONYMIZATION_PER_USER_AGGREGATED_DEIDENTIFIED = 4;
+  PSEUDONYMIZATION_MULTI_USER_AGGREGATED_WITH_ID_LISTS = 5;
+  PSEUDONYMIZATION_MULTI_USER_AGGREGATED_WITH_ID_COUNTS = 6;
+  PSEUDONYMIZATION_MULTI_USER_AGGREGATED_NO_IDS = 7;
+  PSEUDONYMIZATION_PER_USER_NONSTANDARD = 8;
+  PSEUDONYMIZATION_MULTI_USER_NONSTANDARD = 9;
+}
+
+message Category {
+  message GeoLocation {
+    enum LocationType {
+      LOCATION_UNDEFINED = 0;
+      USER_LOCATION = 1;
+      USER_DIRECT_LOCATION = 2;
+      USER_INDIRECT_LOCATION = 3;
+      USER_CONTEXTUAL_LOCATION = 4;
+      NOT_A_USER_LOCATION = 5;
+      USER_PLACE_OF_INTEREST = 7;
+      USER_HOME_LOCATION = 8;
+      USER_WORK_LOCATION = 9;
+      LOCATION_OTHER = 6;
+    }
+
+    enum Coarse {
+      COARSE_UNDEFINED = 0;
+      NOT_COARSE = 1;
+      COARSE_AT_1_PLUS_1_LEVEL = 2;
+      COARSE_AT_3_PLUS_1_LEVEL = 3;
+      COARSE_AT_COUNTRY_LEVEL = 4;
+      COARSE_OTHER = 5;
+    }
+
+    enum Traces {
+      TRACES_UNDEFINED = 0;
+      CONTAIN_MULTIPLE_LOCATIONS = 1;
+      ONLY_SINGLE_LOCATION = 2;
+      TRACES_OTHER = 3;
+    }
+
+    privacy.data_governance.attributes.classification.Category.GeoLocation.LocationType location_type = 1;
+    privacy.data_governance.attributes.classification.Category.GeoLocation.Coarse coarse = 2;
+    privacy.data_governance.attributes.classification.Category.GeoLocation.Traces traces = 3;
+  }
+
+  message TeensCategory {
+    privacy.data_governance.attributes.classification.Category.HasCategory teens_data = 1;
+  }
+
+  message ChildrenCategory {
+    privacy.data_governance.attributes.classification.Category.HasCategory children_data = 1;
+    privacy.data_governance.attributes.classification.Category.HasCategory unicorns_data = 2;
+    privacy.data_governance.attributes.classification.Category.HasCategory griffins_data = 3;
+    privacy.data_governance.attributes.classification.Category.HasCategory edu_children_data = 4;
+  }
+
+  message MinorData {
+    privacy.data_governance.attributes.classification.Category.TeensCategory teens_category = 1;
+    privacy.data_governance.attributes.classification.Category.ChildrenCategory children_category = 2;
+  }
+
+  message ManagedCategory {
+    privacy.data_governance.attributes.classification.Category.HasCategory non_edu_managed = 1;
+    privacy.data_governance.attributes.classification.Category.HasCategory edu = 2;
+  }
+
+  message UserClass {
+    privacy.data_governance.attributes.classification.Category.ManagedCategory managed = 1;
+    privacy.data_governance.attributes.classification.Category.HasCategory any_managed_account = 2;
+  }
+
+  enum HasCategory {
+    UNDEFINED = 0;
+    YES = 1;
+    NO = 2;
+  }
+
+  enum ConsumerHealthAndFitness {
+    CONSUMER_HEALTH_AND_FITNESS_TYPE_UNDEFINED = 0;
+    CHF_PROTECTED_HEALTH_INFORMATION = 1;
+    CHF_NON_PROTECTED_HEALTH_INFORMATION = 2;
+    CHF_ENTERPRISE = 3;
+    CHF_RESEARCH = 4;
+    CHF_ACHF = 5;
+    CHF_ACHF_MBD_HFALD = 6;
+    CHF_ACHF_NON_MBD_HFALD = 7;
+  }
+
+  enum PublicUserData {
+    PUBLIC_USER_DATA_UNDEFINED = 0;
+    NOT_PUBLIC_USER_DATA = 1;
+    PUBLIC_USER_DATA = 2;
+    SEPARATED_PUBLIC_USER_DATA = 3;
+  }
+
+  enum ChildrenDataLifecycleType {
+    CHILDREN_DATA_LIFECYCLE_TYPE_UNDEFINED = 0;
+    CHILDREN_DATA_LIFECYCLE_TYPE_USER_AGE_BASED = 1;
+    CHILDREN_DATA_LIFECYCLE_TYPE_DATA_CREATION_TIME_BASED = 2;
+  }
+
+  privacy.data_governance.attributes.classification.Category.HasCategory location = 1;
+  privacy.data_governance.attributes.classification.Category.HasCategory financial = 2;
+  privacy.data_governance.attributes.classification.Category.HasCategory payment_instrument = 3;
+  privacy.data_governance.attributes.classification.Category.HasCategory health = 4;
+  privacy.data_governance.attributes.classification.Category.HasCategory hipaa = 5;
+  privacy.data_governance.attributes.classification.Category.HasCategory employee = 7;
+  privacy.data_governance.attributes.classification.Category.GeoLocation geo_location = 8;
+  privacy.data_governance.attributes.classification.Category.HasCategory children_data = 9;
+  privacy.data_governance.attributes.classification.Category.HasCategory children_product = 10;
+  privacy.data_governance.attributes.classification.Category.HasCategory audio_data = 11;
+  privacy.data_governance.attributes.classification.Category.HasCategory has_xfood = 12;
+  privacy.data_governance.attributes.classification.Category.ConsumerHealthAndFitness consumer_health_and_fitness = 13;
+  repeated privacy.data_governance.attributes.classification.Category.PublicUserData public_user_data = 14;
+  privacy.data_governance.attributes.classification.Category.MinorData minors_data = 15;
+  privacy.data_governance.attributes.classification.Category.UserClass user_class = 16;
+  privacy.data_governance.attributes.classification.Category.HasCategory smart_home = 17;
+  optional privacy.data_governance.attributes.classification.Category.ChildrenDataLifecycleType children_data_lifecycle_type = 18;
+}

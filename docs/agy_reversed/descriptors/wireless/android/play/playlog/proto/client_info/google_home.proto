@@ -1,0 +1,45 @@
+syntax = "proto2";
+
+package wireless_android_play_playlog;
+
+import "assistant/api/core_types/device_type.proto";
+import "assistant/api/core_types/surface.proto";
+import "google/api/inclusion.proto";
+import "java/com/google/apps/jspb/jspb_generate_object_format.proto";
+import "logs/proto/logs_annotations/logs_annotations.proto";
+import "nest/platform/mesh/platform/proto/platform_information_no_lite_runtime.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message GoogleHomeClientInfo {
+  enum BackendType {
+    BACKEND_TYPE_UNKNOWN = 0;
+    BACKEND_TYPE_PRODUCTION = 1;
+    BACKEND_TYPE_ENG = 2;
+    BACKEND_TYPE_TEAMFOOD = 3;
+    BACKEND_TYPE_DOGFOOD = 4;
+  }
+
+  optional string device_id = 9;
+  optional string device_model = 1;
+  optional string app_version = 2;
+  optional string acp_version = 16;
+  optional string opal_version = 18;
+  optional string fuchsia_version = 22;
+  optional string virtual_release_channel = 17;
+  optional string manufacturer = 3;
+  optional string product_name = 4;
+  optional string factory_country = 5;
+  optional string build_type = 6;
+  optional string system_build = 7;
+  optional wireless_android_play_playlog.GoogleHomeClientInfo.BackendType backend_type = 8;
+  optional string locale = 11;
+  optional bool on_device_assistant_enabled = 12;
+  optional assistant.api.core_types.SurfaceType.Type surface_type = 13;
+  optional smart_home_mesh.platform.OsType os_type = 14;
+  optional bool opted_in_metrics_logging = 15;
+  optional assistant.api.core_types.Surface.Type ontological_surface_type = 19;
+  optional string device_product_name = 20;
+  optional smart_home_mesh.platform.OsType os_type_replicated = 21;
+  optional int32 matter_vid = 23;
+  optional int32 matter_pid = 24;
+}

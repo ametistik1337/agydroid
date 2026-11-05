@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package google.rpc.context;
+
+import "google/api/visibility.proto";
+import "google/protobuf/timestamp.proto";
+
+message VisibilityContext {
+  repeated string labels = 1;
+  google.protobuf.Timestamp read_time = 2;
+}

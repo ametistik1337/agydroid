@@ -263,17 +263,22 @@ fun MainScreen(viewModel: ChatViewModel) {
 
     LaunchedEffect(uiState.messages.size) {
         if (uiState.messages.isNotEmpty() && uiState.targetScrollMessageId == null) {
-            listState.animateScrollToItem(uiState.messages.size - 1)
+            val total = listState.layoutInfo.totalItemsCount
+            if (total > 0) {
+                listState.scrollToItem(total - 1, Int.MAX_VALUE)
+            }
         }
     }
 
     val lastContentLength = uiState.messages.lastOrNull()?.content?.length ?: 0
     LaunchedEffect(lastContentLength) {
         if (uiState.isStreaming && uiState.messages.isNotEmpty() && uiState.targetScrollMessageId == null) {
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             val total = listState.layoutInfo.totalItemsCount
-            if (lastVisible >= total - 2) {
-                listState.animateScrollToItem(uiState.messages.size - 1)
+            if (total > 0) {
+                val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                if (lastVisible >= total - 2) {
+                    listState.scrollToItem(total - 1, Int.MAX_VALUE)
+                }
             }
         }
     }
@@ -705,13 +710,18 @@ fun MainScreen(viewModel: ChatViewModel) {
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             containerColor = colors.bg,
             topBar = {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(colors.bg)
                 ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                     IconButton(onClick = {
                         keyboardController?.hide()
                         focusManager.clearFocus()
@@ -800,12 +810,14 @@ fun MainScreen(viewModel: ChatViewModel) {
                             modifier = Modifier.size(16.dp)
                         )
                     }
+                    }
                 }
             }
-        ) { _ ->
+        ) { innerPadding ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(top = innerPadding.calculateTopPadding())
                     .windowInsetsPadding(
                         WindowInsets.navigationBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom)
                     )
@@ -985,39 +997,52 @@ fun MainScreen(viewModel: ChatViewModel) {
                     }
                 }
 
-                // Bottom bar with Buffer attachment and Model selector
-                PromptInputBar(
-                    selectedModel = uiState.selectedModel,
-                    selectedEffort = uiState.selectedEffort,
-                    isStreaming = uiState.isStreaming,
-                    pendingAttachments = uiState.pendingAttachments,
-                    inputText = promptInputText,
-                    inputHistory = uiState.inputHistory,
-                    sessionId = uiState.currentSessionId ?: "",
-                    onInputTextChange = { promptInputText = it },
-                    onFilesClick = { filePickerLauncher.launch(arrayOf("*/*")) },
-                    onGalleryClick = {
-                        galleryPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-                        )
-                    },
-                    onCameraClick = { showCameraScreen = true },
-                    onEnterPathClick = { showPathInputDialog = true },
-                    onRemoveAttachment = { item -> viewModel.removePendingAttachment(item) },
-                    onClickAttachment = { item -> viewModel.setPreviewBufferItem(item) },
-                    onSendMessage = { prompt, attachments ->
-                        promptInputText = ""
-                        viewModel.sendMessage(prompt, attachments)
-                    },
-                    onCancelStreaming = { viewModel.cancelActiveRun() },
-                    onOpenModelSheet = { showModelPicker = true },
-                    onSlashCommand = { cmd ->
-                        viewModel.executeSlashCommand(cmd)
-                    },
-                    focusRequester = focusRequester,
-                    modifier = Modifier.padding(12.dp)
+                // Active Subagent docked card + PromptInputBar (Excalidraw seamless tab design)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = 12.dp, top = 2.dp)
+                ) {
+                    dev.borich.agydroid.ui.components.ActiveSubagentDockCard(
+                        tasks = uiState.activeTasks,
+                        verbosity = settings.verbosity,
+                        onClick = { viewModel.showTasksModal() },
+                        onCancelTask = { taskId -> viewModel.cancelSubagent(taskId) }
+                    )
 
-                )
+                    PromptInputBar(
+                        selectedModel = uiState.selectedModel,
+                        selectedEffort = uiState.selectedEffort,
+                        isStreaming = uiState.isStreaming,
+                        pendingAttachments = uiState.pendingAttachments,
+                        inputText = promptInputText,
+                        inputHistory = uiState.inputHistory,
+                        sessionId = uiState.currentSessionId ?: "",
+                        onInputTextChange = { promptInputText = it },
+                        onFilesClick = { filePickerLauncher.launch(arrayOf("*/*")) },
+                        onGalleryClick = {
+                            galleryPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                            )
+                        },
+                        onCameraClick = { showCameraScreen = true },
+                        onEnterPathClick = { showPathInputDialog = true },
+                        onRemoveAttachment = { item -> viewModel.removePendingAttachment(item) },
+                        onClickAttachment = { item -> viewModel.setPreviewBufferItem(item) },
+                        onSendMessage = { prompt, attachments ->
+                            promptInputText = ""
+                            viewModel.sendMessage(prompt, attachments)
+                        },
+                        onCancelStreaming = { viewModel.cancelActiveRun() },
+                        onOpenModelSheet = { showModelPicker = true },
+                        onSlashCommand = { cmd ->
+                            viewModel.executeSlashCommand(cmd)
+                        },
+                        focusRequester = focusRequester,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
 
@@ -1682,7 +1707,8 @@ fun MainScreen(viewModel: ChatViewModel) {
                 tasks = uiState.activeTasks,
                 isAgentBusy = uiState.isStreaming,
                 onRefresh = { viewModel.refreshTasks() },
-                onDismiss = { viewModel.dismissTasksModal() }
+                onDismiss = { viewModel.dismissTasksModal() },
+                onCancelTask = { taskId -> viewModel.cancelSubagent(taskId) }
             )
         }
 

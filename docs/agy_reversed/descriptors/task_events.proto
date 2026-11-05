@@ -1,0 +1,192 @@
+syntax = "proto3";
+
+package google.cloud.aiplatform.v1beta1;
+
+import "google/api/field_behavior.proto";
+import "google/api/policy.proto";
+import "google/api/versioning.proto";
+import "google/api/visibility.proto";
+import "google/cloud/aiplatform/common/proto_field_options.proto";
+import "google/cloud/aiplatform/v1beta1/task.proto";
+import "learning/genai/api/interactions/proto/interaction.proto";
+import "learning/genai/api/interactions/proto/media_stream_steps.proto";
+import "learning/genai/api/interactions/proto/sse_events.proto";
+import "learning/genai/api/interactions/proto/steps.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+enum InteractionMode {
+  INTERACTION_MODE_UNSPECIFIED = 0;
+  INTERACTION_MODE_LIVE = 1;
+}
+
+message TaskClientEventBatch {
+  string parent = 7;
+  repeated google.cloud.aiplatform.v1beta1.TaskClientEvent events = 3;
+  int64 ack_output_seq_num = 6;
+  oneof connect_request {
+    google.cloud.aiplatform.v1beta1.CreateTaskEvent create_task = 1;
+    google.cloud.aiplatform.v1beta1.SubscribeTaskEvent subscribe_task = 2;
+  }
+  oneof end_request {
+    google.cloud.aiplatform.v1beta1.CompleteTaskEvent complete_task = 4;
+    google.cloud.aiplatform.v1beta1.CancelTaskEvent cancel_task = 5;
+    google.cloud.aiplatform.v1beta1.SuspendTaskEvent suspend_task = 8;
+  }
+  oneof directives {
+    google.cloud.aiplatform.v1beta1.Goal add_goal = 9;
+    google.cloud.aiplatform.v1beta1.GoalDrop drop_goal = 10;
+    google.cloud.aiplatform.v1beta1.GoalUpdate update_goal = 11;
+    google.cloud.aiplatform.v1beta1.VerifierAddition add_verifier = 12;
+    google.cloud.aiplatform.v1beta1.VerifierRemoval remove_verifier = 13;
+    google.cloud.aiplatform.v1beta1.VerifierReview review_verifier = 14;
+  }
+}
+
+message CreateTaskEvent {
+  string parent = 1;
+  string unique_creation_token = 2;
+  google.cloud.aiplatform.v1beta1.Task task = 3;
+  string client_id = 4;
+  google.cloud.aiplatform.v1beta1.InteractionMode interaction_mode = 5;
+  google.cloud.aiplatform.v1beta1.UserContext user_context = 6;
+}
+
+message SubscribeTaskEvent {
+  string task = 1;
+  int64 next_step_seq_num = 2;
+  bool background = 3;
+  string client_id = 4;
+  string continuation_token = 5;
+  google.cloud.aiplatform.v1beta1.InteractionMode interaction_mode = 6;
+}
+
+message TaskClientEvent {
+  string event_id = 3;
+  string traceparent = 4;
+  google.cloud.aiplatform.v1beta1.UserContext user_context = 5;
+  int64 seq_num = 10;
+  int64 timestamp_micros = 11;
+  oneof event_type {
+    genai.Step input = 1;
+    genai.MediaStreamAppend media_chunk = 2;
+  }
+}
+
+message UserContext {
+  enum Channel {
+    CHANNEL_UNSPECIFIED = 0;
+    CHAT = 1;
+    EMAIL = 2;
+  }
+
+  string location = 2;
+  string time_zone = 3;
+  google.cloud.aiplatform.v1beta1.UserContext.Channel channel = 4;
+}
+
+message CompleteTaskEvent {
+}
+
+message CancelTaskEvent {
+}
+
+message SuspendTaskEvent {
+  google.cloud.aiplatform.v1beta1.Task.StatusDetail status_detail = 1;
+  optional bool operate_on_self = 2;
+}
+
+message GoalDrop {
+  string goal_id = 1;
+}
+
+message GoalUpdate {
+  string goal_id = 1;
+  string spec = 2;
+}
+
+message VerifierAddition {
+  string goal_id = 1;
+  google.cloud.aiplatform.v1beta1.Verifier verifier = 2;
+}
+
+message VerifierRemoval {
+  string goal_id = 1;
+  optional int32 verifier_index = 2;
+}
+
+message VerifierReview {
+  string goal_id = 1;
+  optional int32 verifier_index = 2;
+  bool approved = 3;
+  string reason = 4;
+}
+
+message TaskServerEventBatch {
+  repeated google.cloud.aiplatform.v1beta1.TaskServerEvent events = 3;
+  int64 ack_input_seq_num = 5;
+  google.cloud.aiplatform.v1beta1.TaskYieldedEvent yielded = 6;
+  string assigned_agent_identity = 7;
+  google.cloud.aiplatform.v1beta1.PlaybackInterruptedEvent playback_interruption = 8;
+  oneof connect_reply {
+    google.cloud.aiplatform.v1beta1.TaskCreatedEvent task_created = 1;
+    google.cloud.aiplatform.v1beta1.TaskSubscribedEvent task_subscribed = 2;
+  }
+  oneof end_signal {
+    google.cloud.aiplatform.v1beta1.TaskCompletedEvent task_completed = 4;
+  }
+}
+
+message TaskCreatedEvent {
+  string task = 1;
+  string client_id = 2;
+}
+
+message TaskSubscribedEvent {
+  int64 next_step_seq_num = 1;
+  google.cloud.aiplatform.v1beta1.Task.Status status = 2;
+  string client_id = 3;
+}
+
+message TaskServerEvent {
+  string event_id = 7;
+  string trajectory_id = 8;
+  int64 seq_num = 10;
+  int64 timestamp_micros = 11;
+  string continuation_token = 12;
+  genai.Interaction.Usage step_usage = 13;
+  oneof event_type {
+    genai.Step step = 1;
+    google.cloud.aiplatform.v1beta1.TaskStatusEvent status_changed = 2;
+    genai.StepStart step_start = 3;
+    genai.StepDelta step_delta = 4;
+    genai.StepStop step_stop = 5;
+    google.cloud.aiplatform.v1beta1.TaskUpdateEvent task_update = 9;
+  }
+}
+
+message TaskStatusEvent {
+  google.cloud.aiplatform.v1beta1.Task.Status task_status = 1;
+  google.cloud.aiplatform.v1beta1.Task.StatusDetail status_detail = 2;
+}
+
+message TaskCompletedEvent {
+  google.cloud.aiplatform.v1beta1.TaskOutcome outcome = 1;
+}
+
+message TaskYieldedEvent {
+}
+
+message PlaybackInterruptedEvent {
+  int32 source_step_index = 1;
+}
+
+message TaskUpdateEvent {
+  message TaskUpdate {
+    oneof update {
+      string title = 1;
+      string summary = 2;
+    }
+  }
+
+  repeated google.cloud.aiplatform.v1beta1.TaskUpdateEvent.TaskUpdate updates = 1;
+}

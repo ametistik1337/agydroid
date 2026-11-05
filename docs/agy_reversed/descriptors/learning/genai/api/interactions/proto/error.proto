@@ -1,0 +1,12 @@
+syntax = "editions";
+
+package genai;
+
+message Error {
+  string code = 4;
+  string message = 2;
+}
+
+message ErrorWrapper {
+  genai.Error error = 1;
+}

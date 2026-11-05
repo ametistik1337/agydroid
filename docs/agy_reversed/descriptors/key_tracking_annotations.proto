@@ -1,0 +1,5 @@
+syntax = "editions";
+
+package keytracking;
+
+import "net/proto2/proto/descriptor.proto";

@@ -1,0 +1,5 @@
+syntax = "proto3";
+
+package exa.cortex_pb;
+
+import "net/proto2/proto/descriptor.proto";

@@ -1,0 +1,30 @@
+syntax = "proto2";
+
+package wireless_android_play_playlog;
+
+import "google/api/inclusion.proto";
+import "java/com/google/apps/jspb/jspb_generate_object_format.proto";
+import "logs/proto/logs_annotations/logs_annotations.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message VrClientInfo {
+  enum VrClientType {
+    UNKNOWN = 0;
+    ANDROID_CARDBOARD_SDK = 1;
+    IOS_CARDBOARD_SDK = 2;
+    ANDROID_UNITY_SDK = 3;
+    IOS_UNITY_SDK = 4;
+    WINDOWS = 5;
+  }
+
+  optional wireless_android_play_playlog.VrClientInfo.VrClientType vr_client_type = 1;
+  optional string sdk_version = 2;
+  optional string fingerprint = 3;
+  optional string gvr_version = 4;
+  optional string manufacturer = 5;
+  optional string model = 6;
+  optional string language = 7;
+  optional string country = 8;
+  optional string unity_version = 9;
+  optional string unity_sdk_version = 10;
+}

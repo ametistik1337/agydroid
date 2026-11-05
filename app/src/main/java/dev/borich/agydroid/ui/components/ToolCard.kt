@@ -401,16 +401,18 @@ object ToolFormatter {
 
     fun synthesizeTurnSummary(tools: List<ToolCallInfo>): String {
         if (tools.isEmpty()) return ""
-        val lastTool = tools.last()
-        val explicit = lastTool.effectiveToolSummary
+        val activeTool = tools.lastOrNull { it.status == ToolStatus.RUNNING || it.status == ToolStatus.AWAITING_APPROVAL }
+        val targetTool = activeTool ?: tools.last()
+
+        val explicit = targetTool.effectiveToolSummary
         if (!explicit.isNullOrBlank()) {
             return translateOrFormatSummary(explicit)
         }
-        val inferred = inferToolSummary(lastTool.name, lastTool.arguments)
+        val inferred = inferToolSummary(targetTool.name, targetTool.arguments)
         if (inferred.isNotBlank() && inferred !in setOf("Выполнение команды", "Команда")) {
             return inferred
         }
-        return getActionVerb(lastTool.name)
+        return getActionVerb(targetTool.name)
     }
 
     fun formatInvocation(tool: ToolCallInfo): String {

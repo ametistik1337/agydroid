@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package error;
+
+import "google/protobuf/any.proto";
+import "google/rpc/code.proto";
+
+message Error {
+  message Status {
+    int32 code = 1;
+    string message = 2;
+    google.rpc.Code status = 4;
+    repeated google.protobuf.Any details = 5;
+  }
+
+  error.Error.Status error = 1;
+}

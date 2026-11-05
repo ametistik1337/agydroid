@@ -1,0 +1,77 @@
+syntax = "proto3";
+
+package exa.config_pb;
+
+import "third_party/jetski/cortex_pb/cortex.proto";
+import "third_party/jetski/jetbox_state_pb/jetbox_state.proto";
+
+enum ConversationGroupSortMode {
+  CONVERSATION_GROUP_SORT_MODE_UNSPECIFIED = 0;
+  CONVERSATION_GROUP_SORT_MODE_CUSTOM = 1;
+  CONVERSATION_GROUP_SORT_MODE_LAST_UPDATED = 2;
+  CONVERSATION_GROUP_SORT_MODE_DATE_CREATED = 3;
+  CONVERSATION_GROUP_SORT_MODE_LAST_USER_PROMPT = 4;
+}
+
+message UserConfig {
+  message SidecarsEntry {
+    string key = 1;
+    exa.cortex_pb.SidecarUserConfig value = 2;
+  }
+
+  message PluginsEntry {
+    string key = 1;
+    exa.config_pb.PluginUserConfig value = 2;
+  }
+
+  message SkillsEntry {
+    string key = 1;
+    exa.config_pb.SkillUserConfig value = 2;
+  }
+
+  repeated exa.config_pb.UserConfig.SidecarsEntry sidecars = 1;
+  jetbox_state_pb.UserSettings user_settings = 2;
+  repeated exa.config_pb.UserConfig.PluginsEntry plugins = 3;
+  optional exa.config_pb.ConversationGroupRegistry conversation_groups = 4;
+  repeated exa.config_pb.UserConfig.SkillsEntry skills = 5;
+}
+
+message ConversationGroupRegistry {
+  message GroupsEntry {
+    string key = 1;
+    exa.config_pb.ConversationGroupConfig value = 2;
+  }
+
+  repeated exa.config_pb.ConversationGroupRegistry.GroupsEntry groups = 1;
+}
+
+message ConversationGroupConfig {
+  optional string name = 1;
+  optional int32 sort_order = 2;
+  optional exa.config_pb.ConversationGroupSortMode sort_mode = 3;
+  repeated string conversation_ids = 4;
+}
+
+message PluginUserConfig {
+  message McpEntry {
+    string key = 1;
+    exa.config_pb.PluginMcpUserConfig value = 2;
+  }
+
+  optional bool enabled = 1;
+  optional exa.cortex_pb.MarketplaceInstall installed_from = 2;
+  repeated exa.config_pb.PluginUserConfig.McpEntry mcp = 3;
+}
+
+message PluginMcpUserConfig {
+  message VariablesEntry {
+    string key = 1;
+    string value = 2;
+  }
+
+  repeated exa.config_pb.PluginMcpUserConfig.VariablesEntry variables = 1;
+}
+
+message SkillUserConfig {
+  optional exa.cortex_pb.MarketplaceInstall installed_from = 1;
+}

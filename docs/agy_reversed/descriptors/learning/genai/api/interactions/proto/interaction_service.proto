@@ -1,0 +1,12 @@
+syntax = "editions";
+
+package genai;
+
+import "learning/genai/api/interactions/proto/events.proto";
+import "learning/genai/api/interactions/proto/interaction.proto";
+
+service InteractionService {
+  rpc CreateInteractionBidiStream (stream genai.ClientEventBatch) returns (stream genai.ServerEventBatch);
+  rpc CreateInteractionStream (genai.CreateInteractionEvent) returns (stream genai.ServerEventBatch);
+  rpc CreateInteraction (genai.CreateInteractionEvent) returns (genai.Interaction);
+}

@@ -1,0 +1,15 @@
+syntax = "editions";
+
+package datapol.mapping;
+
+import "storage/datapol/annotations/mapping/sensitivity_levels.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message SemanticTypeSensitivity {
+  datapol.SemanticType semantic_type = 1;
+  datapol.mapping.Sensitivity sensitivity = 2;
+}
+
+message SemanticTypeSensitivityList {
+  repeated datapol.mapping.SemanticTypeSensitivity type_sensitivities = 1;
+}

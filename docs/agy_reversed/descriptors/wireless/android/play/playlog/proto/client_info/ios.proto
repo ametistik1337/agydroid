@@ -1,0 +1,27 @@
+syntax = "proto2";
+
+package wireless_android_play_playlog;
+
+import "google/api/inclusion.proto";
+import "google/protobuf/timestamp.proto";
+import "java/com/google/apps/jspb/jspb_generate_object_format.proto";
+import "logs/proto/logs_annotations/logs_annotations.proto";
+import "logs/proto/wireless/android/play/playlog/accessibility/ios_accessibility_state.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message IosClientInfo {
+  optional string client_id = 1;
+  optional string logging_id = 2;
+  optional string os_major_version = 3;
+  optional string os_full_version = 4;
+  optional string application_build = 5;
+  optional string application_version = 12;
+  optional string country = 6;
+  optional string model = 7;
+  optional string language_code = 8;
+  optional int64 application_build_cl = 9;
+  optional int32 clearcut_version = 10;
+  optional string application_bundle_id = 11;
+  optional wireless_android_play_playlog.accessibility.IosAccessibilityState accessibility_state = 13;
+  optional google.protobuf.Timestamp application_build_timestamp = 14;
+}

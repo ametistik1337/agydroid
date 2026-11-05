@@ -22,8 +22,22 @@ class AgyProcessManager(
     val accountManager: AgyAccountManager = AgyAccountManager(),
     val cloudClient: AgyCloudCodeClient = AgyCloudCodeClient(accountManager),
     val mcpClientManager: dev.borich.agydroid.mcp.McpClientManager = dev.borich.agydroid.mcp.McpClientManager(),
-    val agentEngine: NativeAgentEngine = NativeAgentEngine(cloudClient, null, mcpClientManager)
+    val agentEngine: NativeAgentEngine = NativeAgentEngine(cloudClient, null, mcpClientManager),
+    val subagentEventBus: dev.borich.agydroid.daemon.subagents.SubagentEventBus = dev.borich.agydroid.daemon.subagents.SubagentEventBus(),
+    val subagentManager: dev.borich.agydroid.daemon.subagents.SubagentManager = dev.borich.agydroid.daemon.subagents.DefaultSubagentManager(
+        eventBus = subagentEventBus,
+        runner = dev.borich.agydroid.daemon.subagents.SubagentTaskRunner(
+            eventBus = subagentEventBus,
+            executor = dev.borich.agydroid.daemon.subagents.DefaultNativeSubagentExecutor { agentEngine }
+        )
+    ),
+    val scheduleManager: dev.borich.agydroid.daemon.scheduler.ScheduleManager = dev.borich.agydroid.daemon.scheduler.DefaultScheduleManager()
 ) {
+
+    init {
+        agentEngine.subagentManager = subagentManager
+        agentEngine.scheduleManager = scheduleManager
+    }
 
     suspend fun initializeMcp(context: android.content.Context? = null) = withContext(Dispatchers.IO) {
         mcpClientManager.initializeFromConfig(context)

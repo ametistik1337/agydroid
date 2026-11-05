@@ -11,3 +11,7 @@ local.properties
 app/build/
 *.apk
 bin/*-patched
+
+.agents/
+__pycache__/
+*.pyc

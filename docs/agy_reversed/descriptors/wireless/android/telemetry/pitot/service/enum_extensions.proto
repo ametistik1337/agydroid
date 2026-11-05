@@ -1,0 +1,5 @@
+syntax = "editions";
+
+package android.telemetry.pitot;
+
+import "net/proto2/proto/descriptor.proto";

@@ -1,0 +1,6 @@
+syntax = "editions";
+
+package exa.cortex_pb;
+
+import "google/internal/cloud/code/v1internal/prediction_service.proto";
+import "third_party/jetski/cortex_pb/custom_extensions.proto";

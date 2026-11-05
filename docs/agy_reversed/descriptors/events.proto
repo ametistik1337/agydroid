@@ -1,0 +1,195 @@
+syntax = "editions";
+
+package genai;
+
+import "google/rpc/status.proto";
+import "learning/genai/api/interactions/proto/agents.proto";
+import "learning/genai/api/interactions/proto/content.proto";
+import "learning/genai/api/interactions/proto/elicitation.proto";
+import "learning/genai/api/interactions/proto/environment.proto";
+import "learning/genai/api/interactions/proto/hooks.proto";
+import "learning/genai/api/interactions/proto/interaction.proto";
+import "learning/genai/api/interactions/proto/media_stream_steps.proto";
+import "learning/genai/api/interactions/proto/models.proto";
+import "learning/genai/api/interactions/proto/remote_environment.proto";
+import "learning/genai/api/interactions/proto/response_format.proto";
+import "learning/genai/api/interactions/proto/sse_events.proto";
+import "learning/genai/api/interactions/proto/state_update.proto";
+import "learning/genai/api/interactions/proto/steps.proto";
+import "learning/genai/api/interactions/proto/tools.proto";
+import "learning/genai/api/interactions/proto/user_steps.proto";
+import "learning/genai/api/parsing/genai_json_annotations.proto";
+
+enum InputDeliveryMode {
+  INPUT_DELIVERY_MODE_UNSPECIFIED = 0;
+  QUEUE = 1;
+  IMMEDIATE = 2;
+  SILENT = 3;
+  BLOCKING = 4;
+}
+
+message ClientEventBatch {
+  repeated genai.ClientEvent events = 1;
+  int64 ack_output_seq_num = 2;
+  oneof connect_request {
+    genai.CreateInteractionEvent create_interaction = 7;
+    genai.ReconnectInteractionEvent reconnect_interaction = 8;
+  }
+  oneof end_request {
+    genai.CompleteInteractionEvent complete_interaction = 5;
+    genai.CancelInteractionEvent cancel_interaction = 6;
+    genai.DisconnectEvent disconnect = 9;
+  }
+}
+
+message ClientEvent {
+  int64 seq_num = 10;
+  int64 timestamp_micros = 11;
+  oneof event_type {
+    genai.Payload payload = 3;
+  }
+}
+
+message ServerEventBatch {
+  repeated genai.ServerEvent events = 1;
+  int64 ack_input_seq_num = 2;
+  oneof connect_reply {
+    genai.InteractionCreatedEvent interaction_created = 7;
+    genai.InteractionReconnectedEvent interaction_reconnected = 8;
+  }
+  oneof end_signal {
+    genai.InteractionCompletedEvent interaction_completed = 6;
+  }
+}
+
+message FunctionInvocation {
+  string call_id = 1;
+  string name = 2;
+  genai.Struct arguments = 3;
+}
+
+message FunctionResultEvent {
+  string call_id = 1;
+  string name = 2;
+  bool is_error = 3;
+  genai.Value result = 4;
+}
+
+message ElicitationResultEvent {
+  string elicitation_id = 1;
+  oneof result {
+    genai.ContentList user_input = 2;
+    genai.UserTimeout user_timeout = 3;
+    genai.ConfirmationResponse confirmation = 4;
+    genai.MultipleChoiceResponse multiple_choice = 5;
+  }
+}
+
+message SkillDeclaration {
+  string name = 1;
+  string description = 2;
+}
+
+message SlashCommandDeclaration {
+  string name = 1;
+  string description = 2;
+}
+
+message CapabilitiesUpdate {
+  repeated genai.SkillDeclaration available_skills = 1;
+  repeated genai.SkillDeclaration added_skills = 2;
+  repeated string removed_skill_names = 3;
+  repeated genai.SlashCommandDeclaration available_slash_commands = 4;
+}
+
+message ServerEvent {
+  int64 seq_num = 10;
+  int64 timestamp_micros = 11;
+  genai.Interaction.Usage usage = 12;
+  oneof event_type {
+    genai.Payload payload = 3;
+  }
+}
+
+message CreateInteractionEvent {
+  string interaction_id = 22;
+  string system_instruction = 5;
+  repeated genai.Content developer_instructions = 20;
+  genai.AppendedDeveloperInstructions appended_developer_instructions = 21;
+  string previous_interaction_id = 15;
+  repeated genai.Step inputs = 6;
+  repeated genai.Tool tools = 7;
+  repeated genai.ResponseModality response_modalities = 10;
+  repeated genai.ResponseFormat response_format = 12;
+  bool store = 50;
+  bool background = 51;
+  genai.ServiceTier service_tier = 13;
+  oneof config {
+    genai.ModelInteraction model_interaction = 3;
+    genai.AgentInteraction agent_interaction = 4;
+  }
+  oneof environment {
+    string env_id = 8;
+    genai.EnvironmentConfig remote_environment = 9;
+  }
+}
+
+message InteractionCreatedEvent {
+  string interaction_id = 1;
+  repeated genai.SkillDeclaration available_skills = 2;
+  repeated genai.SlashCommandDeclaration available_slash_commands = 3;
+}
+
+message ReconnectInteractionEvent {
+  string interaction_id = 1;
+  int64 next_output_seq_num = 2;
+  bool background = 3;
+}
+
+message InteractionReconnectedEvent {
+  int64 next_input_seq_num = 1;
+}
+
+message CompleteInteractionEvent {
+}
+
+message CancelInteractionEvent {
+}
+
+message DisconnectEvent {
+}
+
+message InteractionCompletedEvent {
+  google.rpc.Status status = 1;
+  string created = 2;
+  string updated = 3;
+}
+
+message Payload {
+  string sub_interaction_id = 6;
+  oneof event_type {
+    genai.StepStart step_start = 1;
+    genai.StepDelta step_delta = 2;
+    genai.StepStop step_stop = 3;
+    genai.MediaStreamAppend media_stream_append = 202;
+    genai.InputEvent input = 207;
+    genai.StateUpdate state_update = 13;
+    genai.Interaction.Usage usage_update = 30;
+    genai.FunctionInvocation function_invocation = 14;
+    genai.CallHookRequest call_hook_request = 15;
+    genai.FilesystemRequest filesystem_request = 31;
+    genai.CommandExecutionRequest command_execution_request = 32;
+    genai.CapabilitiesUpdate capabilities_update = 17;
+    genai.CallHookResponse call_hook_response = 16;
+    genai.FilesystemResponse filesystem_response = 33;
+    genai.CommandExecutionResponse command_execution_response = 34;
+    genai.FunctionResultEvent function_result = 18;
+    genai.ElicitationResultEvent elicitation_result = 19;
+  }
+}
+
+message InputEvent {
+  repeated genai.Content content = 1;
+  repeated genai.UserInputContent input_content = 6;
+  genai.InputDeliveryMode mode = 3;
+}

@@ -1,0 +1,55 @@
+syntax = "proto2";
+
+package wireless_android_play_playlog;
+
+import "google/api/inclusion.proto";
+import "java/com/google/apps/jspb/jspb_generate_object_format.proto";
+import "logs/proto/logs_annotations/logs_annotations.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message WindowsClientInfo {
+  message DriverInfo {
+    optional string manufacturer = 1;
+    optional string device_name = 2;
+    optional string driver_provider_name = 3;
+    optional string driver_version = 4;
+    optional string driver_date = 5;
+  }
+
+  message BluetoothInfo {
+    optional bool is_extended_advertising_supported = 1;
+    optional bool is_peripheral_role_supported = 2;
+    optional bool is_low_energy_supported = 3;
+    optional bool is_advertisement_offload_supported = 4;
+  }
+
+  enum DeviceType {
+    UNKNOWN_DEVICE_TYPE = 0;
+    PHONE = 1;
+    TABLET = 2;
+    LAPTOP = 3;
+  }
+
+  enum UsageType {
+    UNKNOWN_USAGE_TYPE = 0;
+    USAGE_TYPE_PHENOTYPE = 1;
+  }
+
+  optional wireless_android_play_playlog.WindowsClientInfo.DeviceType device_type = 1;
+  optional string device_manufacturer = 2;
+  optional string device_model = 3;
+  optional int64 physical_memory = 4;
+  optional int32 processor_count = 5;
+  optional int32 logical_processor_count = 6;
+  optional string os_name = 7;
+  optional string os_version = 8;
+  optional string os_architecture = 9;
+  optional string os_language_code = 10;
+  optional string cpu_manufacturer = 11;
+  optional string cpu_name = 12;
+  repeated wireless_android_play_playlog.WindowsClientInfo.DriverInfo bluetooth_driver_infos = 13;
+  repeated wireless_android_play_playlog.WindowsClientInfo.DriverInfo network_driver_infos = 14;
+  optional bool ble_extd_adv_supported = 15;
+  optional wireless_android_play_playlog.WindowsClientInfo.BluetoothInfo bluetooth_info = 16;
+  optional wireless_android_play_playlog.WindowsClientInfo.UsageType usage_type = 17;
+}

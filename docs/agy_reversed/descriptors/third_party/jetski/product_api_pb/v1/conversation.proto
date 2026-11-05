@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package jetski.product.v1;
+
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
+
+enum RunState {
+  RUN_STATE_UNSPECIFIED = 0;
+  RUN_STATE_IDLE = 1;
+  RUN_STATE_RUNNING = 2;
+  RUN_STATE_CANCELLING = 3;
+}
+
+message ConversationMetadata {
+  google.protobuf.Timestamp create_time = 1;
+  string project_id = 2;
+  string environment_id = 3;
+  string parent_conversation_id = 4;
+  string root_conversation_id = 5;
+  repeated string tags = 6;
+}
+
+message ConversationAnnotations {
+  optional string title = 1;
+  repeated string tags = 2;
+  optional bool archived = 3;
+  optional bool pinned = 4;
+  optional bool starred = 5;
+}
+
+message ConversationState {
+  string summary = 1;
+  jetski.product.v1.RunState run_state = 2;
+  google.protobuf.Timestamp update_time = 3;
+}
+
+message Conversation {
+  string id = 1;
+  jetski.product.v1.ConversationMetadata metadata = 2;
+  jetski.product.v1.ConversationAnnotations annotations = 3;
+  jetski.product.v1.ConversationState state = 4;
+}

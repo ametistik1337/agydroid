@@ -1,0 +1,10 @@
+syntax = "editions";
+
+package frameworks.client.logging.proto;
+
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message ClientInfo {
+  string application_name = 4;
+  string application_version_name = 5;
+}

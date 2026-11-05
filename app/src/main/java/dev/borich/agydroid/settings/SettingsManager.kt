@@ -36,7 +36,6 @@ data class AppSettings(
     val language: AppLanguage = AppLanguage.RU,
     val notifyOnCompletion: Boolean = true,
     val verbosity: String = "medium",
-    val isLowVerbose: Boolean = false,
     val toolPermission: String = "always-proceed",
     val allowNonWorkspaceAccess: Boolean = true,
     val enableTerminalSandbox: Boolean = false,
@@ -76,9 +75,7 @@ class SettingsManager(private val context: Context) {
         val language = runCatching { AppLanguage.valueOf(langStr) }.getOrDefault(AppLanguage.RU)
 
         val notifyOnCompletion = prefs.getBoolean(KEY_NOTIFY_COMPLETION, true)
-        val verbosity = prefs.getString(KEY_VERBOSITY, null)
-            ?: if (prefs.getBoolean(KEY_LOW_VERBOSE, false)) "low" else "medium"
-        val isLowVerbose = verbosity == "low"
+        val verbosity = prefs.getString(KEY_VERBOSITY, "medium") ?: "medium"
         val toolPermission = prefs.getString(KEY_TOOL_PERMISSION, "always-proceed") ?: "always-proceed"
         val allowNonWorkspaceAccess = prefs.getBoolean(KEY_ALLOW_NON_WORKSPACE, true)
         val enableTerminalSandbox = prefs.getBoolean(KEY_ENABLE_TERMINAL_SANDBOX, false)
@@ -101,7 +98,6 @@ class SettingsManager(private val context: Context) {
             language = language,
             notifyOnCompletion = notifyOnCompletion,
             verbosity = verbosity,
-            isLowVerbose = isLowVerbose,
             toolPermission = toolPermission,
             allowNonWorkspaceAccess = allowNonWorkspaceAccess,
             enableTerminalSandbox = enableTerminalSandbox,
@@ -144,16 +140,10 @@ class SettingsManager(private val context: Context) {
         }
         prefs.edit()
             .putString(KEY_VERBOSITY, normalized)
-            .putBoolean(KEY_LOW_VERBOSE, normalized == "low")
             .apply()
         _settingsState.value = _settingsState.value.copy(
-            verbosity = normalized,
-            isLowVerbose = (normalized == "low")
+            verbosity = normalized
         )
-    }
-
-    fun setLowVerbose(enabled: Boolean) {
-        setVerbosity(if (enabled) "low" else "medium")
     }
 
     fun setToolPermission(value: String) {
@@ -230,7 +220,6 @@ class SettingsManager(private val context: Context) {
         private const val KEY_LANGUAGE = "app_language"
         private const val KEY_NOTIFY_COMPLETION = "notify_on_completion"
         private const val KEY_VERBOSITY = "verbosity"
-        private const val KEY_LOW_VERBOSE = "low_verbose"
         private const val KEY_TOOL_PERMISSION = "tool_permission"
         private const val KEY_ALLOW_NON_WORKSPACE = "allow_non_workspace"
         private const val KEY_ENABLE_TERMINAL_SANDBOX = "enable_terminal_sandbox"

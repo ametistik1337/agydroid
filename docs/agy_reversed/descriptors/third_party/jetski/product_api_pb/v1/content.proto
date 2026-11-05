@@ -1,0 +1,17 @@
+syntax = "proto3";
+
+package jetski.product.v1;
+
+import "google/api/field_behavior.proto";
+
+message Media {
+  string mime_type = 1;
+  bytes data = 2;
+}
+
+message Content {
+  oneof content {
+    string text = 1;
+    jetski.product.v1.Media media = 2;
+  }
+}

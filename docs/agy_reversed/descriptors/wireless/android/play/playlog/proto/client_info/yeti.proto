@@ -1,0 +1,21 @@
+syntax = "proto2";
+
+package wireless_android_play_playlog;
+
+import "google/api/inclusion.proto";
+import "java/com/google/apps/jspb/jspb_generate_object_format.proto";
+import "logs/proto/logs_annotations/logs_annotations.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message YetiClientInfo {
+  optional string build_label = 1;
+  optional string deployment_type = 2;
+  optional string environment = 3;
+  optional string location = 4;
+  optional string machine = 5;
+  optional string gamelet_id = 6;
+  optional string machine_shape = 7;
+  optional string metro = 8;
+  optional string vm_purpose = 9;
+  optional string release_stage = 10;
+}

@@ -217,21 +217,6 @@ fun HelpModalDialog(
                                             )
                                         }
                                     }
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(3.dp))
-                                            .background(colors.surface)
-                                            .border(1.dp, colors.border, RoundedCornerShape(3.dp))
-                                            .padding(horizontal = 5.dp, vertical = 2.dp)
-                                    ) {
-                                        Text(
-                                            text = if (cmd.isInstant) "INSTANT" else "PROMPT",
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 8.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (cmd.isInstant) colors.accent else colors.textMuted
-                                        )
-                                    }
                                 }
                                 Text(
                                     text = cmd.description,

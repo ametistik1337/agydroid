@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package security.credentials;
+
+import "net/proto2/proto/descriptor.proto";
+
+message DataAccessReasonFormatValidator {
+  message OptionalInt64 {
+    int64 value = 1;
+  }
+
+  string description = 1;
+  string regex = 2;
+  security.credentials.DataAccessReasonFormatValidator.OptionalInt64 min_value = 3;
+  security.credentials.DataAccessReasonFormatValidator.OptionalInt64 max_value = 4;
+}
+
+message Justifications {
+  enum JustificationType {
+    JUSTIFICATION_TYPE_UNSPECIFIED = 0;
+    MANUAL_STRING = 1;
+    BUG_ID = 2;
+    STRUCTURED_JUSTIFICATION = 3;
+    BREAK_GLASS = 4;
+    OMG_BREAK_GLASS = 5;
+  }
+
+}

@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package google.api;
+
+import "google/api/inclusion.proto";
+import "net/proto2/proto/descriptor.proto";
+
+message AuthorizationRule {
+  string selector = 1;
+  string permissions = 2;
+}

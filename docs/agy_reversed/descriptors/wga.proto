@@ -1,0 +1,32 @@
+syntax = "proto2";
+
+package wireless_android_play_playlog;
+
+import "google/api/inclusion.proto";
+import "java/com/google/apps/jspb/jspb_generate_object_format.proto";
+import "logs/proto/logs_annotations/logs_annotations.proto";
+import "search/wga/proto/logged_enums.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message WgaClientInfo {
+  message OsVersion {
+    optional int32 major_version = 1;
+    optional int32 minor_version = 2;
+    optional int32 build_number = 3;
+    optional int32 product_type = 4;
+    optional wga.WindowsEdition windows_edition = 5;
+  }
+
+  message WebView2Version {
+    optional int32 major_version = 1;
+    optional int32 build_number = 2;
+  }
+
+  optional string build_version = 1;
+  optional wireless_android_play_playlog.WgaClientInfo.OsVersion os_version = 2;
+  optional wga.NetworkEnvironment network_environment = 3;
+  optional wga.CpuArchitecture cpu_architecture = 4;
+  optional wga.D3DFeatureLevel d3d_feature_level = 5;
+  optional wireless_android_play_playlog.WgaClientInfo.WebView2Version webview2_version = 6;
+  optional bool has_package_identity = 7;
+}

@@ -1,0 +1,10 @@
+syntax = "editions";
+
+package frameworks.client.logging.proto;
+
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message Parameter {
+  uint32 index = 1;
+  string value = 2;
+}

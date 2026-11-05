@@ -1,0 +1,23 @@
+syntax = "proto2";
+
+package wireless_android_play_playlog;
+
+import "google/api/inclusion.proto";
+import "java/com/google/apps/jspb/jspb_generate_object_format.proto";
+import "logs/proto/logs_annotations/logs_annotations.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message DesktopServicesClientInfo {
+  enum DesktopServicesClientType {
+    DESKTOP_SERVICES_CLIENT_TYPE_UNSPECIFIED = 0;
+    DAEMON = 1;
+    INSTALLER = 2;
+    UNINSTALLER = 3;
+    OVERLAY = 4;
+  }
+
+  optional wireless_android_play_playlog.DesktopServicesClientInfo.DesktopServicesClientType client_type = 1;
+  optional string build_version = 2;
+  optional string build_type = 3;
+  optional string omaha_channel = 4;
+}

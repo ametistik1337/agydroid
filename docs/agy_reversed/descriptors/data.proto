@@ -1,0 +1,137 @@
+syntax = "proto2";
+
+package gdata;
+
+import "google/api/inclusion.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message Media {
+  enum ReferenceType {
+    PATH = 1;
+    BLOB_REF = 2;
+    INLINE = 3;
+    GET_MEDIA = 4;
+    COMPOSITE_MEDIA = 5;
+    BIGSTORE_REF = 6;
+    DIFF_VERSION_RESPONSE = 7;
+    DIFF_CHECKSUMS_RESPONSE = 8;
+    DIFF_DOWNLOAD_RESPONSE = 9;
+    DIFF_UPLOAD_REQUEST = 10;
+    DIFF_UPLOAD_RESPONSE = 11;
+    COSMO_BINARY_REFERENCE = 12;
+    ARBITRARY_BYTES = 13;
+  }
+
+  optional string content_type = 1;
+  optional uint64 timestamp = 2;
+  optional string token = 3;
+  optional int64 length = 4;
+  optional string filename = 5;
+  optional gdata.Media.ReferenceType reference_type = 6;
+  optional string path = 7;
+  optional bytes blob_ref = 8;
+  optional bytes inline = 9;
+  optional bytes media_id = 10;
+  optional string hash = 11;
+  optional string algorithm = 12;
+  repeated gdata.CompositeMedia composite_media = 13;
+  optional bytes bigstore_object_ref = 14;
+  optional gdata.ObjectId object_id = 15;
+  optional gdata.Blobstore2Info blobstore2_info = 16;
+  optional gdata.DiffVersionResponse diff_version_response = 17;
+  optional gdata.DiffChecksumsResponse diff_checksums_response = 18;
+  optional gdata.DiffDownloadResponse diff_download_response = 19;
+  optional gdata.DiffUploadRequest diff_upload_request = 20;
+  optional gdata.DiffUploadResponse diff_upload_response = 21;
+  optional gdata.ContentTypeInfo content_type_info = 22;
+  optional gdata.DownloadParameters download_parameters = 23;
+  optional fixed32 crc32c_hash = 24;
+  optional bytes md5_hash = 25;
+  optional bytes sha1_hash = 26;
+  optional bytes sha256_hash = 30;
+  optional bytes sha512_hash = 31;
+  optional bool is_potential_retry = 27;
+  optional bytes cosmo_binary_reference = 28;
+  optional bool hash_verified = 29;
+}
+
+message DownloadParameters {
+  optional bool allow_gzip_compression = 1;
+  optional bool ignore_range = 2;
+}
+
+message CompositeMedia {
+  enum ReferenceType {
+    PATH = 1;
+    BLOB_REF = 2;
+    INLINE = 3;
+    BIGSTORE_REF = 4;
+    COSMO_BINARY_REFERENCE = 5;
+  }
+
+  optional int64 length = 1;
+  optional gdata.CompositeMedia.ReferenceType reference_type = 2;
+  optional string path = 3;
+  optional bytes blob_ref = 4;
+  optional bytes inline = 5;
+  optional gdata.ObjectId object_id = 6;
+  optional gdata.Blobstore2Info blobstore2_info = 7;
+  optional bytes cosmo_binary_reference = 8;
+  optional fixed32 crc32c_hash = 9;
+  optional bytes md5_hash = 10;
+  optional bytes sha1_hash = 11;
+}
+
+message Blobstore2Info {
+  required string blob_id = 1;
+  optional int64 blob_generation = 5;
+  optional string read_token = 2;
+  optional bytes upload_metadata_container = 3;
+  optional bytes download_read_handle = 4;
+  optional bytes download_external_read_token = 6;
+  optional bytes upload_fragment_list_creation_info = 7;
+}
+
+message ObjectId {
+  required string bucket_name = 1;
+  required string object_name = 2;
+  optional int64 generation = 7;
+}
+
+message DiffVersionResponse {
+  required string object_version = 1;
+  required int64 object_size_bytes = 2;
+}
+
+message DiffChecksumsResponse {
+  required string object_version = 1;
+  required int64 object_size_bytes = 2;
+  required int64 chunk_size_bytes = 3;
+  optional gdata.CompositeMedia checksums_location = 4;
+  optional gdata.CompositeMedia object_location = 5;
+}
+
+message DiffDownloadResponse {
+  required gdata.CompositeMedia object_location = 1;
+}
+
+message DiffUploadRequest {
+  optional string object_version = 1;
+  optional gdata.CompositeMedia object_info = 2;
+  optional gdata.CompositeMedia checksums_info = 3;
+}
+
+message DiffUploadResponse {
+  optional string object_version = 1;
+  optional gdata.CompositeMedia original_object = 2;
+}
+
+message ContentTypeInfo {
+  optional string best_guess = 1;
+  optional string from_header = 2;
+  optional string from_file_name = 3;
+  optional string from_url_path = 4;
+  optional string from_bytes = 5;
+  optional string from_fusion_id = 6;
+  optional bytes fusion_id_detection_metadata = 7;
+}

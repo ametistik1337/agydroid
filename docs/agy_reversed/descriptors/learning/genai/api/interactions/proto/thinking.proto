@@ -1,0 +1,17 @@
+syntax = "editions";
+
+package genai;
+
+enum ThinkingLevel {
+  THINKING_LEVEL_UNSPECIFIED = 0;
+  THINKING_LEVEL_MINIMAL = 3;
+  THINKING_LEVEL_LOW = 1;
+  THINKING_LEVEL_MEDIUM = 4;
+  THINKING_LEVEL_HIGH = 2;
+}
+
+enum ThinkingSummaries {
+  THINKING_SUMMARIES_UNSPECIFIED = 0;
+  THINKING_SUMMARIES_AUTO = 1;
+  THINKING_SUMMARIES_NONE = 2;
+}

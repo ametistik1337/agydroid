@@ -1,0 +1,17 @@
+syntax = "proto2";
+
+package net.loadshedding;
+
+import "logs/proto/logs_annotations/logs_annotations.proto";
+import "net/proto2/proto/descriptor.proto";
+
+message RequestQoS {
+  enum Criticality {
+    CRITICAL_PLUS = 3;
+    CRITICAL = 2;
+    SHEDDABLE_PLUS = 1;
+    SHEDDABLE = 0;
+  }
+
+  optional net.loadshedding.RequestQoS.Criticality criticality = 1;
+}

@@ -1,0 +1,23 @@
+syntax = "proto2";
+
+package google.devtools.jetski.citc_attribution;
+
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message ToolNoteAttribution {
+  optional string product_name = 1;
+  optional string environment_type = 2;
+  optional string trajectory_id = 3;
+  optional string conversation_id = 4;
+  optional string session_id = 5;
+}
+
+message StandaloneSnapshotToolNotes {
+  message Note {
+    optional string application_tag = 1;
+    optional string unstructured_notes = 2;
+    optional google.devtools.jetski.citc_attribution.ToolNoteAttribution tool_note_attribution = 538754;
+  }
+
+  repeated google.devtools.jetski.citc_attribution.StandaloneSnapshotToolNotes.Note notes = 1;
+}

@@ -8,6 +8,7 @@ import java.util.UUID
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.borich.agydroid.AgyApplication
+import dev.borich.agydroid.R
 import dev.borich.agydroid.buffer.BufferManager
 import dev.borich.agydroid.daemon.AgyAccountManager
 import dev.borich.agydroid.daemon.AgyProcessManager
@@ -133,7 +134,6 @@ class ChatViewModel @JvmOverloads constructor(
     fun setDynamicColor(enabled: Boolean) = settingsManager.setDynamicColor(enabled)
     fun setLanguage(language: AppLanguage) = settingsManager.setLanguage(language)
     fun setNotifyOnCompletion(enabled: Boolean) = settingsManager.setNotifyOnCompletion(enabled)
-    fun setLowVerbose(enabled: Boolean) = settingsManager.setLowVerbose(enabled)
     fun setVerbosity(verbosity: String) = settingsManager.setVerbosity(verbosity)
     fun setToolPermission(value: String) = settingsManager.setToolPermission(value)
     fun setAllowNonWorkspaceAccess(enabled: Boolean) = settingsManager.setAllowNonWorkspaceAccess(enabled)
@@ -149,6 +149,7 @@ class ChatViewModel @JvmOverloads constructor(
     )
 
     private val messageQueue = java.util.concurrent.ConcurrentLinkedQueue<QueuedMessage>()
+    private val processedWakeupTaskIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var activeStreamJob: Job? = null
 
     private val _uiState = MutableStateFlow(ChatUiState())
@@ -227,6 +228,18 @@ class ChatViewModel @JvmOverloads constructor(
             loadSessions()
             checkSystemStatus()
             processManager.initializeMcp(application)
+        }
+
+        viewModelScope.launch {
+            processManager.subagentManager.tasksFlow.collect {
+                refreshTasks()
+            }
+        }
+
+        viewModelScope.launch {
+            processManager.subagentManager.eventBus.eventsFlow.collect { event ->
+                handleWakeupEvent(event)
+            }
         }
     }
 
@@ -919,22 +932,181 @@ class ChatViewModel @JvmOverloads constructor(
         tasks.add(
             dev.borich.agydroid.ui.components.AgentTaskInfo(
                 id = "native_loop",
-                name = "NativeAgentEngine",
+                name = "Основной агент",
                 role = "Main Agent Loop",
-                status = if (_uiState.value.isStreaming) "active" else "idle",
+                type = "main_agent",
+                status = if (_uiState.value.isStreaming) "running" else "idle",
                 isRunning = _uiState.value.isStreaming
             )
         )
-        tasks.add(
-            dev.borich.agydroid.ui.components.AgentTaskInfo(
-                id = "0c07c71a",
-                name = "teamwork_preview",
-                role = "Teamwork Orchestrator",
-                status = "idle",
-                isRunning = false
+        for (task in processManager.subagentManager.tasksFlow.value) {
+            tasks.add(
+                dev.borich.agydroid.ui.components.AgentTaskInfo(
+                    id = task.id,
+                    name = task.typeName,
+                    role = task.role,
+                    status = task.status.name.lowercase(),
+                    type = "subagent",
+                    isRunning = task.isRunning,
+                    model = task.model,
+                    executionMode = task.executionMode.name.lowercase(),
+                    logs = task.logs,
+                    prompt = task.prompt
+                )
             )
-        )
+        }
         _uiState.update { it.copy(activeTasks = tasks) }
+    }
+
+    fun cancelSubagent(taskId: String) {
+        processManager.subagentManager.cancelSubagent(taskId)
+        refreshTasks()
+    }
+
+    private fun handleWakeupEvent(event: dev.borich.agydroid.daemon.subagents.WakeupEvent) {
+        when (event) {
+            is dev.borich.agydroid.daemon.subagents.WakeupEvent.SubagentFinished -> {
+                if (!processedWakeupTaskIds.add(event.taskId)) {
+                    return
+                }
+
+                val currentSessions = _uiState.value.sessions
+                val targetSession = currentSessions.firstOrNull {
+                    it.conversationId == event.parentConversationId || it.id == event.parentConversationId
+                } ?: kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                    sessionRepository.listSessions().firstOrNull {
+                        it.conversationId == event.parentConversationId || it.id == event.parentConversationId
+                    }
+                } ?: return
+
+                val reportMsg = dev.borich.agydroid.model.ChatMessage(
+                    id = UUID.randomUUID().toString(),
+                    role = dev.borich.agydroid.model.MessageRole.SYSTEM,
+                    content = "[Субагент '${event.typeName}' (${event.status.name})]:\n${event.report}"
+                )
+
+                val isCurrentSession = (targetSession.id == _uiState.value.currentSessionId)
+
+                if (isCurrentSession) {
+                    val updated = _uiState.value.messages + reportMsg
+                    _uiState.update { it.copy(messages = updated) }
+                    viewModelScope.launch {
+                        sessionRepository.saveSession(targetSession, updated)
+                    }
+
+                    // Inject wakeup event directly into agent engine without triggering parasitic prompt loops
+                    processManager.agentEngine.injectWakeupEvent(event)
+                } else {
+                    viewModelScope.launch {
+                        val sessionMessages = sessionRepository.getMessages(targetSession.id)
+                        val updatedMessages = sessionMessages + reportMsg
+                        sessionRepository.saveSession(targetSession, updatedMessages)
+                        _uiState.update { state ->
+                            state.copy(
+                                sessions = state.sessions.map { s ->
+                                    if (s.id == targetSession.id) s.copy(updatedAt = System.currentTimeMillis()) else s
+                                }
+                            )
+                        }
+                    }
+                    processManager.agentEngine.injectWakeupEvent(event)
+                }
+            }
+            is dev.borich.agydroid.daemon.subagents.WakeupEvent.MessageReceived -> {
+                val targetConvId = if (event.recipientConversationId == "@parent") {
+                    processManager.subagentManager.tasksFlow.value
+                        .firstOrNull { it.conversationId == event.senderConversationId }
+                        ?.parentConversationId ?: _uiState.value.currentSessionId
+                } else {
+                    event.recipientConversationId
+                }
+
+                val currentSessions = _uiState.value.sessions
+                val targetSession = currentSessions.firstOrNull {
+                    it.conversationId == targetConvId || it.id == targetConvId
+                } ?: kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                    sessionRepository.listSessions().firstOrNull {
+                        it.conversationId == targetConvId || it.id == targetConvId
+                    }
+                } ?: return
+
+                val reportMsg = dev.borich.agydroid.model.ChatMessage(
+                    id = UUID.randomUUID().toString(),
+                    role = dev.borich.agydroid.model.MessageRole.SYSTEM,
+                    content = "[Сообщение от '${event.senderConversationId}']:\n${event.message}"
+                )
+
+                val isCurrentSession = (targetSession.id == _uiState.value.currentSessionId)
+
+                if (isCurrentSession) {
+                    val updated = _uiState.value.messages + reportMsg
+                    _uiState.update { it.copy(messages = updated) }
+                    viewModelScope.launch {
+                        sessionRepository.saveSession(targetSession, updated)
+                    }
+
+                    if (!_uiState.value.isStreaming) {
+                        sendMessage("Message received from ${event.senderConversationId}:\n${event.message}")
+                    } else {
+                        processManager.agentEngine.injectWakeupEvent(event)
+                    }
+                } else {
+                    viewModelScope.launch {
+                        val sessionMessages = sessionRepository.getMessages(targetSession.id)
+                        val updatedMessages = sessionMessages + reportMsg
+                        sessionRepository.saveSession(targetSession, updatedMessages)
+                        _uiState.update { state ->
+                            state.copy(
+                                sessions = state.sessions.map { s ->
+                                    if (s.id == targetSession.id) s.copy(updatedAt = System.currentTimeMillis()) else s
+                                }
+                            )
+                        }
+                    }
+                    processManager.agentEngine.injectWakeupEvent(event)
+                }
+            }
+            is dev.borich.agydroid.daemon.subagents.WakeupEvent.ScheduleTrigger -> {
+                val currentSessions = _uiState.value.sessions
+                val targetSession = currentSessions.firstOrNull {
+                    it.conversationId == event.conversationId || it.id == event.conversationId
+                } ?: kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                    sessionRepository.listSessions().firstOrNull {
+                        it.conversationId == event.conversationId || it.id == event.conversationId
+                    }
+                } ?: return
+
+                val reportMsg = dev.borich.agydroid.model.ChatMessage(
+                    id = UUID.randomUUID().toString(),
+                    role = dev.borich.agydroid.model.MessageRole.SYSTEM,
+                    content = "[Таймер/Планировщик (${event.taskId})]:\n${event.notification}"
+                )
+
+                val isCurrentSession = (targetSession.id == _uiState.value.currentSessionId)
+                if (isCurrentSession) {
+                    val updated = _uiState.value.messages + reportMsg
+                    _uiState.update { it.copy(messages = updated) }
+                    viewModelScope.launch {
+                        sessionRepository.saveSession(targetSession, updated)
+                    }
+                    processManager.agentEngine.injectWakeupEvent(event)
+                } else {
+                    viewModelScope.launch {
+                        val sessionMessages = sessionRepository.getMessages(targetSession.id)
+                        val updatedMessages = sessionMessages + reportMsg
+                        sessionRepository.saveSession(targetSession, updatedMessages)
+                        _uiState.update { state ->
+                            state.copy(
+                                sessions = state.sessions.map { s ->
+                                    if (s.id == targetSession.id) s.copy(updatedAt = System.currentTimeMillis()) else s
+                                }
+                            )
+                        }
+                    }
+                    processManager.agentEngine.injectWakeupEvent(event)
+                }
+            }
+        }
     }
 
     fun submitQuestionAnswer(answers: List<String>) {
@@ -1498,7 +1670,15 @@ class ChatViewModel @JvmOverloads constructor(
             }
         }
 
-        activeStreamJob = viewModelScope.launch {
+        activeStreamJob = AgyApplication.instance.applicationScope.launch {
+            // Background execution: Acquire WakeLock and update Foreground Service Notification
+            AgyDaemonService.acquireWakeLock(getApplication())
+            AgyDaemonService.updateForegroundNotification(
+                context = getApplication(),
+                title = "agydroid",
+                message = "Агент выполняет задачу…"
+            )
+
             // Проверка лимитов перед отправкой: при <=1% переключать на следующий аккаунт
             checkAndRotateIfQuotaDepleted(_uiState.value.selectedModel)
 
@@ -1520,6 +1700,7 @@ class ChatViewModel @JvmOverloads constructor(
                     handleStreamEnvelope(assistantMessage.id, envelope)
                 }
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 val errMsg = e.message ?: ""
                 val isQuotaErr = errMsg.contains("RESOURCE_EXHAUSTED", ignoreCase = true) ||
                         errMsg.contains("429") ||
@@ -1554,15 +1735,38 @@ class ChatViewModel @JvmOverloads constructor(
             } finally {
                 withContext(NonCancellable) {
                     val isCancelled = !isActive
+                    AgyDaemonService.releaseWakeLock()
+                    AgyDaemonService.updateForegroundNotification(
+                        context = getApplication(),
+                        title = "agydroid",
+                        message = "Служба готова"
+                    )
+
                     _uiState.update { state ->
                         state.copy(
-                            isStreaming = if (isCancelled && state.isStreaming) state.isStreaming else false,
+                            isStreaming = false,
                             messages = state.messages.map { msg ->
                                 if (msg.id == assistantMessage.id) {
                                     // Final extraction of any generated files / outputs
                                     val detected = bufferManager.extractReferencedFiles(msg.content, msg.toolCalls)
                                     val allAttachments = (msg.attachments + detected).distinctBy { it.path }
-                                    msg.copy(isStreaming = false, attachments = allAttachments)
+                                    val finalTools = if (isCancelled) {
+                                        msg.toolCalls.map { tool ->
+                                            if (tool.status == ToolStatus.RUNNING || tool.status == ToolStatus.AWAITING_APPROVAL) {
+                                                tool.copy(status = ToolStatus.REJECTED, output = tool.output ?: "Canceled by user")
+                                            } else tool
+                                        }
+                                    } else {
+                                        msg.toolCalls
+                                    }
+                                    msg.copy(
+                                        content = msg.content,
+                                        isStreaming = false,
+                                        isThinkingCollapsed = if (isCancelled) true else msg.isThinkingCollapsed,
+                                        isCanceled = if (isCancelled) true else msg.isCanceled,
+                                        toolCalls = finalTools,
+                                        attachments = allAttachments
+                                    )
                                 } else msg
                             }
                         )
@@ -1794,9 +1998,41 @@ class ChatViewModel @JvmOverloads constructor(
     fun cancelActiveRun() {
         messageQueue.clear()
         activeStreamJob?.cancel()
+        activeStreamJob = null
         processManager.cancelActiveProcess()
         approvalGate.clear()
-        _uiState.update { it.copy(isStreaming = false) }
+        AgyDaemonService.releaseWakeLock()
+        AgyDaemonService.updateForegroundNotification(
+            context = getApplication(),
+            title = "agydroid",
+            message = getApplication<AgyApplication>().getString(R.string.user_canceled)
+        )
+        _uiState.update { state ->
+            val updatedMessages = state.messages.map { msg ->
+                if (msg.role == MessageRole.ASSISTANT && (msg.isStreaming || msg.content.isBlank())) {
+                    val updatedTools = msg.toolCalls.map { tool ->
+                        if (tool.status == ToolStatus.RUNNING || tool.status == ToolStatus.AWAITING_APPROVAL) {
+                            tool.copy(status = ToolStatus.REJECTED, output = tool.output ?: "Canceled by user")
+                        } else tool
+                    }
+                    msg.copy(
+                        content = msg.content,
+                        isStreaming = false,
+                        isThinkingCollapsed = true,
+                        isCanceled = true,
+                        toolCalls = updatedTools
+                    )
+                } else msg
+            }
+            state.copy(isStreaming = false, messages = updatedMessages)
+        }
+        val curId = _uiState.value.currentSessionId
+        val curSession = _uiState.value.sessions.find { it.id == curId }
+        if (curSession != null) {
+            viewModelScope.launch {
+                sessionRepository.saveSession(curSession, _uiState.value.messages)
+            }
+        }
     }
 
     /**

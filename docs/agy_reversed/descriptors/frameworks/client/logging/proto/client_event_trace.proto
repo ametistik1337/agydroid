@@ -1,0 +1,9 @@
+syntax = "editions";
+
+package frameworks.client.logging.proto;
+
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message ClientEventTrace {
+  repeated string span_name = 1;
+}

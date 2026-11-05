@@ -1,0 +1,23 @@
+
+
+
+<devtools/jetski/telemetry/extensions/cortex_trajectory.proto$devtools.jetski.telemetry.extensions<storage/datapol/annotations/proto/semantic_annotations.proto)third_party/jetski/cortex_pb/cortex.proto"‘
+CortexTrajectory,
+trajectory_id (	B  ğ˜üRtrajectoryId&
+
+cascade_id (	B  ğ˜üR	cascadeIdU
+trajectory_type (2#.exa.cortex_pb.CortexTrajectoryTypeB  ğ˜ğRtrajectoryType[
+trajectory_source (2%.exa.cortex_pb.CortexTrajectorySourceB  ğ˜ğRtrajectorySourceB
+parents (2(.exa.cortex_pb.CortexTrajectoryReferenceRparentsX
+trajectory_metadata (2'.exa.cortex_pb.CortexTrajectoryMetadataRtrajectoryMetadata(
+ide_version (	B  ğ˜ÜR
+ideVersion"
+ide_name (	B  ğ˜ŞRideName 
+os_name	 (	B  ğ˜ÜRosNameZ
+redaction_info
+ (23.devtools.jetski.telemetry.extensions.RedactionInfoRredactionInfo:bÊ>(X"
+RedactionInfo
+reason (	B  ğ˜ğRreason@
+last_retained_step_index (B  ğ˜ğRlastRetainedStepIndex[
+&last_retained_generator_metadata_index (B  ğ˜ğR"lastRetainedGeneratorMetadataIndex;
+is_partially_retained (B  ğ˜ğRisPartiallyRetainedXB7BCortexTrajectoryOuterClass’ Â>Ê>Òï€latestbeditionspéz-third_party/java/protobuf/java_features.protoz'third_party/protobuf/cpp_features.proto

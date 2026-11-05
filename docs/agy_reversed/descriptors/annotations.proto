@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+package google.api;
+
+import "google/api/http.proto";
+import "net/proto2/proto/descriptor.proto";

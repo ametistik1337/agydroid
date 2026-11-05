@@ -148,9 +148,9 @@ fun BufferAttachmentStrip(
         attachments.forEach { item ->
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(5.dp))
                     .background(colors.surface)
-                    .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                    .border(1.dp, colors.border, RoundedCornerShape(5.dp))
                     .then(
                         if (onClickAttachment != null) {
                             Modifier.tactileClickable(pressedScale = 0.96f) { onClickAttachment(item) }
@@ -256,16 +256,16 @@ fun BufferItemCard(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(5.dp))
                 .background(colors.surface)
-                .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                .border(1.dp, colors.border, RoundedCornerShape(5.dp))
                 .tactileClickable(pressedScale = 0.98f) { onClickPreview(item) }
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(190.dp)
-                    .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                    .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
                     .background(colors.bg)
             ) {
                 val imageSource = remember(item.path, item.uriString) {
@@ -433,9 +433,9 @@ fun BufferItemCard(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(5.dp))
                 .background(colors.surface)
-                .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                .border(1.dp, colors.border, RoundedCornerShape(5.dp))
                 .tactileClickable(pressedScale = 0.98f) { onClickPreview(item) }
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -502,7 +502,7 @@ fun BufferItemCard(
                     if (item.isUserAttachment) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = stringResource(R.string.user_attached),
+                            text = stringResource(R.string.user_attached).lowercase(),
                             color = colors.textMuted,
                             fontSize = 11.sp
                         )
@@ -635,7 +635,7 @@ fun BufferDrawer(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = stringResource(R.string.attachment_buffer_title),
+                        text = stringResource(R.string.attachment_buffer_title).lowercase(),
                         color = colors.textPrimary,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -705,9 +705,9 @@ fun BufferDrawer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(140.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(5.dp))
                         .background(colors.surface)
-                        .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
+                        .border(1.dp, colors.border, RoundedCornerShape(5.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -719,7 +719,7 @@ fun BufferDrawer(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = stringResource(R.string.buffer_empty),
+                            text = stringResource(R.string.buffer_empty).lowercase(),
                             color = colors.textMuted,
                             fontSize = 13.sp
                         )
@@ -1121,7 +1121,7 @@ fun BufferPreviewDialog(
                                     Spacer(modifier = Modifier.height(24.dp))
                                     Row(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(RoundedCornerShape(5.dp))
                                             .background(colors.accent)
                                             .tactileClickable(pressedScale = 0.96f) { onOpenExternal(item) }
                                             .padding(horizontal = 20.dp, vertical = 11.dp),

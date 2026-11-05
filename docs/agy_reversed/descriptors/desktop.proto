@@ -1,0 +1,23 @@
+syntax = "proto2";
+
+package wireless_android_play_playlog;
+
+import "google/api/inclusion.proto";
+import "java/com/google/apps/jspb/jspb_generate_object_format.proto";
+import "logs/proto/logs_annotations/logs_annotations.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message DesktopClientInfo {
+  optional string client_id = 1;
+  optional string logging_id = 2;
+  optional string os = 3;
+  optional string os_major_version = 4;
+  optional string os_full_version = 5;
+  optional string application_build = 6;
+  optional string country = 7;
+  optional int64 application_build_cl = 8;
+  optional int32 clearcut_version = 9;
+  optional string application_identifier = 10;
+  optional string battlestar_windows_id = 11;
+  optional int64 pc_id = 12;
+}

@@ -152,24 +152,5 @@ private fun SlashCommandItem(
                 overflow = TextOverflow.Ellipsis
             )
         }
-
-        if (!command.isInstant) {
-            Spacer(modifier = Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(GeminiAmber.copy(alpha = 0.12f))
-                    .border(1.dp, GeminiAmber.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = "PROMPT",
-                    color = GeminiAmber,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 8.5.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
     }
 }

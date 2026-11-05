@@ -1,0 +1,18 @@
+syntax = "proto2";
+
+package wireless_android_play_playlog;
+
+import "google/api/inclusion.proto";
+import "java/com/google/apps/jspb/jspb_generate_object_format.proto";
+import "logs/proto/logs_annotations/logs_annotations.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message G1DesktopClientInfo {
+  enum G1DesktopClientType {
+    CLIENT_UNKNOWN = 0;
+    PHENOTYPE = 1;
+  }
+
+  optional string build_version = 1;
+  optional wireless_android_play_playlog.G1DesktopClientInfo.G1DesktopClientType g1_desktop_client_type = 2;
+}

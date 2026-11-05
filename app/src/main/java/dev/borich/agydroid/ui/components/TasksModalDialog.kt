@@ -43,7 +43,11 @@ data class AgentTaskInfo(
     val role: String,
     val status: String,
     val type: String = "subagent",
-    val isRunning: Boolean = false
+    val isRunning: Boolean = false,
+    val model: String? = null,
+    val executionMode: String? = null,
+    val logs: List<String> = emptyList(),
+    val prompt: String = ""
 )
 
 @Composable
@@ -51,7 +55,8 @@ fun TasksModalDialog(
     tasks: List<AgentTaskInfo>,
     isAgentBusy: Boolean,
     onRefresh: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onCancelTask: (String) -> Unit = {}
 ) {
     val colors = LocalAppColors.current
 
@@ -228,6 +233,15 @@ fun TasksModalDialog(
                                     .padding(10.dp)
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    val statusColor = when (task.status.lowercase()) {
+                                        "running" -> colors.accent
+                                        "completed" -> Color(0xFF10B981)
+                                        "failed" -> Color(0xFFEF4444)
+                                        "cancelled" -> Color(0xFF6B7280)
+                                        "pending" -> Color(0xFF6366F1)
+                                        else -> if (task.isRunning) colors.accent else colors.textMuted
+                                    }
+
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -240,28 +254,65 @@ fun TasksModalDialog(
                                             fontWeight = FontWeight.Bold,
                                             color = colors.accent
                                         )
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(3.dp))
-                                                .background(colors.surface)
-                                                .border(1.dp, colors.border, RoundedCornerShape(3.dp))
-                                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
+                                            if (task.isRunning && task.id != "native_loop") {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(3.dp))
+                                                        .background(Color(0xFFEF4444).copy(alpha = 0.15f))
+                                                        .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.5f), RoundedCornerShape(3.dp))
+                                                        .tactileClickable(pressedScale = 0.92f) { onCancelTask(task.id) }
+                                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "KILL",
+                                                        fontFamily = FontFamily.Monospace,
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFFEF4444)
+                                                    )
+                                                }
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(3.dp))
+                                                    .background(statusColor.copy(alpha = 0.12f))
+                                                    .border(1.dp, statusColor.copy(alpha = 0.4f), RoundedCornerShape(3.dp))
+                                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = task.status.uppercase(),
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = statusColor
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "ID: ${task.id} (${task.name})",
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 10.sp,
+                                            color = colors.textMuted
+                                        )
+                                        if (!task.model.isNullOrBlank() || !task.executionMode.isNullOrBlank()) {
                                             Text(
-                                                text = task.status.uppercase(),
+                                                text = listOfNotNull(task.executionMode?.uppercase(), task.model).joinToString(" | "),
                                                 fontFamily = FontFamily.Monospace,
                                                 fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (task.isRunning) colors.accent else colors.textMuted
+                                                color = colors.textMuted
                                             )
                                         }
                                     }
-                                    Text(
-                                        text = "ID: ${task.id} (${task.name})",
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 10.sp,
-                                        color = colors.textMuted
-                                    )
                                 }
                             }
                         }

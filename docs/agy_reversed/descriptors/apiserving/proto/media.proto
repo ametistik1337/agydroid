@@ -1,0 +1,45 @@
+syntax = "proto2";
+
+package apiserving;
+
+import "blobstore2/public/request_class.proto";
+import "gdata/rosy/proto/data.proto";
+import "google/api/inclusion.proto";
+import "net/base/qos.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message MediaRequestInfo {
+  enum NotificationType {
+    START = 1;
+    PROGRESS = 2;
+    END = 3;
+    RESPONSE_SENT = 4;
+    ERROR = 5;
+  }
+
+  required string request_id = 1;
+  optional apiserving.MediaRequestInfo.NotificationType notification_type = 2;
+  optional int64 current_bytes = 3;
+  optional int64 total_bytes = 4;
+  optional bool total_bytes_is_estimated = 5;
+  optional string custom_data = 6;
+  optional string diff_object_version = 7;
+  optional int32 final_status = 8;
+  optional bytes request_received_params_serving_info = 9;
+  optional bytes physical_headers = 10;
+}
+
+message MediaResponseInfo {
+  optional string dynamic_dropzone = 1;
+  optional string custom_data = 2;
+  optional bytes dynamic_drop_target = 3;
+  optional bytes data_storage_transform = 4;
+  optional net_base.qos.TrafficClass traffic_class_field = 5;
+  optional gdata.Media media_for_diff = 6;
+  optional bool verify_hash_from_header = 7;
+  optional blobstore2.RequestClass request_class = 8;
+  optional bytes scotty_customer_log = 9;
+  optional int64 scotty_agent_user_id = 10;
+  optional int32 original_object_blob_mint_index = 11;
+  optional int32 destination_blob_mint_index = 12;
+}

@@ -58,6 +58,7 @@
     <string name="toggle_thinking">Toggle</string>
     <string name="tool_done">Done</string>
     <string name="tool_error">Error</string>
+    <string name="user_canceled">User canceled</string>
 
     <!-- Accounts -->
     <string name="accounts_title">Google Accounts</string>

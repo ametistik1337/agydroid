@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package google.cloud.automl.common;
+
+import "net/proto2/proto/descriptor.proto";
+
+message FieldAnnotations {
+  enum ResourceNameType {
+    RESOURCE_NAME_TYPE_UNSPECIFIED = 0;
+    REQUESTED_RESOURCE_NAME = 1;
+  }
+
+}
+
+message MethodAnnotations {
+  message MethodNameOverwrittenRule {
+    string method_name = 1;
+  }
+
+}

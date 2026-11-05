@@ -1,0 +1,17 @@
+syntax = "editions";
+
+package gaos.parsing;
+
+import "net/proto2/proto/descriptor.proto";
+
+enum JsonType {
+  JSON_TYPE_UNSPECIFIED = 0;
+  JSON_TYPE_OBJECT = 1;
+  JSON_TYPE_ARRAY = 2;
+  JSON_TYPE_VALUE = 3;
+}
+
+message StaticJsonField {
+  string key = 1;
+  string value = 2;
+}

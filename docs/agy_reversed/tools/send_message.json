@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "send_message",
+  "description": "Send a coordination message to another agent or broadcast to all children.",
+  "type": "object",
+  "properties": {
+    "Recipient": {
+      "type": "string",
+      "description": "Conversation ID of the agent to message, or '@children' to broadcast to all active direct subagents."
+    },
+    "Message": {
+      "type": "string",
+      "description": "Content of the message."
+    }
+  },
+  "required": [
+    "Recipient",
+    "Message"
+  ],
+  "additionalProperties": false
+}

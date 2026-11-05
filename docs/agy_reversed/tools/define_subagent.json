@@ -1,0 +1,42 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "define_subagent",
+  "description": "Dynamically define and register a new custom subagent persisted to agent.md.",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Unique name for the subagent. Used to invoke it via invoke_subagent. Must start with a letter or digit and contain only letters, digits, '_', '-', and '.'.",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"
+    },
+    "description": {
+      "type": "string",
+      "description": "Human-readable description of what this subagent does and when it should be used."
+    },
+    "system_prompt": {
+      "type": "string",
+      "description": "A detailed system prompt for this subagent."
+    },
+    "enable_write_tools": {
+      "type": "boolean",
+      "description": "Set true to equip the subagent with tools to create and edit files, and run commands.",
+      "default": false
+    },
+    "enable_subagent_tools": {
+      "type": "boolean",
+      "description": "Set true to equip the subagent with tools to define and invoke its own subagents",
+      "default": false
+    },
+    "enable_mcp_tools": {
+      "type": "boolean",
+      "description": "Set true to enable the subagent to call MCP tools.",
+      "default": false
+    }
+  },
+  "required": [
+    "name",
+    "description",
+    "system_prompt"
+  ],
+  "additionalProperties": false
+}

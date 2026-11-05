@@ -1,0 +1,22 @@
+syntax = "proto2";
+
+package wireless_android_play_playlog;
+
+import "google/api/inclusion.proto";
+import "java/com/google/apps/jspb/jspb_generate_object_format.proto";
+import "logs/proto/logs_annotations/logs_annotations.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message BirdsongClientInfo {
+  enum ClientType {
+    CLIENT_UNKNOWN = 0;
+    CHIRP = 1;
+    WAYMO = 2;
+    GV_ANDROID = 3;
+    GV_IOS = 4;
+  }
+
+  optional wireless_android_play_playlog.BirdsongClientInfo.ClientType client_type = 1;
+  optional string build_label = 2;
+  optional string birdsong_build_label = 3;
+}

@@ -6,6 +6,9 @@ import android.app.NotificationManager
 import android.os.Build
 import com.topjohnwu.superuser.Shell
 import dev.borich.agydroid.settings.SettingsManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 class AgyApplication : Application() {
 
@@ -15,6 +18,8 @@ class AgyApplication : Application() {
         lateinit var instance: AgyApplication
             private set
     }
+
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val settingsManager by lazy { SettingsManager(this) }
 

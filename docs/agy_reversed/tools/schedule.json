@@ -1,0 +1,94 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "schedule",
+  "description": "Schedule a one-shot timer or recurring cron job that sends notifications in the background.",
+  "type": "object",
+  "properties": {
+    "Prompt": {
+      "type": "string",
+      "description": "Message sent to you as a high-priority notification when the timer fires or the cron triggers."
+    },
+    "DurationSeconds": {
+      "type": "integer",
+      "description": "Seconds to wait for a one-shot timer. Mutually exclusive with CronExpression.",
+      "minimum": 1
+    },
+    "CronExpression": {
+      "type": "string",
+      "description": "Standard 5-field cron expression for a recurring schedule (e.g. '*/5 * * * *' for every 5 minutes). Mutually exclusive with DurationSeconds."
+    },
+    "TimerCondition": {
+      "type": "string",
+      "description": "Timer only. Cancels the timer early when a matching message arrives: 'never' (default), 'any' (any message), or a sender ID (a message from that subagent or background task)."
+    },
+    "MaxIterations": {
+      "type": "integer",
+      "description": "Cron only. Maximum number of triggers before the schedule stops; defaults to unlimited.",
+      "minimum": 1
+    },
+    "IsDaemon": {
+      "type": "boolean",
+      "description": "Cron only. Set true only for an independent standing job that should keep firing after the current task is done.",
+      "default": false
+    },
+    "ExactTiming": {
+      "type": "boolean",
+      "description": "Cron only. Set true only when the user explicitly requires the schedule to fire at the exact wall-clock time without jitter. Leave false (the default) for polling, monitoring, or periodic tasks so triggers are jittered to avoid load spikes.",
+      "default": false
+    }
+  },
+  "required": [
+    "Prompt"
+  ],
+  "oneOf": [
+    {
+      "required": [
+        "DurationSeconds"
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "CronExpression"
+            ]
+          },
+          {
+            "required": [
+              "MaxIterations"
+            ]
+          },
+          {
+            "required": [
+              "IsDaemon"
+            ]
+          },
+          {
+            "required": [
+              "ExactTiming"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "required": [
+        "CronExpression"
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "DurationSeconds"
+            ]
+          },
+          {
+            "required": [
+              "TimerCondition"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "additionalProperties": false
+}

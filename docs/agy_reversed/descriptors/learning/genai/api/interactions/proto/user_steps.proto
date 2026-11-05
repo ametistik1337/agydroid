@@ -1,0 +1,21 @@
+syntax = "editions";
+
+package genai;
+
+import "learning/genai/api/interactions/proto/content.proto";
+import "learning/genai/api/parsing/genai_json_annotations.proto";
+
+message UserInputContent {
+  oneof type {
+    genai.TextContent text = 10;
+    genai.ImageContent image = 11;
+    genai.AudioContent audio = 12;
+    genai.DocumentContent document = 13;
+    genai.VideoContent video = 14;
+    genai.SlashCommand slash_command = 15;
+  }
+}
+
+message SlashCommand {
+  string name = 1;
+}

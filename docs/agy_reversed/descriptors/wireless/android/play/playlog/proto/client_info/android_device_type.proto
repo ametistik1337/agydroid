@@ -1,0 +1,19 @@
+syntax = "proto2";
+
+package wireless_android_play_playlog;
+
+import "google/api/inclusion.proto";
+import "java/com/google/apps/jspb/jspb_generate_object_format.proto";
+import "logs/proto/logs_annotations/logs_annotations.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message AndroidDeviceType {
+  optional bool is_watch = 1;
+  optional bool is_automotive = 2;
+  optional bool is_chrome_os = 3;
+  optional bool is_android_tv = 4;
+  optional bool is_bstar = 5;
+  optional bool is_android_xr = 6;
+  optional bool is_android_xr_peripheral = 7;
+  optional bool is_desktop = 8;
+}

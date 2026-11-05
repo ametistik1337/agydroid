@@ -1,0 +1,1211 @@
+syntax = "proto3";
+
+package google.gca.aicode.v1main;
+
+import "apiserving/proto/media.proto";
+import "gdata/rosy/proto/data.proto";
+import "google/api/annotations.proto";
+import "google/api/field_behavior.proto";
+import "google/api/versioning.proto";
+import "google/api/visibility.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+import "third_party/jetski/codeium_common_pb/codeium_common.proto";
+import "third_party/jetski/cortex_pb/cortex.proto";
+import "third_party/jetski/diff_action_pb/diff_action.proto";
+import "third_party/jetski/jetski_cortex_pb/jetski_cortex.proto";
+import "third_party/jetski/language_server_pb/language_server.proto";
+import "third_party/jetski/remote_agent_proxy_pb/remote_agent_proxy.proto";
+import "third_party/jetski/remote_agent_proxy_pb/voice.proto";
+
+enum VcsType {
+  VCS_TYPE_UNSPECIFIED = 0;
+  VCS_TYPE_PIPER = 1;
+  VCS_TYPE_FIG = 2;
+  VCS_TYPE_JJ = 3;
+  VCS_TYPE_GOB_COG = 6;
+}
+
+enum IdentityType {
+  IDENTITY_TYPE_UNSPECIFIED = 0;
+  IDENTITY_TYPE_SELF = 1;
+  IDENTITY_TYPE_CORP_AGENT = 2;
+  IDENTITY_TYPE_GROUP_AGENT = 3;
+}
+
+enum PermissionSettingsScope {
+  PERMISSION_SETTINGS_SCOPE_UNSPECIFIED = 0;
+  PERMISSION_SETTINGS_SCOPE_GLOBAL = 1;
+  PERMISSION_SETTINGS_SCOPE_PROJECT = 2;
+}
+
+enum PermissionGrantList {
+  PERMISSION_GRANT_LIST_UNSPECIFIED = 0;
+  PERMISSION_GRANT_LIST_ALLOW = 1;
+  PERMISSION_GRANT_LIST_ASK = 2;
+  PERMISSION_GRANT_LIST_DENY = 3;
+}
+
+enum AgentStatus {
+  AGENT_STATUS_UNSPECIFIED = 0;
+  AGENT_STATUS_PROVISIONING = 1;
+  AGENT_STATUS_ACTIVE = 2;
+  AGENT_STATUS_STOPPED = 3;
+  AGENT_STATUS_FAILED = 4;
+  AGENT_STATUS_UPDATING = 5;
+}
+
+message StartCascadeRequest {
+  string initial_prompt = 2;
+  repeated exa.codeium_common_pb.TextOrScopeItem items = 7;
+  repeated string workspace_uris = 4;
+  exa.remote_agent_proxy_pb.Environment environment = 5;
+  bool force_third_party_routing = 8;
+  exa.remote_agent_proxy_pb.ConfigOverrides config_overrides = 6;
+  string project_id = 9;
+  string ace_vm_id = 10;
+  repeated exa.codeium_common_pb.Media media = 11;
+  string title = 12;
+}
+
+message StartCascadeResponse {
+  string cascade_id = 1;
+  exa.jetski_cortex_pb.ExecutionStatus execution_status = 2;
+}
+
+message SendUserCascadeMessageRequest {
+  string cascade_id = 1;
+  string message_text = 2;
+  repeated exa.codeium_common_pb.TextOrScopeItem items = 4;
+  exa.cortex_pb.MessageDeliveryStrategy delivery_strategy = 5;
+  bool continue_execution = 6;
+  exa.remote_agent_proxy_pb.ConfigOverrides config_overrides = 7;
+  repeated exa.codeium_common_pb.Media media = 8;
+  repeated exa.codeium_common_pb.ArtifactComment artifact_comments = 9;
+  repeated exa.codeium_common_pb.FileDiffComment file_diff_comments = 10;
+  repeated exa.codeium_common_pb.FileComment file_comments = 11;
+}
+
+message SendUserCascadeMessageResponse {
+  string cascade_id = 1;
+  exa.jetski_cortex_pb.ExecutionStatus execution_status = 2;
+}
+
+message StreamAgentStateUpdatesRequest {
+  string conversation_id = 1;
+  string resume_token = 5;
+  exa.jetski_cortex_pb.Slice initial_steps_page_bounds = 3;
+  exa.jetski_cortex_pb.ClientTrajectoryVerbosity trajectory_verbosity = 4;
+}
+
+message StreamAgentStateUpdatesResponse {
+  exa.jetski_cortex_pb.AgentStateUpdate update = 1;
+  string resume_token = 2;
+  int64 pending_agent_messages_sequence_number = 3;
+  google.gca.aicode.v1main.TrajectoryTruncation main_trajectory_truncation = 4;
+}
+
+message GetConversationRequest {
+  string conversation_id = 1;
+  string page_token = 2;
+  int32 page_size = 3;
+  exa.jetski_cortex_pb.ClientTrajectoryVerbosity trajectory_verbosity = 5;
+}
+
+message GetConversationResponse {
+  string conversation_id = 1;
+  exa.jetski_cortex_pb.AgentStateUpdate update = 2;
+  string next_page_token = 3;
+  string resume_token = 4;
+  exa.codeium_common_pb.Model pinned_model = 5;
+  string model_display_name = 6;
+  string execution_identity = 7;
+  string pinned_capsule_id = 8;
+  int64 pending_agent_messages_sequence_number = 9;
+}
+
+message ListConversationsRequest {
+  string page_token = 1;
+  int32 page_size = 2;
+  string project_id = 4;
+}
+
+message ListConversationsResponse {
+  message ExecutionIdentitiesEntry {
+    string key = 1;
+    string value = 2;
+  }
+
+  repeated exa.jetski_cortex_pb.CascadeTrajectorySummary conversations = 1;
+  string next_page_token = 2;
+  repeated google.gca.aicode.v1main.ListConversationsResponse.ExecutionIdentitiesEntry execution_identities = 3;
+}
+
+message Workspace {
+  string workspace_uri = 1;
+  string display_name = 2;
+  int64 update_time_micros = 3;
+  string project_id = 4;
+  bool archived = 6;
+}
+
+message ListWorkspacesRequest {
+  string execution_identity = 1;
+}
+
+message ListWorkspacesResponse {
+  repeated google.gca.aicode.v1main.Workspace workspaces = 1;
+}
+
+message CreateWorkspaceRequest {
+  string workspace_name = 1;
+  google.gca.aicode.v1main.VcsType vcs_type = 2;
+  string prompt_text = 3;
+  string execution_identity = 4;
+  oneof vcs_options {
+    google.gca.aicode.v1main.CogWorkspaceOptions cog_options = 5;
+  }
+}
+
+message CogWorkspaceOptions {
+  string gob_repo = 1;
+  string branch_ref = 2;
+}
+
+message CreateWorkspaceResponse {
+  google.gca.aicode.v1main.Workspace workspace = 1;
+}
+
+message ListAvailableModelsRequest {
+}
+
+message ModelOption {
+  exa.codeium_common_pb.Model model = 1;
+  string display_name = 2;
+  string description = 3;
+  bool is_default = 4;
+  exa.codeium_common_pb.QuotaInfo quota_info = 5;
+  string model_id = 6;
+}
+
+message ListAvailableModelsResponse {
+  repeated google.gca.aicode.v1main.ModelOption models = 1;
+}
+
+message GetMendelFlagsRequest {
+}
+
+message GetMendelFlagsResponse {
+  exa.codeium_common_pb.ExperimentConfig experiment_config = 1;
+}
+
+message UserAccountSettings {
+  bool telemetry_enabled = 1;
+  bool user_data_collection_force_disabled = 2;
+  bool marketing_emails_enabled = 3;
+}
+
+message GetUserAccountSettingsRequest {
+}
+
+message GetUserAccountSettingsResponse {
+  google.gca.aicode.v1main.UserAccountSettings settings = 1;
+}
+
+message SetUserAccountSettingsRequest {
+  google.gca.aicode.v1main.UserAccountSettings settings = 1;
+}
+
+message SetUserAccountSettingsResponse {
+  google.gca.aicode.v1main.UserAccountSettings settings = 1;
+}
+
+message GetUserProfileRequest {
+}
+
+message GetUserProfileResponse {
+  string email = 1;
+}
+
+message DeleteAllUserDataRequest {
+}
+
+message DeleteAllUserDataResponse {
+}
+
+message GetUserDataDeletionStatusRequest {
+}
+
+message GetUserDataDeletionStatusResponse {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    NONE = 1;
+    IN_PROGRESS = 2;
+  }
+
+  google.gca.aicode.v1main.GetUserDataDeletionStatusResponse.State state = 1;
+}
+
+message ListSlashCommandsRequest {
+  repeated string workspace_uris = 1;
+  string execution_identity = 2;
+  string conversation_id = 3;
+}
+
+message ListSlashCommandsResponse {
+  repeated exa.language_server_pb.SlashCommandDefinition commands = 1;
+}
+
+message ListCustomizationsRequest {
+  string workspace_uri = 1;
+  string execution_identity = 2;
+}
+
+message ListCustomizationsResponse {
+  enum PartialReason {
+    PARTIAL_REASON_UNSPECIFIED = 0;
+    DEADLINE_EXCEEDED = 1;
+    WORKSPACE_UNREADABLE = 2;
+  }
+
+  repeated exa.cortex_pb.WorkflowSpec skills = 1;
+  repeated exa.cortex_pb.WorkflowSpec shadowed_skills = 2;
+  repeated exa.cortex_pb.CortexMemory rules = 3;
+  repeated exa.cortex_pb.AgentCustomization agents = 4;
+  repeated google.gca.aicode.v1main.ListCustomizationsResponse.PartialReason partial_reasons = 5;
+}
+
+message ReadFileRequest {
+  string path = 1;
+  string conversation_id = 2;
+  string revision = 3;
+  bool user_initiated = 4;
+}
+
+message ReadFileResponse {
+  bytes content = 1;
+  bool truncated = 2;
+}
+
+message ReadDirRequest {
+  string path = 1;
+  string conversation_id = 2;
+  bool user_initiated = 3;
+}
+
+message ReadDirResponse {
+  message Entry {
+    string name = 1;
+    google.gca.aicode.v1main.ReadDirResponse.Type type = 2;
+  }
+
+  enum Type {
+    TYPE_UNSPECIFIED = 0;
+    TYPE_FILE = 1;
+    TYPE_DIRECTORY = 2;
+    TYPE_SYMLINK = 3;
+  }
+
+  repeated google.gca.aicode.v1main.ReadDirResponse.Entry entries = 1;
+  bool truncated = 2;
+}
+
+message SearchFilesRequest {
+  string path = 1;
+  string query = 2;
+  string conversation_id = 3;
+  int32 max_results = 4;
+  bool include_directories = 5;
+  bool user_initiated = 6;
+}
+
+message SearchFilesResponse {
+  message Match {
+    string path = 1;
+    string relative_path = 2;
+    bool is_directory = 3;
+  }
+
+  repeated google.gca.aicode.v1main.SearchFilesResponse.Match matches = 1;
+  bool truncated = 2;
+}
+
+message GetTurnDiffRequest {
+  string conversation_id = 1;
+  uint32 step_index = 2;
+}
+
+message GetTurnDiffResponse {
+  message FileDiffsEntry {
+    string key = 1;
+    exa.language_server_pb.FileDiffData value = 2;
+  }
+
+  repeated google.gca.aicode.v1main.GetTurnDiffResponse.FileDiffsEntry file_diffs = 1;
+  int32 total_additions = 2;
+  int32 total_deletions = 3;
+  exa.cortex_pb.CortexStepUserInput user_input = 4;
+  int32 turn_start_index = 5;
+  int32 turn_end_index_exclusive = 6;
+}
+
+message GetCodeActionDiffRequest {
+  string conversation_id = 1;
+  int32 step_index = 2;
+}
+
+message GetCodeActionDiffResponse {
+  exa.diff_action_pb.DiffBlock diff = 1;
+}
+
+message ListEnvironmentsRequest {
+  string execution_identity = 1;
+}
+
+message Environment {
+  message Capsule {
+    string capsule_id = 1;
+    repeated string tags = 2;
+    google.protobuf.Timestamp expiration_time = 3;
+  }
+
+  message Ace {
+    enum SetupStep {
+      SETUP_STEP_UNSPECIFIED = 0;
+      SETTING_UP_VM = 1;
+      SETTING_UP_ENVIRONMENT = 2;
+      CLONING_REPOSITORIES = 3;
+      COPYING_FILES = 4;
+    }
+
+    string vm_id = 1;
+    google.gca.aicode.v1main.Environment.Ace.SetupStep setup_step = 2;
+  }
+
+  enum ConnectionState {
+    CONNECTION_STATE_UNSPECIFIED = 0;
+    STARTING = 1;
+    CONNECTED = 2;
+    DISCONNECTED = 3;
+  }
+
+  bool is_default = 2;
+  google.gca.aicode.v1main.Environment.ConnectionState connection_state = 4;
+  oneof provider {
+    google.gca.aicode.v1main.Environment.Capsule capsule = 1;
+    google.gca.aicode.v1main.Environment.Ace ace = 3;
+  }
+}
+
+message ListEnvironmentsResponse {
+  repeated google.gca.aicode.v1main.Environment environments = 1;
+}
+
+message EnsureEnvironmentRequest {
+  message CapsuleOptions {
+    google.protobuf.Duration min_remaining_lifetime_duration = 1;
+  }
+
+  message AceOptions {
+    string project_id = 1;
+    string vm_id = 2;
+    string cascade_id = 3;
+    bool prepare_spare = 4;
+  }
+
+  string execution_identity = 3;
+  oneof provider {
+    google.gca.aicode.v1main.EnsureEnvironmentRequest.CapsuleOptions capsule = 1;
+    google.gca.aicode.v1main.EnsureEnvironmentRequest.AceOptions ace = 2;
+  }
+}
+
+message EnsureEnvironmentResponse {
+  google.gca.aicode.v1main.Environment environment = 1;
+}
+
+message ListTriggerOptionsRequest {
+}
+
+message ListTriggerOptionsResponse {
+  repeated exa.remote_agent_proxy_pb.TriggerOption trigger_options = 1;
+  bool oauth_consent_required = 2;
+  string oauth_authorize_uri = 3;
+}
+
+message CreateTriggerRequest {
+  exa.remote_agent_proxy_pb.RemoteTrigger trigger = 1;
+}
+
+message CreateTriggerResponse {
+  exa.remote_agent_proxy_pb.RemoteTrigger trigger = 1;
+}
+
+message UpdateTriggerRequest {
+  exa.remote_agent_proxy_pb.RemoteTrigger trigger = 1;
+  repeated string update_mask = 2;
+}
+
+message UpdateTriggerResponse {
+  exa.remote_agent_proxy_pb.RemoteTrigger trigger = 1;
+}
+
+message DeleteTriggerRequest {
+  string trigger_id = 1;
+  bool abort_active_runs = 2;
+}
+
+message DeleteTriggerResponse {
+}
+
+message ListTriggersRequest {
+  int32 page_size = 1;
+  string page_token = 2;
+}
+
+message ListTriggersResponse {
+  repeated exa.remote_agent_proxy_pb.RemoteTrigger triggers = 1;
+  string next_page_token = 2;
+}
+
+message RunTriggerRequest {
+  string trigger_id = 1;
+}
+
+message RunTriggerResponse {
+}
+
+message IdentityOption {
+  string username = 1;
+  string display_name = 2;
+  google.gca.aicode.v1main.IdentityType identity_type = 3;
+}
+
+message ListIdentitiesRequest {
+  string page_token = 1;
+  int32 page_size = 2;
+}
+
+message ListIdentitiesResponse {
+  repeated google.gca.aicode.v1main.IdentityOption identities = 1;
+  string next_page_token = 2;
+}
+
+message GetVersionControlStateRequest {
+  string workspace_uri = 1;
+}
+
+message GetVersionControlStateResponse {
+  exa.language_server_pb.WatchVersionControlStateResponse state = 1;
+}
+
+message CancelCascadeRequest {
+  string cascade_id = 1;
+  string reason = 2;
+  string ace_vm_id = 3;
+  repeated int32 step_indices = 4;
+}
+
+message CancelCascadeResponse {
+}
+
+message ListPluginsRequest {
+  string return_to_app = 1;
+}
+
+message ListPluginsResponse {
+  repeated exa.remote_agent_proxy_pb.PluginInfo plugins = 1;
+}
+
+message PluginInstallation {
+  enum Target {
+    TARGET_UNSPECIFIED = 0;
+    LOCAL = 1;
+    REMOTE = 2;
+    BOTH = 3;
+  }
+
+  string plugin_id = 1;
+  google.gca.aicode.v1main.PluginInstallation.Target target = 2;
+  repeated exa.remote_agent_proxy_pb.PluginConnection connections = 3;
+  google.protobuf.Timestamp create_time = 4;
+  google.protobuf.Timestamp update_time = 5;
+  string credential_key = 6;
+}
+
+message InstallPluginRequest {
+  string plugin_id = 1;
+  google.gca.aicode.v1main.PluginInstallation.Target target = 2;
+  string return_to_app = 3;
+}
+
+message InstallPluginResponse {
+  google.gca.aicode.v1main.PluginInstallation installation = 1;
+  string authorize_uri = 2;
+}
+
+message UninstallPluginRequest {
+  string plugin_id = 1;
+  google.gca.aicode.v1main.PluginInstallation.Target target = 2;
+}
+
+message UninstallPluginResponse {
+  google.gca.aicode.v1main.PluginInstallation installation = 1;
+}
+
+message ListPluginInstallationsRequest {
+}
+
+message ListPluginInstallationsResponse {
+  repeated google.gca.aicode.v1main.PluginInstallation installations = 1;
+}
+
+message GeneratePluginAccessTokenRequest {
+  string plugin_id = 1;
+  string account = 2;
+  bool force_refresh = 3;
+}
+
+message GeneratePluginAccessTokenResponse {
+  string access_token = 1;
+  google.protobuf.Timestamp expire_time = 2;
+  string account = 3;
+}
+
+message LocalPluginOAuthConfig {
+  string client_id = 1;
+  string client_secret = 2;
+  string authorize_uri = 3;
+  string token_uri = 4;
+  repeated string scopes = 5;
+  repeated string domains = 6;
+  string identity_uri = 7;
+  string identity_json_path = 8;
+}
+
+message StartLocalPluginSignInRequest {
+  enum SignInMode {
+    SIGN_IN_MODE_UNSPECIFIED = 0;
+    SIGN_IN_IF_NOT_YET = 1;
+    SIGN_IN_NEVER = 2;
+    SIGN_IN_ALWAYS = 3;
+  }
+
+  google.gca.aicode.v1main.LocalPluginOAuthConfig oauth_config = 1;
+  int32 loopback_port = 2;
+  google.gca.aicode.v1main.StartLocalPluginSignInRequest.SignInMode sign_in_mode = 3;
+  string return_to_app = 4;
+  string catalog_plugin_id = 5;
+}
+
+message StartLocalPluginSignInResponse {
+  string plugin_id = 1;
+  string authorize_uri = 2;
+  string state = 3;
+  bool connected = 4;
+}
+
+message CompleteLocalPluginSignInRequest {
+  string state = 1;
+  string code = 2;
+}
+
+message CompleteLocalPluginSignInResponse {
+  google.gca.aicode.v1main.PluginInstallation installation = 1;
+}
+
+message GetChangelistStatusRequest {
+  repeated int64 cl_numbers = 1;
+  bool include_content = 2;
+  bool include_checks = 3;
+}
+
+message GetChangelistStatusResponse {
+  repeated exa.language_server_pb.ChangelistStatus statuses = 1;
+}
+
+message ProjectResource {
+  enum Visibility {
+    VISIBILITY_UNSPECIFIED = 0;
+    PUBLIC = 1;
+    PRIVATE = 2;
+  }
+
+  string type = 1;
+  string resource_id = 2;
+  string display_name = 3;
+  string url = 4;
+  string icon_url = 5;
+  string project_id = 6;
+  string mime_type = 7;
+  int64 size_bytes = 8;
+  string mount_path = 9;
+  google.protobuf.Timestamp create_time = 10;
+  google.protobuf.Timestamp update_time = 11;
+  google.gca.aicode.v1main.ProjectResource.Visibility visibility = 12;
+  string default_branch = 13;
+}
+
+message ListAvailableResourcesRequest {
+  string type = 1;
+}
+
+message ListAvailableResourcesResponse {
+  repeated google.gca.aicode.v1main.ProjectResource resources = 1;
+  string oauth_access_token = 2;
+  string oauth_client_id = 3;
+}
+
+message ListResourceProvidersRequest {
+}
+
+message ListResourceProvidersResponse {
+  repeated exa.remote_agent_proxy_pb.ResourceProviderInfo providers = 1;
+}
+
+message UpdateProjectResourcesRequest {
+  string project_id = 1;
+  string title = 2;
+  repeated google.gca.aicode.v1main.ProjectResource add_resources = 3;
+  repeated google.gca.aicode.v1main.ProjectResource delete_resources = 4;
+}
+
+message UpdateProjectResourcesResponse {
+  repeated google.gca.aicode.v1main.ProjectResource resources = 1;
+}
+
+message ListProjectResourcesRequest {
+  string project_id = 1;
+  string type = 2;
+}
+
+message ListProjectResourcesResponse {
+  repeated google.gca.aicode.v1main.ProjectResource resources = 1;
+}
+
+message ProjectConfig {
+  string project_id = 1;
+  string title = 2;
+  int64 update_time_micros = 3;
+  bool archived = 4;
+  repeated google.gca.aicode.v1main.ProjectResource resources = 5;
+  google.gca.aicode.v1main.PermissionSettings permission_settings = 6;
+}
+
+message CreateProjectRequest {
+  google.gca.aicode.v1main.ProjectConfig project = 1;
+  string project_id = 2;
+}
+
+message CreateProjectResponse {
+  google.gca.aicode.v1main.ProjectConfig project = 1;
+}
+
+message ListProjectsRequest {
+}
+
+message ListProjectsResponse {
+  repeated google.gca.aicode.v1main.ProjectConfig projects = 1;
+}
+
+message ConversationConfig {
+  string interaction_id = 1;
+  bool pinned = 2;
+  bool archived = 3;
+  string title = 4;
+  bool marked_as_unread = 5;
+  google.protobuf.Timestamp last_user_view_time = 6;
+  string conversation_group_id = 7;
+  exa.codeium_common_pb.AgentPermissionPreset permission_preset = 8;
+}
+
+message UpsertConversationConfigRequest {
+  google.gca.aicode.v1main.ConversationConfig config = 1;
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+message UpsertConversationConfigResponse {
+  google.gca.aicode.v1main.ConversationConfig config = 1;
+}
+
+message DisconnectPluginRequest {
+  string plugin_id = 1;
+  string account = 2;
+}
+
+message DisconnectPluginResponse {
+}
+
+message UpdateProjectRequest {
+  google.gca.aicode.v1main.ProjectConfig project = 1;
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+message UpdateProjectResponse {
+  google.gca.aicode.v1main.ProjectConfig project = 1;
+}
+
+message DeleteAgentMessageRequest {
+  string conversation_id = 1;
+  string message_id = 2;
+}
+
+message DeleteAgentMessageResponse {
+}
+
+message CreateTerminalRequest {
+  string conversation_id = 1;
+  string request_id = 2;
+}
+
+message CreateTerminalResponse {
+  exa.language_server_pb.TerminalInfo terminal = 1;
+}
+
+message ListTerminalsRequest {
+  string conversation_id = 1;
+}
+
+message ListTerminalsResponse {
+  repeated exa.language_server_pb.TerminalInfo terminals = 1;
+}
+
+message SendTerminalInputRequest {
+  string terminal_id = 1;
+  string input_stream_id = 4;
+  int64 input_offset = 5;
+  oneof action {
+    bytes input = 2;
+    exa.language_server_pb.TerminalSize resize = 3;
+  }
+}
+
+message SendTerminalInputResponse {
+  int64 acked_offset = 1;
+}
+
+message StreamTerminalOutputRequest {
+  string terminal_id = 1;
+  int64 resume_offset = 2;
+}
+
+message StreamTerminalOutputResponse {
+  int64 offset = 3;
+  oneof event {
+    bytes output = 1;
+    int32 exit_code = 2;
+  }
+}
+
+message CloseTerminalRequest {
+  string terminal_id = 1;
+}
+
+message CloseTerminalResponse {
+}
+
+message UploadProjectFileRequest {
+  string project_id = 1;
+  string file_name = 2;
+  bytes content = 3;
+  string mime_type = 4;
+  int64 size_bytes = 5;
+  string title = 8;
+  gdata.Media blob = 9;
+  apiserving.MediaRequestInfo media_request_info = 10;
+  oneof source {
+    bytes inline_content = 6;
+    string blob_handle = 7;
+  }
+}
+
+message UploadProjectFileResponse {
+  google.gca.aicode.v1main.ProjectResource resource = 1;
+  apiserving.MediaResponseInfo media_response_info = 2;
+}
+
+message ReadProjectResourceRequest {
+  string project_id = 1;
+  string type = 2;
+  string resource_id = 3;
+}
+
+message ReadProjectResourceResponse {
+  google.gca.aicode.v1main.ProjectResource resource = 1;
+  bytes content = 2;
+  bool truncated = 3;
+}
+
+message HandleCascadeUserInteractionRequest {
+  string conversation_id = 1;
+  exa.cortex_pb.CascadeUserInteraction interaction = 2;
+}
+
+message HandleCascadeUserInteractionResponse {
+}
+
+message PermissionSettings {
+  exa.codeium_common_pb.PermissionGrantsConfig grants = 1;
+  exa.codeium_common_pb.AgentPermissionPreset permission_preset = 2;
+  optional exa.codeium_common_pb.ArtifactReviewMode artifact_review_mode = 3;
+  optional exa.codeium_common_pb.BrowserJsExecutionPolicy browser_js_execution_policy = 4;
+}
+
+message GetPermissionSettingsRequest {
+  string project_id = 1;
+}
+
+message GetPermissionSettingsResponse {
+  google.gca.aicode.v1main.PermissionSettings global = 1;
+  google.gca.aicode.v1main.PermissionSettings project = 2;
+}
+
+message SetPermissionPresetRequest {
+  google.gca.aicode.v1main.PermissionSettingsScope scope = 1;
+  string project_id = 2;
+  exa.codeium_common_pb.AgentPermissionPreset preset = 3;
+}
+
+message SetPermissionPresetResponse {
+  google.gca.aicode.v1main.PermissionSettings settings = 1;
+}
+
+message SetArtifactReviewModeRequest {
+  google.gca.aicode.v1main.PermissionSettingsScope scope = 1;
+  string project_id = 2;
+  optional exa.codeium_common_pb.ArtifactReviewMode artifact_review_mode = 3;
+}
+
+message SetArtifactReviewModeResponse {
+  google.gca.aicode.v1main.PermissionSettings settings = 1;
+}
+
+message SetBrowserJsExecutionPolicyRequest {
+  google.gca.aicode.v1main.PermissionSettingsScope scope = 1;
+  string project_id = 2;
+  optional exa.codeium_common_pb.BrowserJsExecutionPolicy browser_js_execution_policy = 3;
+}
+
+message SetBrowserJsExecutionPolicyResponse {
+  google.gca.aicode.v1main.PermissionSettings settings = 1;
+}
+
+message AddPermissionGrantsRequest {
+  google.gca.aicode.v1main.PermissionSettingsScope scope = 1;
+  string project_id = 2;
+  google.gca.aicode.v1main.PermissionGrantList list = 3;
+  repeated string grants = 4;
+}
+
+message AddPermissionGrantsResponse {
+  google.gca.aicode.v1main.PermissionSettings settings = 1;
+}
+
+message RemovePermissionGrantsRequest {
+  google.gca.aicode.v1main.PermissionSettingsScope scope = 1;
+  string project_id = 2;
+  google.gca.aicode.v1main.PermissionGrantList list = 3;
+  repeated string grants = 4;
+}
+
+message RemovePermissionGrantsResponse {
+  google.gca.aicode.v1main.PermissionSettings settings = 1;
+}
+
+message DeleteProjectRequest {
+  string project_id = 1;
+}
+
+message DeleteProjectResponse {
+}
+
+message RenewTriggerCredentialsRequest {
+  repeated string trigger_ids = 1;
+}
+
+message RenewTriggerCredentialsResponse {
+  int32 renewed_count = 1;
+  int32 trigger_count = 2;
+}
+
+message DeleteConversationRequest {
+  string conversation_id = 1;
+}
+
+message DeleteConversationResponse {
+}
+
+message GetUserQuotaSummaryRequest {
+}
+
+message GetUserQuotaSummaryResponse {
+  exa.language_server_pb.RetrieveUserQuotaSummaryResponse summary = 1;
+}
+
+message RevertCascadeToStepRequest {
+  string conversation_id = 1;
+  int32 step_index = 2;
+  bool conversation_only = 3;
+  string request_id = 4;
+}
+
+message RevertCascadeToStepResponse {
+}
+
+message TrajectoryTruncation {
+  int32 num_steps = 1;
+  string request_id = 2;
+}
+
+message GetCascadeNuxesRequest {
+}
+
+message GetCascadeNuxesResponse {
+  repeated exa.codeium_common_pb.CascadeNUXConfig nuxes = 1;
+}
+
+message GenerateConversationTitleRequest {
+  string prompt = 1;
+  repeated exa.codeium_common_pb.TextOrScopeItem items = 2;
+}
+
+message GenerateConversationTitleResponse {
+  string title = 1;
+}
+
+message AskSideQuestionRequest {
+  string conversation_id = 1;
+  string question = 2;
+  exa.codeium_common_pb.Model model = 3;
+}
+
+message AskSideQuestionResponse {
+  string answer = 1;
+}
+
+message StartBattleModeRequest {
+  repeated google.gca.aicode.v1main.BattleModeArm arms = 2;
+  optional int32 fork_step_index = 3;
+  oneof source {
+    string source_conversation_id = 1;
+    google.gca.aicode.v1main.BattleModeNewConversation new_source_conversation = 4;
+  }
+}
+
+message StartBattleModeResponse {
+  repeated string children_conversation_ids = 1;
+  int32 start_step_index = 2;
+  string source_conversation_id = 3;
+}
+
+message EndBattleModeRequest {
+  string winner_conversation_id = 1;
+  exa.language_server_pb.MergeStrategy merge_strategy = 2;
+  exa.cortex_pb.BattleEndType end_type = 3;
+  string source_conversation_id = 4;
+  bool force_stop_running = 5;
+}
+
+message EndBattleModeResponse {
+  string main_conversation_id = 1;
+  exa.language_server_pb.EndBattleModeError error = 2;
+  exa.codeium_common_pb.Model winning_model = 3;
+}
+
+message EliminateBattleModeArmRequest {
+  string source_conversation_id = 1;
+  string eliminated_conversation_id = 2;
+}
+
+message EliminateBattleModeArmResponse {
+  exa.cortex_pb.BattleModeInfo battle_mode_info = 1;
+}
+
+message BattleModeNewConversation {
+  string workspace_uri = 1;
+  exa.remote_agent_proxy_pb.Environment environment = 2;
+  exa.remote_agent_proxy_pb.ConfigOverrides config_overrides = 3;
+}
+
+message BattleModeArm {
+  string message_text = 1;
+  repeated exa.codeium_common_pb.TextOrScopeItem items = 2;
+  repeated exa.codeium_common_pb.Media media = 3;
+  exa.remote_agent_proxy_pb.ConfigOverrides config_overrides = 4;
+}
+
+message GetClientStorageItemsRequest {
+}
+
+message GetClientStorageItemsResponse {
+  message ItemsEntry {
+    string key = 1;
+    string value = 2;
+  }
+
+  repeated google.gca.aicode.v1main.GetClientStorageItemsResponse.ItemsEntry items = 1;
+}
+
+message UpdateClientStorageItemsRequest {
+  message ItemsEntry {
+    string key = 1;
+    string value = 2;
+  }
+
+  repeated google.gca.aicode.v1main.UpdateClientStorageItemsRequest.ItemsEntry items = 1;
+  repeated string keys_to_delete = 2;
+}
+
+message UpdateClientStorageItemsResponse {
+}
+
+message SandboxHttpHeader {
+  string name = 1;
+  string value = 2;
+}
+
+message FetchSandboxPortRequest {
+  string conversation_id = 1;
+  int32 port = 2;
+  string method = 3;
+  string path = 4;
+  repeated google.gca.aicode.v1main.SandboxHttpHeader headers = 5;
+  bytes body = 6;
+}
+
+message FetchSandboxPortResponse {
+  int32 status_code = 1;
+  repeated google.gca.aicode.v1main.SandboxHttpHeader headers = 2;
+  bytes body = 3;
+  bool truncated = 4;
+}
+
+message Agent {
+  string agent_id = 1;
+  string display_name = 2;
+  string execution_identity = 3;
+  google.gca.aicode.v1main.AgentStatus status = 4;
+  string capsule_id = 5;
+  int64 create_time_micros = 6;
+  int64 update_time_micros = 7;
+}
+
+message CreateAgentRequest {
+  string display_name = 1;
+  string execution_identity = 2;
+  string agent_id = 3;
+}
+
+message CreateAgentResponse {
+  google.gca.aicode.v1main.Agent agent = 1;
+}
+
+message GetAgentRequest {
+  string agent_id = 1;
+}
+
+message GetAgentResponse {
+  google.gca.aicode.v1main.Agent agent = 1;
+}
+
+message ListAgentsRequest {
+}
+
+message ListAgentsResponse {
+  repeated google.gca.aicode.v1main.Agent agents = 1;
+}
+
+message StreamVoiceRequest {
+  exa.remote_agent_proxy_pb.VoiceClientMessage message = 1;
+}
+
+message StreamVoiceResponse {
+  exa.remote_agent_proxy_pb.VoiceServerMessage message = 1;
+}
+
+service JetskiRemoteAgentProxyService {
+  rpc StartCascade (google.gca.aicode.v1main.StartCascadeRequest) returns (google.gca.aicode.v1main.StartCascadeResponse);
+  rpc SendUserCascadeMessage (google.gca.aicode.v1main.SendUserCascadeMessageRequest) returns (google.gca.aicode.v1main.SendUserCascadeMessageResponse);
+  rpc StreamAgentStateUpdates (google.gca.aicode.v1main.StreamAgentStateUpdatesRequest) returns (stream google.gca.aicode.v1main.StreamAgentStateUpdatesResponse);
+  rpc GetConversation (google.gca.aicode.v1main.GetConversationRequest) returns (google.gca.aicode.v1main.GetConversationResponse);
+  rpc ListConversations (google.gca.aicode.v1main.ListConversationsRequest) returns (google.gca.aicode.v1main.ListConversationsResponse);
+  rpc ListWorkspaces (google.gca.aicode.v1main.ListWorkspacesRequest) returns (google.gca.aicode.v1main.ListWorkspacesResponse);
+  rpc CreateWorkspace (google.gca.aicode.v1main.CreateWorkspaceRequest) returns (google.gca.aicode.v1main.CreateWorkspaceResponse);
+  rpc ListAvailableModels (google.gca.aicode.v1main.ListAvailableModelsRequest) returns (google.gca.aicode.v1main.ListAvailableModelsResponse);
+  rpc ListSlashCommands (google.gca.aicode.v1main.ListSlashCommandsRequest) returns (google.gca.aicode.v1main.ListSlashCommandsResponse);
+  rpc ReadFile (google.gca.aicode.v1main.ReadFileRequest) returns (google.gca.aicode.v1main.ReadFileResponse);
+  rpc GetTurnDiff (google.gca.aicode.v1main.GetTurnDiffRequest) returns (google.gca.aicode.v1main.GetTurnDiffResponse);
+  rpc GetCodeActionDiff (google.gca.aicode.v1main.GetCodeActionDiffRequest) returns (google.gca.aicode.v1main.GetCodeActionDiffResponse);
+  rpc ListEnvironments (google.gca.aicode.v1main.ListEnvironmentsRequest) returns (google.gca.aicode.v1main.ListEnvironmentsResponse);
+  rpc ReadDir (google.gca.aicode.v1main.ReadDirRequest) returns (google.gca.aicode.v1main.ReadDirResponse);
+  rpc ListTriggerOptions (google.gca.aicode.v1main.ListTriggerOptionsRequest) returns (google.gca.aicode.v1main.ListTriggerOptionsResponse);
+  rpc CreateTrigger (google.gca.aicode.v1main.CreateTriggerRequest) returns (google.gca.aicode.v1main.CreateTriggerResponse);
+  rpc UpdateTrigger (google.gca.aicode.v1main.UpdateTriggerRequest) returns (google.gca.aicode.v1main.UpdateTriggerResponse);
+  rpc DeleteTrigger (google.gca.aicode.v1main.DeleteTriggerRequest) returns (google.gca.aicode.v1main.DeleteTriggerResponse);
+  rpc ListTriggers (google.gca.aicode.v1main.ListTriggersRequest) returns (google.gca.aicode.v1main.ListTriggersResponse);
+  rpc ListIdentities (google.gca.aicode.v1main.ListIdentitiesRequest) returns (google.gca.aicode.v1main.ListIdentitiesResponse);
+  rpc GetVersionControlState (google.gca.aicode.v1main.GetVersionControlStateRequest) returns (google.gca.aicode.v1main.GetVersionControlStateResponse);
+  rpc CancelCascade (google.gca.aicode.v1main.CancelCascadeRequest) returns (google.gca.aicode.v1main.CancelCascadeResponse);
+  rpc ListPlugins (google.gca.aicode.v1main.ListPluginsRequest) returns (google.gca.aicode.v1main.ListPluginsResponse);
+  rpc EnsureEnvironment (google.gca.aicode.v1main.EnsureEnvironmentRequest) returns (google.gca.aicode.v1main.EnsureEnvironmentResponse);
+  rpc CreateProject (google.gca.aicode.v1main.CreateProjectRequest) returns (google.gca.aicode.v1main.CreateProjectResponse);
+  rpc UpsertConversationConfig (google.gca.aicode.v1main.UpsertConversationConfigRequest) returns (google.gca.aicode.v1main.UpsertConversationConfigResponse);
+  rpc ListResourceProviders (google.gca.aicode.v1main.ListResourceProvidersRequest) returns (google.gca.aicode.v1main.ListResourceProvidersResponse);
+  rpc ListAvailableResources (google.gca.aicode.v1main.ListAvailableResourcesRequest) returns (google.gca.aicode.v1main.ListAvailableResourcesResponse);
+  rpc UpdateProjectResources (google.gca.aicode.v1main.UpdateProjectResourcesRequest) returns (google.gca.aicode.v1main.UpdateProjectResourcesResponse);
+  rpc ListProjectResources (google.gca.aicode.v1main.ListProjectResourcesRequest) returns (google.gca.aicode.v1main.ListProjectResourcesResponse);
+  rpc DisconnectPlugin (google.gca.aicode.v1main.DisconnectPluginRequest) returns (google.gca.aicode.v1main.DisconnectPluginResponse);
+  rpc ListProjects (google.gca.aicode.v1main.ListProjectsRequest) returns (google.gca.aicode.v1main.ListProjectsResponse);
+  rpc UpdateProject (google.gca.aicode.v1main.UpdateProjectRequest) returns (google.gca.aicode.v1main.UpdateProjectResponse);
+  rpc DeleteAgentMessage (google.gca.aicode.v1main.DeleteAgentMessageRequest) returns (google.gca.aicode.v1main.DeleteAgentMessageResponse);
+  rpc CreateTerminal (google.gca.aicode.v1main.CreateTerminalRequest) returns (google.gca.aicode.v1main.CreateTerminalResponse);
+  rpc ListTerminals (google.gca.aicode.v1main.ListTerminalsRequest) returns (google.gca.aicode.v1main.ListTerminalsResponse);
+  rpc SendTerminalInput (google.gca.aicode.v1main.SendTerminalInputRequest) returns (google.gca.aicode.v1main.SendTerminalInputResponse);
+  rpc StreamTerminalOutput (google.gca.aicode.v1main.StreamTerminalOutputRequest) returns (stream google.gca.aicode.v1main.StreamTerminalOutputResponse);
+  rpc CloseTerminal (google.gca.aicode.v1main.CloseTerminalRequest) returns (google.gca.aicode.v1main.CloseTerminalResponse);
+  rpc UploadProjectFile (google.gca.aicode.v1main.UploadProjectFileRequest) returns (google.gca.aicode.v1main.UploadProjectFileResponse);
+  rpc ReadProjectResource (google.gca.aicode.v1main.ReadProjectResourceRequest) returns (google.gca.aicode.v1main.ReadProjectResourceResponse);
+  rpc HandleCascadeUserInteraction (google.gca.aicode.v1main.HandleCascadeUserInteractionRequest) returns (google.gca.aicode.v1main.HandleCascadeUserInteractionResponse);
+  rpc DeleteProject (google.gca.aicode.v1main.DeleteProjectRequest) returns (google.gca.aicode.v1main.DeleteProjectResponse);
+  rpc GetPermissionSettings (google.gca.aicode.v1main.GetPermissionSettingsRequest) returns (google.gca.aicode.v1main.GetPermissionSettingsResponse);
+  rpc SetPermissionPreset (google.gca.aicode.v1main.SetPermissionPresetRequest) returns (google.gca.aicode.v1main.SetPermissionPresetResponse);
+  rpc SetArtifactReviewMode (google.gca.aicode.v1main.SetArtifactReviewModeRequest) returns (google.gca.aicode.v1main.SetArtifactReviewModeResponse);
+  rpc SetBrowserJsExecutionPolicy (google.gca.aicode.v1main.SetBrowserJsExecutionPolicyRequest) returns (google.gca.aicode.v1main.SetBrowserJsExecutionPolicyResponse);
+  rpc AddPermissionGrants (google.gca.aicode.v1main.AddPermissionGrantsRequest) returns (google.gca.aicode.v1main.AddPermissionGrantsResponse);
+  rpc RemovePermissionGrants (google.gca.aicode.v1main.RemovePermissionGrantsRequest) returns (google.gca.aicode.v1main.RemovePermissionGrantsResponse);
+  rpc RenewTriggerCredentials (google.gca.aicode.v1main.RenewTriggerCredentialsRequest) returns (google.gca.aicode.v1main.RenewTriggerCredentialsResponse);
+  rpc InstallPlugin (google.gca.aicode.v1main.InstallPluginRequest) returns (google.gca.aicode.v1main.InstallPluginResponse);
+  rpc UninstallPlugin (google.gca.aicode.v1main.UninstallPluginRequest) returns (google.gca.aicode.v1main.UninstallPluginResponse);
+  rpc ListPluginInstallations (google.gca.aicode.v1main.ListPluginInstallationsRequest) returns (google.gca.aicode.v1main.ListPluginInstallationsResponse);
+  rpc GetMendelFlags (google.gca.aicode.v1main.GetMendelFlagsRequest) returns (google.gca.aicode.v1main.GetMendelFlagsResponse);
+  rpc DeleteConversation (google.gca.aicode.v1main.DeleteConversationRequest) returns (google.gca.aicode.v1main.DeleteConversationResponse);
+  rpc GetUserQuotaSummary (google.gca.aicode.v1main.GetUserQuotaSummaryRequest) returns (google.gca.aicode.v1main.GetUserQuotaSummaryResponse);
+  rpc GetUserAccountSettings (google.gca.aicode.v1main.GetUserAccountSettingsRequest) returns (google.gca.aicode.v1main.GetUserAccountSettingsResponse);
+  rpc SetUserAccountSettings (google.gca.aicode.v1main.SetUserAccountSettingsRequest) returns (google.gca.aicode.v1main.SetUserAccountSettingsResponse);
+  rpc GetUserProfile (google.gca.aicode.v1main.GetUserProfileRequest) returns (google.gca.aicode.v1main.GetUserProfileResponse);
+  rpc RevertCascadeToStep (google.gca.aicode.v1main.RevertCascadeToStepRequest) returns (google.gca.aicode.v1main.RevertCascadeToStepResponse);
+  rpc GetCascadeNuxes (google.gca.aicode.v1main.GetCascadeNuxesRequest) returns (google.gca.aicode.v1main.GetCascadeNuxesResponse);
+  rpc GenerateConversationTitle (google.gca.aicode.v1main.GenerateConversationTitleRequest) returns (google.gca.aicode.v1main.GenerateConversationTitleResponse);
+  rpc AskSideQuestion (google.gca.aicode.v1main.AskSideQuestionRequest) returns (google.gca.aicode.v1main.AskSideQuestionResponse);
+  rpc DeleteAllUserData (google.gca.aicode.v1main.DeleteAllUserDataRequest) returns (google.gca.aicode.v1main.DeleteAllUserDataResponse);
+  rpc GetUserDataDeletionStatus (google.gca.aicode.v1main.GetUserDataDeletionStatusRequest) returns (google.gca.aicode.v1main.GetUserDataDeletionStatusResponse);
+  rpc StartBattleMode (google.gca.aicode.v1main.StartBattleModeRequest) returns (google.gca.aicode.v1main.StartBattleModeResponse);
+  rpc EndBattleMode (google.gca.aicode.v1main.EndBattleModeRequest) returns (google.gca.aicode.v1main.EndBattleModeResponse);
+  rpc EliminateBattleModeArm (google.gca.aicode.v1main.EliminateBattleModeArmRequest) returns (google.gca.aicode.v1main.EliminateBattleModeArmResponse);
+  rpc GetClientStorageItems (google.gca.aicode.v1main.GetClientStorageItemsRequest) returns (google.gca.aicode.v1main.GetClientStorageItemsResponse);
+  rpc UpdateClientStorageItems (google.gca.aicode.v1main.UpdateClientStorageItemsRequest) returns (google.gca.aicode.v1main.UpdateClientStorageItemsResponse);
+  rpc GeneratePluginAccessToken (google.gca.aicode.v1main.GeneratePluginAccessTokenRequest) returns (google.gca.aicode.v1main.GeneratePluginAccessTokenResponse);
+  rpc FetchSandboxPort (google.gca.aicode.v1main.FetchSandboxPortRequest) returns (google.gca.aicode.v1main.FetchSandboxPortResponse);
+  rpc SearchFiles (google.gca.aicode.v1main.SearchFilesRequest) returns (google.gca.aicode.v1main.SearchFilesResponse);
+  rpc StartLocalPluginSignIn (google.gca.aicode.v1main.StartLocalPluginSignInRequest) returns (google.gca.aicode.v1main.StartLocalPluginSignInResponse);
+  rpc CompleteLocalPluginSignIn (google.gca.aicode.v1main.CompleteLocalPluginSignInRequest) returns (google.gca.aicode.v1main.CompleteLocalPluginSignInResponse);
+  rpc CreateAgent (google.gca.aicode.v1main.CreateAgentRequest) returns (google.gca.aicode.v1main.CreateAgentResponse);
+  rpc GetAgent (google.gca.aicode.v1main.GetAgentRequest) returns (google.gca.aicode.v1main.GetAgentResponse);
+  rpc ListAgents (google.gca.aicode.v1main.ListAgentsRequest) returns (google.gca.aicode.v1main.ListAgentsResponse);
+  rpc GetChangelistStatus (google.gca.aicode.v1main.GetChangelistStatusRequest) returns (google.gca.aicode.v1main.GetChangelistStatusResponse);
+  rpc RunTrigger (google.gca.aicode.v1main.RunTriggerRequest) returns (google.gca.aicode.v1main.RunTriggerResponse);
+  rpc StreamVoice (stream google.gca.aicode.v1main.StreamVoiceRequest) returns (stream google.gca.aicode.v1main.StreamVoiceResponse);
+  rpc ListCustomizations (google.gca.aicode.v1main.ListCustomizationsRequest) returns (google.gca.aicode.v1main.ListCustomizationsResponse);
+}

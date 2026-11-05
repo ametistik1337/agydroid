@@ -1,0 +1,6 @@
+syntax = "proto2";
+
+package pattributes;
+
+import "net/proto2/proto/descriptor.proto";
+import "privacy/pattributes/containers/proto_field/proto_field_attributes.proto";

@@ -80,7 +80,8 @@ data class ChatMessage(
     val timestamp: Long = System.currentTimeMillis(),
     val isStreaming: Boolean = false,
     val isCompactionDivider: Boolean = false,
-    val isCompacting: Boolean = false
+    val isCompacting: Boolean = false,
+    val isCanceled: Boolean = false
 ) {
     val safeAttachments: List<BufferItem>
         get() = (attachments as List<BufferItem>?) ?: emptyList()

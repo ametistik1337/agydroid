@@ -1,0 +1,13 @@
+syntax = "proto2";
+
+package af.data;
+
+import "net/proto2/proto/descriptor.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+enum FrontendMethodType {
+  UNKNOWN_FRONTEND_METHOD_TYPE = 0;
+  FETCH = 1;
+  MUTATE = 2;
+  SERVER_STREAM = 3;
+}

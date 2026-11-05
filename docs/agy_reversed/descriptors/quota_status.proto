@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package google.gca.aicode.v1main;
+
+import "google/api/versioning.proto";
+import "google/protobuf/timestamp.proto";
+import "storage/datapol/annotations/proto/semantic_annotations.proto";
+
+message QuotaSummary {
+  message Group {
+    string display_name = 1;
+    string description = 2;
+    repeated google.gca.aicode.v1main.QuotaSummary.Bucket buckets = 3;
+  }
+
+  message Bucket {
+    string bucket_id = 1;
+    string display_name = 2;
+    string description = 3;
+    string refresh_window_label = 4;
+    float remaining_fraction = 5;
+    bool disabled = 6;
+    google.protobuf.Timestamp reset_time = 7;
+  }
+
+  string description = 1;
+  repeated google.gca.aicode.v1main.QuotaSummary.Group groups = 2;
+}
