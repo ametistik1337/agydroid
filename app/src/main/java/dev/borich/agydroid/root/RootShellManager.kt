@@ -77,6 +77,11 @@ object RootShellManager {
     @Volatile
     private var cachedStatus: RootStatus? = null
 
+    private val shellExecutor: java.util.concurrent.ExecutorService =
+        java.util.concurrent.Executors.newCachedThreadPool { runnable ->
+            Thread(runnable, "RootShellWorker").apply { isDaemon = true }
+        }
+
     /**
      * libsu Initializer configured in AgyApplication.
      * Injects the unified PATH and terminal environment into every persistent root shell.
@@ -234,7 +239,7 @@ object RootShellManager {
     fun execute(
         command: String,
         workingDir: String? = null,
-        timeoutSeconds: Long = 60
+        timeoutSeconds: Long = 15
     ): CommandResult {
         val trimmed = command.trim()
         if (trimmed.isEmpty()) {
@@ -248,7 +253,7 @@ object RootShellManager {
             command
         }
 
-        // Strategy 1: libsu persistent shell
+        // Strategy 1: libsu persistent shell with timeout protection
         try {
             var shell = Shell.getCachedShell()
             if (shell == null || !shell.isRoot) {
@@ -256,13 +261,27 @@ object RootShellManager {
                 shell = Shell.getShell()
             }
             if (shell.isRoot) {
-                val res = Shell.cmd(effectiveCmd).exec()
-                return CommandResult(
-                    stdout = res.out.joinToString("\n").trim(),
-                    stderr = res.err.joinToString("\n").trim(),
-                    exitCode = res.code,
-                    isRoot = true
-                )
+                val future = shellExecutor.submit<CommandResult> {
+                    val res = Shell.cmd(effectiveCmd).exec()
+                    CommandResult(
+                        stdout = res.out.joinToString("\n").trim(),
+                        stderr = res.err.joinToString("\n").trim(),
+                        exitCode = res.code,
+                        isRoot = true
+                    )
+                }
+                return try {
+                    future.get(timeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
+                } catch (te: java.util.concurrent.TimeoutException) {
+                    future.cancel(true)
+                    Log.w(TAG, "libsu execution timed out after ${timeoutSeconds}s: $command")
+                    CommandResult(
+                        stdout = "",
+                        stderr = "Команда превысила таймаут (${timeoutSeconds}с)",
+                        exitCode = 124,
+                        isRoot = true
+                    )
+                }
             }
         } catch (e: Exception) {
             Log.d(TAG, "libsu execution fallback triggered: ${e.message}")
@@ -296,8 +315,7 @@ object RootShellManager {
                     }
 
                     val proc = pb.start()
-                    val (stdout, stderr) = readProcessOutput(proc)
-                    val exitCode = proc.exitValue()
+                    val (stdout, stderr, exitCode) = readProcessOutput(proc, timeoutSeconds)
 
                     // Check if su succeeded (if invalid option, try next su variant)
                     if (stderr.contains("invalid option") || stderr.contains("Unknown option")) {
@@ -326,8 +344,7 @@ object RootShellManager {
                 if (dir.exists() && dir.isDirectory) pb.directory(dir)
             }
             val proc = pb.start()
-            val (stdout, stderr) = readProcessOutput(proc)
-            val exitCode = proc.exitValue()
+            val (stdout, stderr, exitCode) = readProcessOutput(proc, timeoutSeconds)
             CommandResult(
                 stdout = stdout,
                 stderr = stderr,
@@ -344,7 +361,7 @@ object RootShellManager {
         }
     }
 
-    private fun readProcessOutput(proc: Process): Pair<String, String> {
+    private fun readProcessOutput(proc: Process, timeoutSeconds: Long = 15L): Triple<String, String, Int> {
         var stdout = ""
         var stderr = ""
         val outThread = Thread {
@@ -359,9 +376,22 @@ object RootShellManager {
         }
         outThread.start()
         errThread.start()
-        proc.waitFor()
-        outThread.join()
-        errThread.join()
-        return Pair(stdout, stderr)
+        val finished = try {
+            proc.waitFor(timeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
+        } catch (_: InterruptedException) {
+            false
+        }
+        if (!finished) {
+            try {
+                proc.destroyForcibly()
+            } catch (_: Exception) {}
+            stderr = if (stderr.isNotBlank()) "$stderr\nКоманда превысила таймаут (${timeoutSeconds}с)" else "Команда превысила таймаут (${timeoutSeconds}с)"
+        }
+        try {
+            outThread.join(1000)
+            errThread.join(1000)
+        } catch (_: Exception) {}
+        val exitCode = if (finished) proc.exitValue() else 124
+        return Triple(stdout, stderr, exitCode)
     }
 }

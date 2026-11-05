@@ -1385,6 +1385,8 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
                 else -> model
             }
 
+            var streamError: String? = null
+
             // Stream one turn from Google Cloud Code
             client.streamGenerateContent(
                 model = effectiveModel,
@@ -1499,20 +1501,24 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
                     }
 
                     is AgyCloudCodeClient.SseEvent.Error -> {
-                        emit(
-                            StreamOutputEnvelope(
-                                event = "result",
-                                result = StreamResult(
-                                    conversationId = effectiveConvId,
-                                    status = "ERROR",
-                                    error = event.message,
-                                    response = totalResponseText
-                                )
-                            )
-                        )
-                        return@collect
+                        streamError = event.message
                     }
                 }
+            }
+
+            if (streamError != null) {
+                emit(
+                    StreamOutputEnvelope(
+                        event = "result",
+                        result = StreamResult(
+                            conversationId = effectiveConvId,
+                            status = "ERROR",
+                            error = streamError,
+                            response = totalResponseText
+                        )
+                    )
+                )
+                return@flow
             }
 
             // Record model's turn in conversation history
