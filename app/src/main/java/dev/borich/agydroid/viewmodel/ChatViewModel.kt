@@ -1889,7 +1889,8 @@ class ChatViewModel @JvmOverloads constructor(
                                             arguments = step.toolArgs ?: "",
                                             output = step.toolOutput,
                                             status = toolStatus,
-                                            toolSummary = step.toolSummary
+                                            toolSummary = step.toolSummary,
+                                            contentOffset = newContent.length
                                         )
                                     )
                                 }

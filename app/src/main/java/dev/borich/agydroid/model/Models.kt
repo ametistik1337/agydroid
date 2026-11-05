@@ -50,7 +50,8 @@ data class ToolCallInfo(
     val arguments: String,
     val output: String? = null,
     val status: ToolStatus = ToolStatus.RUNNING,
-    val toolSummary: String? = null
+    val toolSummary: String? = null,
+    val contentOffset: Int = -1
 ) {
     val effectiveToolSummary: String?
         get() {

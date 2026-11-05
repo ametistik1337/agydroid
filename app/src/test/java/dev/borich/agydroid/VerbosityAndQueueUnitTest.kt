@@ -7,8 +7,10 @@ import dev.borich.agydroid.model.MessageRole
 import dev.borich.agydroid.model.ToolCallInfo
 import dev.borich.agydroid.model.ToolStatus
 import dev.borich.agydroid.settings.VerbosityLevel
+import dev.borich.agydroid.ui.components.MessageSegment
 import dev.borich.agydroid.ui.components.ToolFormatter
 import dev.borich.agydroid.ui.components.getFileTypeColor
+import dev.borich.agydroid.ui.components.partitionMessageSegments
 import dev.borich.agydroid.ui.theme.DriftAccent
 import dev.borich.agydroid.ui.theme.DriftMuted
 import dev.borich.agydroid.viewmodel.ChatViewModel
@@ -260,5 +262,87 @@ class VerbosityAndQueueUnitTest {
         val singleAccount = listOf("only@gmail.com")
         val remainingSingle = singleAccount.filter { !it.equals("only@gmail.com", ignoreCase = true) }
         assertTrue(remainingSingle.isEmpty())
+    }
+
+    @Test
+    fun testPartitionMessageSegmentsChronologicalInterleaving() {
+        // talk 1 (len 10) -> cmd 1, cmd 2 (offset 10) -> talk 2 (len 10) -> cmd 3 (offset 20) -> talk 3
+        val content = "talk111111" + "talk222222" + "talk333333"
+        val tools = listOf(
+            ToolCallInfo(id = "1", name = "read_file", arguments = "{}", contentOffset = 10),
+            ToolCallInfo(id = "2", name = "read_file", arguments = "{}", contentOffset = 10),
+            ToolCallInfo(id = "3", name = "run_command", arguments = "{}", contentOffset = 20)
+        )
+
+        val segments = partitionMessageSegments(content, tools, isStreaming = false)
+
+        assertEquals(5, segments.size)
+        assertTrue(segments[0] is MessageSegment.Text)
+        assertEquals("talk111111", (segments[0] as MessageSegment.Text).content)
+
+        assertTrue(segments[1] is MessageSegment.ToolCluster)
+        assertEquals(listOf("1", "2"), (segments[1] as MessageSegment.ToolCluster).tools.map { it.id })
+
+        assertTrue(segments[2] is MessageSegment.Text)
+        assertEquals("talk222222", (segments[2] as MessageSegment.Text).content)
+
+        assertTrue(segments[3] is MessageSegment.ToolCluster)
+        assertEquals(listOf("3"), (segments[3] as MessageSegment.ToolCluster).tools.map { it.id })
+
+        assertTrue(segments[4] is MessageSegment.Text)
+        assertEquals("talk333333", (segments[4] as MessageSegment.Text).content)
+    }
+
+    @Test
+    fun testPartitionMessageSegmentsSingleBatchStackedAtBottom() {
+        // When all commands are in a single batch before talk (offset <= 0),
+        // they must be stacked at the bottom of the response, NOT at the top.
+        val content = "Here is the comprehensive response after running tools."
+        val tools = listOf(
+            ToolCallInfo(id = "1", name = "read_file", arguments = "{}", contentOffset = 0),
+            ToolCallInfo(id = "2", name = "run_command", arguments = "{}", contentOffset = 0),
+            ToolCallInfo(id = "3", name = "write_file", arguments = "{}", contentOffset = 0)
+        )
+
+        val segments = partitionMessageSegments(content, tools, isStreaming = false)
+
+        assertEquals(2, segments.size)
+        assertTrue(segments[0] is MessageSegment.Text)
+        assertEquals(content, (segments[0] as MessageSegment.Text).content)
+
+        assertTrue(segments[1] is MessageSegment.ToolCluster)
+        assertEquals(3, (segments[1] as MessageSegment.ToolCluster).tools.size)
+    }
+
+    @Test
+    fun testPartitionMessageSegmentsLegacySessionsWithoutOffsets() {
+        // Legacy sessions where contentOffset = -1: all tools stacked at bottom
+        val content = "Legacy answer"
+        val tools = listOf(
+            ToolCallInfo(id = "1", name = "read_file", arguments = "{}", contentOffset = -1),
+            ToolCallInfo(id = "2", name = "read_file", arguments = "{}", contentOffset = -1)
+        )
+
+        val segments = partitionMessageSegments(content, tools, isStreaming = false)
+
+        assertEquals(2, segments.size)
+        assertTrue(segments[0] is MessageSegment.Text)
+        assertEquals("Legacy answer", (segments[0] as MessageSegment.Text).content)
+        assertTrue(segments[1] is MessageSegment.ToolCluster)
+    }
+
+    @Test
+    fun testPartitionMessageSegmentsToolsOnlyNoText() {
+        val tools = listOf(
+            ToolCallInfo(id = "1", name = "read_file", arguments = "{}"),
+            ToolCallInfo(id = "2", name = "run_command", arguments = "{}")
+        )
+
+        val segments = partitionMessageSegments("", tools, isStreaming = true)
+
+        assertEquals(2, segments.size)
+        assertTrue(segments[0] is MessageSegment.ToolCluster)
+        assertTrue(segments[1] is MessageSegment.Text)
+        assertTrue((segments[1] as MessageSegment.Text).isStreaming)
     }
 }

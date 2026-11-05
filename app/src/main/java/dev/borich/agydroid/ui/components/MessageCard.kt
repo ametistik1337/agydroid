@@ -305,79 +305,65 @@ fun MessageCard(
                         )
                     }
 
-                    // Tool executions based on verbosity level
-                    when (verbosity.lowercase()) {
-                        "low" -> {
-                            if (toolCalls.isNotEmpty()) {
-                                StackedLowVerboseToolCard(
-                                    tools = toolCalls,
-                                    onApprove = onApproveTool,
-                                    onReject = onRejectTool,
-                                    modifier = Modifier.padding(bottom = 6.dp)
-                                )
-                            }
-                        }
-                        "high" -> {
-                            toolCalls.forEach { tool ->
-                                ToolCard(
-                                    tool = tool,
-                                    onApprove = onApproveTool,
-                                    onReject = onRejectTool,
-                                    modifier = Modifier.padding(bottom = 6.dp)
-                                )
-                            }
-                        }
-                        else -> { // "medium" (original CLI default)
-                            if (toolCalls.isNotEmpty()) {
-                                GroupedMediumVerboseToolCards(
-                                    tools = toolCalls,
-                                    onApprove = onApproveTool,
-                                    onReject = onRejectTool,
-                                    modifier = Modifier.padding(bottom = 6.dp)
-                                )
-                            }
-                        }
+                    // Chronological segments (interleaved text & tool clusters)
+                    val segments = remember(message.content, toolCalls, message.isStreaming) {
+                        partitionMessageSegments(
+                            content = message.content,
+                            toolCalls = toolCalls,
+                            isStreaming = message.isStreaming
+                        )
                     }
 
-                    // Assistant message content
-                    if (message.content.isNotEmpty() || message.isStreaming) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .animateContentSize(
-                                    animationSpec = spring(
-                                        dampingRatio = 0.85f,
-                                        stiffness = Spring.StiffnessMediumLow
-                                    )
+                    segments.forEach { segment ->
+                        when (segment) {
+                            is MessageSegment.ToolCluster -> {
+                                RenderToolCluster(
+                                    tools = segment.tools,
+                                    verbosity = verbosity,
+                                    onApprove = onApproveTool,
+                                    onReject = onRejectTool
                                 )
-                                .padding(vertical = 2.dp)
-                        ) {
-                            if (message.content.isEmpty() && message.isStreaming) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.thinking),
-                                        color = colors.textMuted,
-                                        fontSize = 13.5.sp,
-                                        fontStyle = FontStyle.Italic
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    StreamingCursor(height = 14.dp)
-                                }
-                            } else {
-                                CompositionLocalProvider(
-                                    LocalTextToolbar provides quoteTextToolbar
-                                ) {
-                                    SelectionContainer {
-                                        MarkdownContent(
-                                            content = message.content,
-                                            isStreaming = message.isStreaming,
-                                            onImageClick = { src, alt ->
-                                                previewImage = Pair(src, alt)
-                                            }
+                            }
+                            is MessageSegment.Text -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .animateContentSize(
+                                            animationSpec = spring(
+                                                dampingRatio = 0.85f,
+                                                stiffness = Spring.StiffnessMediumLow
+                                            )
                                         )
+                                        .padding(vertical = 2.dp)
+                                ) {
+                                    if (segment.content.isEmpty() && segment.isStreaming) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.thinking),
+                                                color = colors.textMuted,
+                                                fontSize = 13.5.sp,
+                                                fontStyle = FontStyle.Italic
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            StreamingCursor(height = 14.dp)
+                                        }
+                                    } else if (segment.content.isNotEmpty()) {
+                                        CompositionLocalProvider(
+                                            LocalTextToolbar provides quoteTextToolbar
+                                        ) {
+                                            SelectionContainer {
+                                                MarkdownContent(
+                                                    content = segment.content,
+                                                    isStreaming = segment.isStreaming,
+                                                    onImageClick = { src, alt ->
+                                                        previewImage = Pair(src, alt)
+                                                    }
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -501,6 +487,46 @@ fun MessageCard(
             alt = alt,
             onDismiss = { previewImage = null }
         )
+    }
+}
+
+@Composable
+private fun RenderToolCluster(
+    tools: List<ToolCallInfo>,
+    verbosity: String,
+    onApprove: ((ToolCallInfo) -> Unit)?,
+    onReject: ((ToolCallInfo) -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    if (tools.isEmpty()) return
+
+    when (verbosity.lowercase()) {
+        "low" -> {
+            StackedLowVerboseToolCard(
+                tools = tools,
+                onApprove = onApprove,
+                onReject = onReject,
+                modifier = modifier.padding(bottom = 6.dp)
+            )
+        }
+        "high" -> {
+            tools.forEach { tool ->
+                ToolCard(
+                    tool = tool,
+                    onApprove = onApprove,
+                    onReject = onReject,
+                    modifier = modifier.padding(bottom = 6.dp)
+                )
+            }
+        }
+        else -> { // "medium" (original CLI default)
+            GroupedMediumVerboseToolCards(
+                tools = tools,
+                onApprove = onApprove,
+                onReject = onReject,
+                modifier = modifier.padding(bottom = 6.dp)
+            )
+        }
     }
 }
 
