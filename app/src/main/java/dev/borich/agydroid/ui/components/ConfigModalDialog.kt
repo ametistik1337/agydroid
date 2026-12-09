@@ -57,6 +57,7 @@ fun ConfigModalDialog(
     onSelectToolPermission: (String) -> Unit,
     onSelectQueuedMessages: (String) -> Unit,
     onSelectPickerGrouping: (String) -> Unit,
+    onOpenGeminiEditor: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val colors = LocalAppColors.current
@@ -234,6 +235,55 @@ fun ConfigModalDialog(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (isSelected) coinColor else colors.textPrimary
+                                )
+                            }
+                        }
+                    }
+
+                    if (onOpenGeminiEditor != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(colors.surface)
+                                .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "Системные правила (GEMINI.md)",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    color = colors.textPrimary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Глобальные и проектные инструкции",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 8.5.sp,
+                                    color = colors.textMuted
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(colors.accent)
+                                    .tactileClickable(pressedScale = 0.94f) {
+                                        onOpenGeminiEditor()
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Настроить",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.onAccent
                                 )
                             }
                         }

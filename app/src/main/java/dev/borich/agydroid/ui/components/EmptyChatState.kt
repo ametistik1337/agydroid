@@ -46,7 +46,7 @@ import java.io.File
  */
 @Composable
 fun EmptyChatState(
-    currentWorkspacePath: String = "/sdcard",
+    currentWorkspacePath: String = "/agents",
     onOpenProjectPicker: () -> Unit = {},
     modifier: Modifier = Modifier,
     onSelectHint: (String) -> Unit = {}

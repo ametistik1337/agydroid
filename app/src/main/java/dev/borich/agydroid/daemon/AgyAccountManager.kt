@@ -42,8 +42,10 @@ class AgyAccountManager {
         const val ACTIVE_SECRET_PATH = "$BASE_DIR/secret.json"
         const val ACTIVE_OAUTH_PATH = "$BASE_DIR/oauth_creds.json"
         const val QUOTAS_CACHE_FILE = "$BASE_DIR/account_quotas.json"
-        const val HOST_OAUTH_PATH = "/sdcard/.gemini/oauth_creds.json"
-        const val HOST_ACCOUNTS_PATH = "/sdcard/.gemini/google_accounts.json"
+        const val HOST_OAUTH_PATH = "/agents/.gemini/oauth_creds.json"
+        const val HOST_ACCOUNTS_PATH = "/agents/.gemini/google_accounts.json"
+        const val FALLBACK_HOST_OAUTH_PATH = "/sdcard/.gemini/oauth_creds.json"
+        const val FALLBACK_HOST_ACCOUNTS_PATH = "/sdcard/.gemini/google_accounts.json"
 
         const val OAUTH_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
         const val OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -1138,15 +1140,23 @@ class AgyAccountManager {
                 return@withContext null
             }
 
-            // Check host / preseed files
-            val oauthContent = readRootFile(HOST_OAUTH_PATH)
+            // Check host / preseed files (/agents/.gemini first, fallback to /sdcard/.gemini)
+            var oauthContent = readRootFile(HOST_OAUTH_PATH)
+            var activeOauthPath = HOST_OAUTH_PATH
+            var accountsContent = readRootFile(HOST_ACCOUNTS_PATH)
             if (oauthContent.isNullOrBlank()) {
-                Log.d(TAG, "No preseed token found at $HOST_OAUTH_PATH")
+                oauthContent = readRootFile(FALLBACK_HOST_OAUTH_PATH)
+                if (!oauthContent.isNullOrBlank()) {
+                    activeOauthPath = FALLBACK_HOST_OAUTH_PATH
+                    accountsContent = readRootFile(FALLBACK_HOST_ACCOUNTS_PATH)
+                }
+            }
+            if (oauthContent.isNullOrBlank()) {
+                Log.d(TAG, "No preseed token found at $HOST_OAUTH_PATH (or $FALLBACK_HOST_OAUTH_PATH)")
                 return@withContext null
             }
 
             var targetEmail: String? = null
-            val accountsContent = readRootFile(HOST_ACCOUNTS_PATH)
             if (!accountsContent.isNullOrBlank()) {
                 try {
                     val root = JsonParser.parseString(accountsContent).asJsonObject
@@ -1158,7 +1168,7 @@ class AgyAccountManager {
                 }
             }
 
-            Log.i(TAG, "Preseeding default account (hint email: $targetEmail) from $HOST_OAUTH_PATH")
+            Log.i(TAG, "Preseeding default account (hint email: $targetEmail) from $activeOauthPath")
             val result = addAccount(
                 targetEmail = targetEmail ?: "",
                 credentialsInput = oauthContent,
@@ -1303,26 +1313,34 @@ class AgyAccountManager {
     }
 
     private fun readRootFile(path: String): String? {
-        val res = dev.borich.agydroid.root.RootShellManager.execute("cat \"$path\" 2>/dev/null")
-        if (res.exitCode == 0 && res.output.isNotEmpty()) {
-            return res.output
-        }
-        return try {
+        try {
             val file = java.io.File(path)
             if (file.exists() && file.canRead()) {
-                file.readText()
-            } else null
-        } catch (e: Exception) {
-            null
+                return file.readText()
+            }
+        } catch (_: Exception) {}
+        if (!RootShellManager.detectRoot(forceRefresh = false).isGranted) {
+            return null
         }
+        val res = RootShellManager.execute("cat \"$path\" 2>/dev/null")
+        return if (res.exitCode == 0 && res.output.isNotEmpty()) res.output else null
     }
 
     private fun writeRootFile(path: String, content: String): Boolean {
+        try {
+            val file = java.io.File(path)
+            file.parentFile?.let { if (!it.exists()) it.mkdirs() }
+            file.writeText(content)
+            return true
+        } catch (_: Exception) {}
+        if (!RootShellManager.detectRoot(forceRefresh = false).isGranted) {
+            return false
+        }
         // Safe multiline write using base64 via RootShellManager with parent dir creation
         val b64 = Base64.encodeToString(content.toByteArray(), Base64.NO_WRAP)
         val dir = java.io.File(path).parent ?: "/data/local/tmp"
         val cmd = "mkdir -p \"$dir\" && echo '$b64' | base64 -d > \"$path\" && chmod 600 \"$path\""
-        val res = dev.borich.agydroid.root.RootShellManager.execute(cmd)
+        val res = RootShellManager.execute(cmd)
         return res.isSuccess
     }
 }

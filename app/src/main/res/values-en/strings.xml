@@ -119,7 +119,7 @@
 
     <string name="path_dialog_title">enter file path</string>
     <string name="path_dialog_subtitle">absolute path on device</string>
-    <string name="path_dialog_hint">/sdcard/Download/file.pdf</string>
+    <string name="path_dialog_hint">/agents/Download/file.pdf</string>
     <string name="path_dialog_popular_folders">quick folders</string>
     <string name="path_dialog_suggestions">suggestions</string>
     <string name="path_dialog_status_not_found">file not found</string>

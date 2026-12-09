@@ -62,6 +62,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
@@ -139,6 +140,7 @@ import dev.borich.agydroid.ui.components.ConfigModalDialog
 import dev.borich.agydroid.ui.components.HelpModalDialog
 import dev.borich.agydroid.ui.components.TasksModalDialog
 import dev.borich.agydroid.ui.components.AskQuestionDialog
+import dev.borich.agydroid.ui.components.GeminiEditorModalDialog
 import dev.borich.agydroid.ui.components.ProjectPickerModalDialog
 import dev.borich.agydroid.ui.components.formatShortModelName
 
@@ -225,6 +227,8 @@ fun MainScreen(viewModel: ChatViewModel) {
     var showPathInputDialog by remember { mutableStateOf(false) }
     var showCameraScreen by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var showGeminiEditorDialog by remember { mutableStateOf(false) }
+    var geminiEditorInitialScope by remember { mutableStateOf(dev.borich.agydroid.settings.GeminiRulesManager.TargetScope.PROJECT) }
     var sessionToDelete by remember { mutableStateOf<AgentSession?>(null) }
     var promptInputText by remember { mutableStateOf("") }
     var rewindTargetMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -236,6 +240,36 @@ fun MainScreen(viewModel: ChatViewModel) {
         if (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open) {
             keyboardController?.hide()
             focusManager.clearFocus()
+        }
+    }
+
+    var showStoragePermissionDialog by remember { mutableStateOf(false) }
+    var storagePromptDismissed by remember { mutableStateOf(false) }
+
+    val allFilesAccessLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        val granted = dev.borich.agydroid.util.StorageAccessHelper.hasAllFilesAccess(context)
+        viewModel.refreshStorageAccess(granted)
+    }
+
+    val legacyStoragePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val granted = permissions.values.all { it } ||
+                dev.borich.agydroid.util.StorageAccessHelper.hasAllFilesAccess(context)
+        viewModel.refreshStorageAccess(granted)
+    }
+
+    LaunchedEffect(uiState.isRootCheckCompleted, uiState.isRootGranted, uiState.hasFileAccess) {
+        if (uiState.isRootCheckCompleted && !uiState.isRootGranted) {
+            val hasAccess = dev.borich.agydroid.util.StorageAccessHelper.hasAllFilesAccess(context)
+            if (hasAccess) {
+                viewModel.refreshStorageAccess(true)
+                showStoragePermissionDialog = false
+            } else if (!storagePromptDismissed) {
+                showStoragePermissionDialog = true
+            }
         }
     }
 
@@ -385,6 +419,53 @@ fun MainScreen(viewModel: ChatViewModel) {
                             color = colors.textPrimary,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Marketplace button
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                            .tactileClickable(pressedScale = 0.97f) {
+                                scope.launch { drawerState.close() }
+                                viewModel.showMarketplaceModal()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(colors.surfaceVariant)
+                                .border(1.dp, colors.accent.copy(alpha = 0.4f), RoundedCornerShape(5.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Extension,
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Скиллы и плагины",
+                            color = colors.textPrimary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = "[шоп]",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            color = colors.accent
                         )
                     }
 
@@ -997,20 +1078,13 @@ fun MainScreen(viewModel: ChatViewModel) {
                     }
                 }
 
-                // Active Subagent docked card + PromptInputBar (Excalidraw seamless tab design)
+                // PromptInputBar with subagents in attachment menu
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
                         .padding(bottom = 12.dp, top = 2.dp)
                 ) {
-                    dev.borich.agydroid.ui.components.ActiveSubagentDockCard(
-                        tasks = uiState.activeTasks,
-                        verbosity = settings.verbosity,
-                        onClick = { viewModel.showTasksModal() },
-                        onCancelTask = { taskId -> viewModel.cancelSubagent(taskId) }
-                    )
-
                     PromptInputBar(
                         selectedModel = uiState.selectedModel,
                         selectedEffort = uiState.selectedEffort,
@@ -1019,6 +1093,8 @@ fun MainScreen(viewModel: ChatViewModel) {
                         inputText = promptInputText,
                         inputHistory = uiState.inputHistory,
                         sessionId = uiState.currentSessionId ?: "",
+                        activeSubagents = uiState.activeTasks.filter { it.isRunning },
+                        onCancelSubagent = viewModel::cancelSubagent,
                         onInputTextChange = { promptInputText = it },
                         onFilesClick = { filePickerLauncher.launch(arrayOf("*/*")) },
                         onGalleryClick = {
@@ -1035,7 +1111,10 @@ fun MainScreen(viewModel: ChatViewModel) {
                             viewModel.sendMessage(prompt, attachments)
                         },
                         onCancelStreaming = { viewModel.cancelActiveRun() },
-                        onOpenModelSheet = { showModelPicker = true },
+                        onOpenModelSheet = {
+                            showModelPicker = true
+                            viewModel.refreshModelsIfStale()
+                        },
                         onSlashCommand = { cmd ->
                             viewModel.executeSlashCommand(cmd)
                         },
@@ -1062,6 +1141,66 @@ fun MainScreen(viewModel: ChatViewModel) {
                     viewModel.removeAccount(email)
                 },
                 viewModel = viewModel
+            )
+        }
+
+        if (showStoragePermissionDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    storagePromptDismissed = true
+                    showStoragePermissionDialog = false
+                },
+                containerColor = colors.surface,
+                titleContentColor = colors.textPrimary,
+                textContentColor = colors.textSecondary,
+                title = {
+                    Text(
+                        text = "Доступ к файлам",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Root-доступ не предоставлен. Разрешите доступ к файлам устройства, чтобы работать с проектами и документами без root."
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            storagePromptDismissed = true
+                            showStoragePermissionDialog = false
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                try {
+                                    allFilesAccessLauncher.launch(
+                                        dev.borich.agydroid.util.StorageAccessHelper.createAllFilesAccessIntent(context)
+                                    )
+                                } catch (_: Exception) {
+                                    try {
+                                        allFilesAccessLauncher.launch(
+                                            dev.borich.agydroid.util.StorageAccessHelper.createFallbackAllFilesAccessIntent()
+                                        )
+                                    } catch (_: Exception) {}
+                                }
+                            } else {
+                                legacyStoragePermissionLauncher.launch(
+                                    dev.borich.agydroid.util.StorageAccessHelper.getLegacyStoragePermissions()
+                                )
+                            }
+                        }
+                    ) {
+                        Text("Разрешить", color = colors.accent, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            storagePromptDismissed = true
+                            showStoragePermissionDialog = false
+                        }
+                    ) {
+                        Text("Позже", color = colors.textMuted)
+                    }
+                }
             )
         }
 
@@ -1257,6 +1396,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                                         EffortLevel.LOW -> stringResource(R.string.effort_low)
                                         EffortLevel.MEDIUM -> stringResource(R.string.effort_med)
                                         EffortLevel.HIGH -> stringResource(R.string.effort_high)
+                                        EffortLevel.XHIGH -> "XHigh"
                                     },
                                     color = colors.accent,
                                     fontSize = 12.sp,
@@ -1266,12 +1406,19 @@ fun MainScreen(viewModel: ChatViewModel) {
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            // Segmented 3-level selector matching Drift Shell RS tabs with spring motion
-                            val effortTargetIndex = when (uiState.selectedEffort) {
-                                EffortLevel.LOW -> 0f
-                                EffortLevel.MEDIUM -> 1f
-                                EffortLevel.HIGH -> 2f
+                            val supportsXHigh = currentModelOption?.supportedEfforts?.contains("xhigh") == true
+                            val effortLevels = buildList {
+                                add(EffortLevel.LOW to stringResource(R.string.effort_low))
+                                add(EffortLevel.MEDIUM to stringResource(R.string.effort_med))
+                                add(EffortLevel.HIGH to stringResource(R.string.effort_high))
+                                if (supportsXHigh) {
+                                    add(EffortLevel.XHIGH to "XHigh")
+                                }
                             }
+                            val effortTargetIndex = effortLevels
+                                .indexOfFirst { it.first == uiState.selectedEffort }
+                                .let { if (it >= 0) it else (effortLevels.size - 1).coerceAtLeast(0) }
+                                .toFloat()
                             val animatedEffortIndex by animateFloatAsState(
                                 targetValue = effortTargetIndex,
                                 animationSpec = spring(
@@ -1290,7 +1437,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                                     .padding(3.dp)
                             ) {
                                 val spacing = 4.dp
-                                val segmentCount = 3
+                                val segmentCount = effortLevels.size
                                 val segmentWidth = if (maxWidth > spacing * (segmentCount - 1)) {
                                     (maxWidth - spacing * (segmentCount - 1)) / segmentCount
                                 } else {
@@ -1313,11 +1460,6 @@ fun MainScreen(viewModel: ChatViewModel) {
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(spacing)
                                 ) {
-                                    val effortLevels = listOf(
-                                        EffortLevel.LOW to stringResource(R.string.effort_low),
-                                        EffortLevel.MEDIUM to stringResource(R.string.effort_med),
-                                        EffortLevel.HIGH to stringResource(R.string.effort_high)
-                                    )
                                     effortLevels.forEach { (level, title) ->
                                         val isEffortSelected = level == uiState.selectedEffort
                                         val animatedTextColor by animateColorAsState(
@@ -1479,6 +1621,7 @@ fun MainScreen(viewModel: ChatViewModel) {
                                                 EffortLevel.LOW -> "Low"
                                                 EffortLevel.MEDIUM -> "Medium"
                                                 EffortLevel.HIGH -> "High"
+                                                EffortLevel.XHIGH -> if (model.supportedEfforts.contains("xhigh")) "XHigh" else "High"
                                             }
                                             Text(
                                                 text = effortBadge,
@@ -1558,6 +1701,21 @@ fun MainScreen(viewModel: ChatViewModel) {
         if (showSettingsSheet) {
             SettingsSheet(
                 settings = settings,
+                currentWorkspace = uiState.currentWorkspacePath,
+                onOpenGeminiEditor = {
+                    showSettingsSheet = false
+                    geminiEditorInitialScope = dev.borich.agydroid.settings.GeminiRulesManager.TargetScope.PROJECT
+                    showGeminiEditorDialog = true
+                },
+                onOpenGeminiEditorWithScope = { scope ->
+                    showSettingsSheet = false
+                    geminiEditorInitialScope = scope
+                    showGeminiEditorDialog = true
+                },
+                onOpenMarketplace = {
+                    showSettingsSheet = false
+                    viewModel.showMarketplaceModal()
+                },
                 onThemeChange = { viewModel.setTheme(it) },
                 onDynamicColorChange = { viewModel.setDynamicColor(it) },
                 onLanguageChange = { viewModel.setLanguage(it) },
@@ -1578,6 +1736,46 @@ fun MainScreen(viewModel: ChatViewModel) {
                 },
                 onDismiss = { showSettingsSheet = false }
             )
+        }
+
+        if (showGeminiEditorDialog || uiState.showGeminiEditorModal) {
+            val initialScope = if (uiState.showGeminiEditorModal) {
+                uiState.geminiEditorInitialScope
+            } else {
+                geminiEditorInitialScope
+            }
+            GeminiEditorModalDialog(
+                currentWorkspace = uiState.currentWorkspacePath,
+                initialScope = initialScope,
+                onDismiss = {
+                    showGeminiEditorDialog = false
+                    viewModel.dismissGeminiEditorModal()
+                }
+            )
+        }
+
+        if (uiState.showMarketplaceModal) {
+            val marketplaceViewModel: dev.borich.agydroid.ui.marketplace.MarketplaceViewModel = androidx.lifecycle.viewmodel.compose.viewModel(
+                factory = dev.borich.agydroid.ui.marketplace.MarketplaceViewModel.Factory(
+                    application = context.applicationContext as android.app.Application
+                )
+            )
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = {
+                    viewModel.dismissMarketplaceModal()
+                },
+                properties = androidx.compose.ui.window.DialogProperties(
+                    usePlatformDefaultWidth = false,
+                    decorFitsSystemWindows = false
+                )
+            ) {
+                dev.borich.agydroid.ui.marketplace.MarketplaceScreen(
+                    viewModel = marketplaceViewModel,
+                    onBack = {
+                        viewModel.dismissMarketplaceModal()
+                    }
+                )
+            }
         }
 
         sessionToDelete?.let { session ->
@@ -1688,6 +1886,10 @@ fun MainScreen(viewModel: ChatViewModel) {
                 onSelectToolPermission = { viewModel.setToolPermission(it) },
                 onSelectQueuedMessages = { viewModel.setQueuedMessages(it) },
                 onSelectPickerGrouping = { viewModel.setPickerGrouping(it) },
+                onOpenGeminiEditor = {
+                    viewModel.dismissConfigModal()
+                    showGeminiEditorDialog = true
+                },
                 onDismiss = { viewModel.dismissConfigModal() }
             )
         }

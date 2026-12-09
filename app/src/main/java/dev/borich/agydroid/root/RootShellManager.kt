@@ -77,6 +77,9 @@ object RootShellManager {
     @Volatile
     private var cachedStatus: RootStatus? = null
 
+    @Volatile
+    private var lastDetectTimestampMs: Long = 0L
+
     private val shellExecutor: java.util.concurrent.ExecutorService =
         java.util.concurrent.Executors.newCachedThreadPool { runnable ->
             Thread(runnable, "RootShellWorker").apply { isDaemon = true }
@@ -115,7 +118,8 @@ object RootShellManager {
      * Detects root availability, root provider (Magisk/KernelSU/APatch), version, and capabilities.
      */
     fun detectRoot(forceRefresh: Boolean = false): RootStatus {
-        if (!forceRefresh && cachedStatus != null && cachedStatus!!.isGranted) {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh && cachedStatus != null && (cachedStatus!!.isGranted || now - lastDetectTimestampMs < 15_000L)) {
             return cachedStatus!!
         }
 
@@ -228,6 +232,7 @@ object RootShellManager {
             hasTermux = hasTermux
         )
         cachedStatus = status
+        lastDetectTimestampMs = System.currentTimeMillis()
         return status
     }
 
@@ -288,7 +293,7 @@ object RootShellManager {
         }
 
         // Strategy 2: Direct ProcessBuilder with su (--mount-master or -c)
-        val rootStatus = detectRoot(forceRefresh = (cachedStatus?.isGranted != true))
+        val rootStatus = detectRoot(forceRefresh = false)
         if (rootStatus.isGranted) {
             val suInvocations = mutableListOf<List<String>>()
             if (rootStatus.isMountMasterSupported) {

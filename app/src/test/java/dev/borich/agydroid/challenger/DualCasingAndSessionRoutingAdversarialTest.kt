@@ -404,6 +404,7 @@ class DualCasingAndSessionRoutingAdversarialTest {
         every { mockPrefs.getInt(any(), any()) } answers { secondArg() as? Int ?: 0 }
 
         val mockApp = mockk<AgyApplication>(relaxed = true)
+        every { mockApp.applicationScope } returns CoroutineScope(SupervisorJob() + Dispatchers.Default)
         every { mockApp.applicationContext } returns mockContext
         every { mockApp.filesDir } returns tempDir
         every { mockApp.getSharedPreferences(any(), any()) } returns mockPrefs
@@ -624,6 +625,13 @@ class DualCasingAndSessionRoutingAdversarialTest {
             )
         )
 
+        viewModel.switchSession(activeSession.id)
+        withTimeout(3000) {
+            while (viewModel.uiState.value.currentSessionId != activeSession.id) {
+                delay(20)
+            }
+        }
+
         val event = WakeupEvent.SubagentFinished(
             taskId = "task_duplicate_id_100",
             typeName = "research",
@@ -707,5 +715,124 @@ class DualCasingAndSessionRoutingAdversarialTest {
         }
         val persistedActive = sessionRepository.getMessages(activeSession.id)
         assertEquals("Active session must be persisted with reportMsg", 2, persistedActive.size)
+    }
+
+    @Test
+    fun testSessionRouting_ActiveSessionWakesUpAgent_WhenNotStreaming_CompletedStatus() = runBlocking(Dispatchers.Default) {
+        val activeSession = AgentSession(
+            id = "session_active_wakeup",
+            title = "Active Wakeup Session",
+            conversationId = "conv_active_wakeup"
+        )
+        val initialActiveMessages = listOf(
+            ChatMessage(id = "m1", role = MessageRole.USER, content = "Main task started")
+        )
+
+        val (viewModel, sessionRepository, processManager) = createTestEnvironment(
+            initialSessions = listOf(activeSession to initialActiveMessages)
+        )
+
+        viewModel.switchSession(activeSession.id)
+        withTimeout(3000) {
+            while (viewModel.uiState.value.currentSessionId != activeSession.id || viewModel.uiState.value.messages.size != 1) {
+                delay(20)
+            }
+        }
+
+        assertFalse("Initially agent must NOT be streaming", viewModel.uiState.value.isStreaming)
+
+        val activeEvent = WakeupEvent.SubagentFinished(
+            taskId = "task_active_wakeup_101",
+            typeName = "research",
+            parentConversationId = activeSession.conversationId!!,
+            status = SubagentStatus.COMPLETED,
+            report = "Research synthesis finished successfully"
+        )
+
+        val handleMethod = ChatViewModel::class.java.getDeclaredMethod("handleWakeupEvent", WakeupEvent::class.java)
+        handleMethod.isAccessible = true
+        handleMethod.invoke(viewModel, activeEvent)
+
+        // Wakeup event must add system message and automatically wake up the agent (isStreaming = true)
+        withTimeout(3000) {
+            while (viewModel.uiState.value.messages.size < 2) {
+                delay(20)
+            }
+        }
+
+        val reportMessage = viewModel.uiState.value.messages.first { it.role == MessageRole.SYSTEM }
+        assertTrue("Notification tag must be present", reportMessage.content.contains("[Notification]"))
+        assertTrue("Subagent name and status must be present", reportMessage.content.contains("[Субагент 'research' (COMPLETED)]:"))
+        assertTrue("Report text must be present", reportMessage.content.contains("Research synthesis finished successfully"))
+
+        // Verify that agent was automatically woken up
+        assertTrue("Agent must be woken up into streaming state", viewModel.uiState.value.isStreaming)
+    }
+
+    @Test
+    fun testSessionRouting_ActiveSessionWakesUpAgent_WhenNotStreaming_CancelledStatus() = runBlocking(Dispatchers.Default) {
+        val activeSession = AgentSession(
+            id = "session_active_cancel",
+            title = "Active Cancel Session",
+            conversationId = "conv_active_cancel"
+        )
+        val initialActiveMessages = listOf(
+            ChatMessage(id = "m1", role = MessageRole.USER, content = "User task with subagent")
+        )
+
+        val (viewModel, sessionRepository, processManager) = createTestEnvironment(
+            initialSessions = listOf(activeSession to initialActiveMessages)
+        )
+
+        viewModel.switchSession(activeSession.id)
+        withTimeout(3000) {
+            while (viewModel.uiState.value.currentSessionId != activeSession.id || viewModel.uiState.value.messages.size != 1) {
+                delay(20)
+            }
+        }
+
+        val cancelEvent = WakeupEvent.SubagentFinished(
+            taskId = "task_active_cancel_202",
+            typeName = "DeepCoder",
+            parentConversationId = activeSession.conversationId!!,
+            status = SubagentStatus.CANCELLED,
+            report = "Cancelled manually"
+        )
+
+        val handleMethod = ChatViewModel::class.java.getDeclaredMethod("handleWakeupEvent", WakeupEvent::class.java)
+        handleMethod.isAccessible = true
+        handleMethod.invoke(viewModel, cancelEvent)
+
+        withTimeout(3000) {
+            while (viewModel.uiState.value.messages.size < 2) {
+                delay(20)
+            }
+        }
+
+        val reportMessage = viewModel.uiState.value.messages.first { it.role == MessageRole.SYSTEM }
+        assertEquals("[Notification] Субагент 'DeepCoder' остановлен.", reportMessage.content)
+        assertTrue("Agent must be woken up into streaming state upon subagent cancellation", viewModel.uiState.value.isStreaming)
+    }
+
+    @Test
+    fun testNativeAgentEngine_PromptAndToolDefinitionDirectives() = runBlocking(Dispatchers.Default) {
+        val prompt = dev.borich.agydroid.daemon.NativeAgentEngine.buildSystemPrompt()
+        assertTrue("System prompt must contain <messaging> block", prompt.contains("<messaging>"))
+        assertTrue("System prompt must contain <subagents> block", prompt.contains("<subagents>"))
+        assertTrue("System prompt must strictly forbid polling", prompt.contains("категорически ЗАПРЕЩЕНО опрашивать статус субагента в цикле"))
+        assertTrue("System prompt must mention automatic [Notification]", prompt.contains("[Notification]"))
+
+        val engine = dev.borich.agydroid.daemon.NativeAgentEngine(
+            client = mockk(relaxed = true),
+            mcpClientManager = mockk(relaxed = true),
+            subagentManager = mockk(relaxed = true)
+        )
+        val tools = engine.getToolDefinitions()
+        val decls = tools[0].asJsonObject.getAsJsonArray("functionDeclarations")
+        val invokeTool = decls.map { it.asJsonObject }.firstOrNull { it.get("name")?.asString == "invoke_subagent" }
+        assertNotNull("invoke_subagent must be present in tool definitions", invokeTool)
+        val desc = invokeTool!!.get("description").asString
+        assertTrue("Description must prohibit polling in a loop", desc.contains("Do NOT poll or check subagent status in a loop"))
+        assertTrue("Description must instruct to end turn", desc.contains("End your turn."))
     }
 }

@@ -3,6 +3,7 @@ package dev.borich.agydroid.ui.components
 import android.Manifest
 import android.content.pm.PackageManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -36,12 +37,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -72,6 +78,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -97,19 +104,26 @@ import dev.borich.agydroid.voice.VoiceState
 import dev.borich.agydroid.voice.rememberVoiceToTextManager
 
 fun formatShortModelName(modelId: String): String {
-    val lower = modelId.lowercase()
+    val clean = dev.borich.agydroid.model.stripEffortSuffix(modelId.lowercase())
     return when {
-        lower.contains("3.8") && lower.contains("flash") -> "gemini-3.8"
-        lower.contains("3.8") && lower.contains("pro") -> "gemini-3.8-pro"
-        lower.startsWith("gemini-3.8") -> "gemini-3.8"
-        (lower.contains("sonnet") && (lower.contains("4") || lower.contains("4.6") || lower.contains("4-6"))) -> "claude-sonnet-4.6"
-        (lower.contains("opus") && (lower.contains("4") || lower.contains("4.6") || lower.contains("4-6"))) -> "claude-opus-4.6"
-        lower.contains("gpt-oss") || lower.contains("120b") -> "gpt-oss-120b"
-        lower.contains("2.5") && lower.contains("pro") -> "gemini-2.5-pro"
-        lower.contains("argon") -> "gemini-4-argon"
-        lower.contains("sonnet") -> "claude-sonnet"
-        lower.contains("opus") -> "claude-opus"
-        else -> modelId.removeSuffix("-low").removeSuffix("-medium").removeSuffix("-high").take(16)
+        clean.contains("hydrogen") -> "gemini-4-hydrogen"
+        clean.contains("neon") && clean.contains("orchestrator") -> "orchestrator-neon"
+        clean.contains("neon") -> "gemini-4-neon"
+        clean.contains("carbon") -> "gemini-4-carbon"
+        clean.contains("orchestrator") -> clean.removePrefix("gemini-pro-")
+        clean.contains("3.8") && clean.contains("pro") -> "gemini-3.8-pro"
+        clean.contains("3.8") && clean.contains("flash") -> "gemini-3.8"
+        clean.startsWith("gemini-3.8") -> "gemini-3.8"
+        clean.contains("sonnet") && (clean.contains("5.5") || clean.contains("5-5")) -> "claude-sonnet-5.5"
+        clean.contains("opus") && (clean.contains("5.5") || clean.contains("5-5")) -> "claude-opus-5.5"
+        (clean.contains("sonnet") && (clean.contains("4") || clean.contains("4.6") || clean.contains("4-6"))) -> "claude-sonnet-4.6"
+        (clean.contains("opus") && (clean.contains("4") || clean.contains("4.6") || clean.contains("4-6"))) -> "claude-opus-4.6"
+        clean.contains("gpt-oss") || clean.contains("120b") -> "gpt-oss-120b"
+        clean.contains("2.5") && clean.contains("pro") -> "gemini-2.5-pro"
+        clean.contains("argon") -> "gemini-4-argon"
+        clean.contains("sonnet") -> "claude-sonnet"
+        clean.contains("opus") -> "claude-opus"
+        else -> clean.take(22)
     }
 }
 
@@ -122,6 +136,8 @@ fun PromptInputBar(
     inputText: String? = null,
     inputHistory: List<String> = emptyList(),
     sessionId: String = "",
+    activeSubagents: List<AgentTaskInfo> = emptyList(),
+    onCancelSubagent: ((String) -> Unit)? = null,
     onInputTextChange: ((String) -> Unit)? = null,
     onAttachClick: (() -> Unit)? = null,
     onFilesClick: () -> Unit = {},
@@ -140,6 +156,30 @@ fun PromptInputBar(
     val context = LocalContext.current
     val colors = LocalAppColors.current
     val haptic = LocalHapticFeedback.current
+
+    val runningSubagents = remember(activeSubagents) {
+        activeSubagents.filter {
+            it.isRunning && it.id != "native_loop" && it.type != "main_agent" && it.name != "Основной агент" && it.name != "NativeAgentEngine"
+        }
+    }
+
+    var selectedDropletTaskId by remember { mutableStateOf<String?>(null) }
+    val activeDropletTask = remember(selectedDropletTaskId, activeSubagents, runningSubagents) {
+        selectedDropletTaskId?.let { id ->
+            runningSubagents.firstOrNull { it.id == id }
+                ?: activeSubagents.firstOrNull { it.id == id }
+        }
+    }
+
+    BackHandler(enabled = activeDropletTask != null) {
+        selectedDropletTaskId = null
+    }
+
+    LaunchedEffect(runningSubagents, activeSubagents) {
+        if (selectedDropletTaskId != null && activeDropletTask == null) {
+            selectedDropletTaskId = null
+        }
+    }
 
     var internalTextInput by remember { mutableStateOf("") }
     val textInput = inputText ?: internalTextInput
@@ -168,6 +208,9 @@ fun PromptInputBar(
     }
 
     val updateTextInput: (String) -> Unit = { newText ->
+        if (selectedDropletTaskId != null) {
+            selectedDropletTaskId = null
+        }
         if (onInputTextChange != null) {
             onInputTextChange(newText)
         } else {
@@ -254,9 +297,10 @@ fun PromptInputBar(
     val supportsEffort = modelSupportsEffort(selectedModel)
     val targetFraction = if (supportsEffort) {
         when (selectedEffort) {
-            EffortLevel.LOW -> 0.33f
-            EffortLevel.MEDIUM -> 0.66f
-            EffortLevel.HIGH -> 1.00f
+            EffortLevel.LOW -> 0.25f
+            EffortLevel.MEDIUM -> 0.55f
+            EffortLevel.HIGH -> 0.85f
+            EffortLevel.XHIGH -> 1.00f
         }
     } else {
         0.0f
@@ -301,12 +345,77 @@ fun PromptInputBar(
             )
         }
 
+        // Subagent Droplet Pop-up Card: Organic droplet emerging upwards from subagent badge
+        AnimatedVisibility(
+            visible = activeDropletTask != null,
+            enter = slideInVertically(
+                initialOffsetY = { it / 2 },
+                animationSpec = spring(
+                    dampingRatio = 0.72f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ) + scaleIn(
+                transformOrigin = TransformOrigin(0.1f, 1f),
+                animationSpec = spring(
+                    dampingRatio = 0.72f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ) + fadeIn(
+                animationSpec = spring(
+                    dampingRatio = 0.72f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ),
+            exit = slideOutVertically(
+                targetOffsetY = { it / 2 },
+                animationSpec = spring(
+                    dampingRatio = 0.72f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ) + scaleOut(
+                transformOrigin = TransformOrigin(0.1f, 1f),
+                animationSpec = spring(
+                    dampingRatio = 0.72f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            ) + fadeOut(
+                animationSpec = spring(
+                    dampingRatio = 0.72f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        ) {
+            if (activeDropletTask != null) {
+                SubagentDropletCard(
+                    task = activeDropletTask,
+                    onDismiss = { selectedDropletTaskId = null },
+                    onCancelTask = { id ->
+                        if (selectedDropletTaskId == id) {
+                            selectedDropletTaskId = null
+                        }
+                        onCancelSubagent?.invoke(id)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp)
+                )
+            }
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
                 .background(colors.surface)
                 .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                .clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null
+                ) {
+                    if (selectedDropletTaskId != null) {
+                        selectedDropletTaskId = null
+                    }
+                }
                 .padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)
         ) {
             // Paperclip expand panel: 4 compact buttons sliding in from top
@@ -377,6 +486,146 @@ fun PromptInputBar(
                 }
             }
 
+            // Subagents always-visible panel (same styling as attach menu, vertically stacked, stop icon)
+            AnimatedVisibility(
+                visible = runningSubagents.isNotEmpty(),
+                enter = expandVertically(
+                    animationSpec = spring(
+                        dampingRatio = 0.82f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) + fadeIn(tween(140)),
+                exit = shrinkVertically(
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) + fadeOut(tween(90))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFF59E0B))
+                            )
+                            Text(
+                                text = "АКТИВНЫЕ СУБАГЕНТЫ",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textMuted,
+                                letterSpacing = 0.8.sp
+                            )
+                        }
+                        Text(
+                            text = "${runningSubagents.size}",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFF59E0B)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 160.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        runningSubagents.forEach { task ->
+                            val isSelected = selectedDropletTaskId == task.id
+                            val displayName = task.title.trim().ifBlank { task.role.trim() }.ifBlank { task.name.trim() }.ifBlank { task.id.take(12) }.ifBlank { "subagent" }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(if (isSelected) colors.accent.copy(alpha = 0.12f) else colors.surfaceVariant)
+                                    .border(
+                                        1.dp,
+                                        if (isSelected) colors.accent else colors.border,
+                                        RoundedCornerShape(5.dp)
+                                    )
+                                    .tactileClickable(pressedScale = 0.98f) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        selectedDropletTaskId = if (selectedDropletTaskId == task.id) null else task.id
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFF59E0B))
+                                    )
+                                    Text(
+                                        text = displayName,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (isSelected) colors.accent else colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(Color(0xFFEF4444).copy(alpha = 0.15f))
+                                        .border(1.dp, Color(0xFFEF4444).copy(alpha = 0.5f), RoundedCornerShape(4.dp))
+                                        .tactileClickable(pressedScale = 0.90f) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            if (selectedDropletTaskId == task.id) {
+                                                selectedDropletTaskId = null
+                                            }
+                                            onCancelSubagent?.invoke(task.id)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Stop,
+                                        contentDescription = "Остановить",
+                                        tint = Color(0xFFEF4444),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    HorizontalDivider(thickness = 0.5.dp, color = colors.border)
+                }
+            }
+
         // Horizontal strip of attached buffer items
         if (pendingAttachments.isNotEmpty()) {
             BufferAttachmentStrip(
@@ -413,7 +662,10 @@ fun PromptInputBar(
                         drawContent()
                     }
                     .border(1.dp, if (supportsEffort) coinAccentColor.copy(alpha = 0.45f) else colors.border, RoundedCornerShape(5.dp))
-                    .tactileClickable(pressedScale = 0.96f) { onOpenModelSheet() }
+                    .tactileClickable(pressedScale = 0.96f) {
+                        if (selectedDropletTaskId != null) selectedDropletTaskId = null
+                        onOpenModelSheet()
+                    }
                     .padding(horizontal = 7.dp, vertical = 3.dp)
             ) {
                 Row(
@@ -451,16 +703,25 @@ fun PromptInputBar(
             modifier = Modifier.fillMaxWidth()
         ) {
             // Attachment paperclip button (Drift Shell R_SMALL=5dp)
-            val isPaperclipActive = isAttachMenuOpen || pendingAttachments.isNotEmpty()
+            val isPaperclipActive = isAttachMenuOpen || pendingAttachments.isNotEmpty() || runningSubagents.isNotEmpty()
             Box(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(RoundedCornerShape(5.dp))
                     .background(if (isPaperclipActive) colors.accent.copy(alpha = 0.15f) else colors.surfaceVariant)
-                    .border(1.dp, if (isAttachMenuOpen) colors.accent else colors.border, RoundedCornerShape(5.dp))
+                    .border(
+                        1.dp,
+                        when {
+                            isAttachMenuOpen -> colors.accent
+                            runningSubagents.isNotEmpty() -> Color(0xFFF59E0B).copy(alpha = 0.5f)
+                            else -> colors.border
+                        },
+                        RoundedCornerShape(5.dp)
+                    )
                     .tactileClickable(pressedScale = 0.95f) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         isAttachMenuOpen = !isAttachMenuOpen
+                        if (selectedDropletTaskId != null) selectedDropletTaskId = null
                         onAttachClick?.invoke()
                     },
                 contentAlignment = Alignment.Center
@@ -471,6 +732,16 @@ fun PromptInputBar(
                     tint = if (isPaperclipActive) colors.accent else colors.textPrimary,
                     modifier = Modifier.size(16.dp)
                 )
+                if (runningSubagents.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(2.dp)
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFF59E0B))
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.width(8.dp))

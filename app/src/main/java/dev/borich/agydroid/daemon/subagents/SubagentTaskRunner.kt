@@ -39,7 +39,7 @@ class DefaultNativeSubagentExecutor(
                 engine.streamPrompt(
                     prompt = task.prompt,
                     attachments = emptyList(),
-                    model = task.model ?: "gemini-3.8-flash-medium",
+                    model = task.model ?: dev.borich.agydroid.daemon.AgyProcessManager.DEFAULT_MODEL_ID,
                     workspace = task.workspace,
                     conversationId = task.conversationId,
                     executionMode = task.executionMode

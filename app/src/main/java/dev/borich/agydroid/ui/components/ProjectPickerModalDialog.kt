@@ -70,10 +70,16 @@ fun ProjectPickerModalDialog(
     onSelectWorkspace: (String) -> Unit
 ) {
     val colors = LocalAppColors.current
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     var currentPath by remember(initialPath) {
-        val f = File(initialPath.ifBlank { "/sdcard" })
-        mutableStateOf(if (f.exists()) f.absolutePath else "/sdcard")
+        val fallbackRoot = if (dev.borich.agydroid.root.RootShellManager.detectRoot(false).isGranted) {
+            "/agents"
+        } else {
+            dev.borich.agydroid.util.StorageAccessHelper.getAccessibleWorkspace(context)
+        }
+        val f = File(initialPath.ifBlank { fallbackRoot })
+        mutableStateOf(if (f.exists()) f.absolutePath else fallbackRoot)
     }
     var pathInputText by remember(currentPath) { mutableStateOf(currentPath) }
     var folderList by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -118,7 +124,7 @@ fun ProjectPickerModalDialog(
     }
 
     val quickBookmarks = remember(recentPaths) {
-        val standard = listOf("/sdcard", "/sdcard/Download", "/sdcard/Documents", "/data/local/tmp")
+        val standard = listOf("/agents", "/agents/projects", "/data/local/tmp", "/sdcard")
         (recentPaths + standard).distinct().filter { it.isNotBlank() }
     }
 
@@ -199,6 +205,8 @@ fun ProjectPickerModalDialog(
                     items(quickBookmarks) { bPath ->
                         val isCurrent = currentPath == bPath
                         val label = when (bPath) {
+                            "/agents" -> "agents"
+                            "/agents/projects" -> "projects"
                             "/sdcard" -> "sdcard"
                             "/sdcard/Download" -> "Download"
                             "/sdcard/Documents" -> "Documents"
@@ -458,9 +466,14 @@ fun ProjectPickerModalDialog(
                                         val newTarget = "$currentPath$separator$name"
                                         val dir = File(newTarget)
                                         try {
-                                            if (!dir.exists()) dir.mkdirs()
+                                            val created = dir.exists() || dir.mkdirs()
+                                            if (!created && dev.borich.agydroid.root.RootShellManager.detectRoot(false).isGranted) {
+                                                dev.borich.agydroid.root.RootShellManager.execute("mkdir -p \"$newTarget\"")
+                                            }
                                         } catch (_: Exception) {
-                                            dev.borich.agydroid.root.RootShellManager.execute("mkdir -p \"$newTarget\"")
+                                            if (dev.borich.agydroid.root.RootShellManager.detectRoot(false).isGranted) {
+                                                dev.borich.agydroid.root.RootShellManager.execute("mkdir -p \"$newTarget\"")
+                                            }
                                         }
                                         showNewFolderInput = false
                                         newFolderName = ""

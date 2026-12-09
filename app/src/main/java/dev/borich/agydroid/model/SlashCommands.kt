@@ -122,6 +122,12 @@ object SlashCommands {
         isInstant = true,
         aliases = listOf("/settings")
     )
+    val GEMINI = SlashCommand(
+        command = "/gemini",
+        description = "Редактор системных инструкций и правил GEMINI.md",
+        isInstant = true,
+        aliases = listOf("/instructions", "/rules")
+    )
     val MCP = SlashCommand(
         command = "/mcp",
         description = "Управление серверами MCP (Model Context Protocol)",
@@ -138,7 +144,7 @@ object SlashCommands {
         command = "/skills",
         description = "Список доступных навыков и скиллов",
         isInstant = true,
-        aliases = listOf("/skill")
+        aliases = listOf("/skill", "/marketplace", "/shop")
     )
     val TASKS = SlashCommand(
         command = "/tasks",
@@ -279,7 +285,7 @@ object SlashCommands {
         USAGE, CONTEXT, COMPACT, CLEAR,
         PLAN, MODE, GOAL, SCHEDULE, BROWSER, GRILL_ME, TEAMWORK, LEARN, BOOST,
         MODEL, MODELS, EFFORT,
-        CONFIG, MCP, PLUGIN, SKILLS, TASKS, PERMISSIONS,
+        CONFIG, GEMINI, MCP, PLUGIN, SKILLS, TASKS, PERMISSIONS,
         ARTIFACT, DIFF, REWIND, FORK, RESUME, RENAME, OPEN, ADD_DIR, CODESEARCH,
         BTW, STATUSLINE, REMOTE_CONTROL, VOICE, FEEDBACK, CHANGELOG, KEYBINDINGS,
         AGENTS, ACCESSIBILITY, LOGOUT, EXIT, HELP

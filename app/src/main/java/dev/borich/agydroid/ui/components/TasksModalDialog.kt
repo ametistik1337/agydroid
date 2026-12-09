@@ -47,8 +47,12 @@ data class AgentTaskInfo(
     val model: String? = null,
     val executionMode: String? = null,
     val logs: List<String> = emptyList(),
-    val prompt: String = ""
-)
+    val prompt: String = "",
+    val output: String? = null
+) {
+    val title: String
+        get() = name.trim().ifBlank { role.trim() }
+}
 
 @Composable
 fun TasksModalDialog(

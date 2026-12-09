@@ -581,22 +581,34 @@ class ToolApprovalGateAdversarialTest {
                 tools = any(),
                 systemInstruction = any()
             )
-        } returns flow {
-            emit(
-                AgyCloudCodeClient.SseEvent.ToolCall(
-                    name = "read_file",
-                    argsJson = toolArgs,
-                    id = toolCallId
+        } returnsMany listOf(
+            flow {
+                emit(
+                    AgyCloudCodeClient.SseEvent.ToolCall(
+                        name = "read_file",
+                        argsJson = toolArgs,
+                        id = toolCallId
+                    )
                 )
-            )
-            emit(
-                AgyCloudCodeClient.SseEvent.Finished(
-                    finishReason = "STOP",
-                    promptTokens = 50,
-                    candidateTokens = 20
+                emit(
+                    AgyCloudCodeClient.SseEvent.Finished(
+                        finishReason = "STOP",
+                        promptTokens = 50,
+                        candidateTokens = 20
+                    )
                 )
-            )
-        }
+            },
+            flow {
+                emit(AgyCloudCodeClient.SseEvent.TextDelta("Done"))
+                emit(
+                    AgyCloudCodeClient.SseEvent.Finished(
+                        finishReason = "STOP",
+                        promptTokens = 60,
+                        candidateTokens = 10
+                    )
+                )
+            }
+        )
 
         val engine = NativeAgentEngine(client = mockClient)
         // Pass null approvalGate in ACCEPT_EDITS mode
@@ -624,22 +636,34 @@ class ToolApprovalGateAdversarialTest {
                 tools = any(),
                 systemInstruction = any()
             )
-        } returns flow {
-            emit(
-                AgyCloudCodeClient.SseEvent.ToolCall(
-                    name = "read_file",
-                    argsJson = toolArgs,
-                    id = toolCallId
+        } returnsMany listOf(
+            flow {
+                emit(
+                    AgyCloudCodeClient.SseEvent.ToolCall(
+                        name = "read_file",
+                        argsJson = toolArgs,
+                        id = toolCallId
+                    )
                 )
-            )
-            emit(
-                AgyCloudCodeClient.SseEvent.Finished(
-                    finishReason = "STOP",
-                    promptTokens = 50,
-                    candidateTokens = 20
+                emit(
+                    AgyCloudCodeClient.SseEvent.Finished(
+                        finishReason = "STOP",
+                        promptTokens = 50,
+                        candidateTokens = 20
+                    )
                 )
-            )
-        }
+            },
+            flow {
+                emit(AgyCloudCodeClient.SseEvent.TextDelta("Done"))
+                emit(
+                    AgyCloudCodeClient.SseEvent.Finished(
+                        finishReason = "STOP",
+                        promptTokens = 60,
+                        candidateTokens = 10
+                    )
+                )
+            }
+        )
 
         val engine = NativeAgentEngine(client = mockClient)
         // In AUTO mode, even with approvalGate provided, gate is NOT paused

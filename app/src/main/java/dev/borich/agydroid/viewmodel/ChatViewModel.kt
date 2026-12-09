@@ -38,6 +38,8 @@ import dev.borich.agydroid.model.TokenAccounting
 import dev.borich.agydroid.model.ToolCallInfo
 import dev.borich.agydroid.model.ToolStatus
 import dev.borich.agydroid.model.isModelSelected
+import dev.borich.agydroid.model.modelSupportsEffort
+import dev.borich.agydroid.model.stripEffortSuffix
 import dev.borich.agydroid.service.AgyDaemonService
 import dev.borich.agydroid.settings.AppLanguage
 import dev.borich.agydroid.settings.AppSettings
@@ -61,11 +63,13 @@ data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
     val isStreaming: Boolean = false,
     val isRootGranted: Boolean = false,
+    val isRootCheckCompleted: Boolean = false,
+    val hasFileAccess: Boolean = false,
     val rootDescription: String = "",
     val isBinaryFound: Boolean = false,
     val binaryVersion: String = "",
     val availableModels: List<ModelOption> = AgyProcessManager.FALLBACK_MODELS,
-    val selectedModel: String = "gemini-3.8-flash-medium",
+    val selectedModel: String = AgyProcessManager.DEFAULT_MODEL_ID,
     val selectedEffort: EffortLevel = EffortLevel.MEDIUM,
     val errorBanner: String? = null,
     val patchingBanner: String? = null,
@@ -85,10 +89,13 @@ data class ChatUiState(
     // Telemetry & Slash Commands (Milestone 1)
     val showUsageModal: Boolean = false,
     val showConfigModal: Boolean = false,
+    val showGeminiEditorModal: Boolean = false,
+    val geminiEditorInitialScope: dev.borich.agydroid.settings.GeminiRulesManager.TargetScope = dev.borich.agydroid.settings.GeminiRulesManager.TargetScope.PROJECT,
+    val showMarketplaceModal: Boolean = false,
     val showHelpModal: Boolean = false,
     val showTasksModal: Boolean = false,
     val showProjectPickerModal: Boolean = false,
-    val currentWorkspacePath: String = "/sdcard",
+    val currentWorkspacePath: String = "/agents",
     val inputHistory: List<String> = emptyList(),
     val pendingQuestion: dev.borich.agydroid.ui.components.QuestionData? = null,
     val activeTasks: List<dev.borich.agydroid.ui.components.AgentTaskInfo> = emptyList(),
@@ -249,8 +256,9 @@ class ChatViewModel @JvmOverloads constructor(
             val activeSession = savedSessions.first()
             val messages = sessionRepository.getMessages(activeSession.id)
             val sessionHistory = extractSessionInputHistory(messages)
-            val isModelValid = AgyProcessManager.FALLBACK_MODELS.any { isModelSelected(it.id, activeSession.model) }
-            val effectiveModel = if (isModelValid) activeSession.model else "gemini-3.8-flash-${activeSession.effort.flagValue}"
+            val cachedModels = processManager.loadCachedOrFallbackModels()
+            val isModelValid = cachedModels.any { isModelSelected(it.id, activeSession.model) }
+            val effectiveModel = if (isModelValid) activeSession.model else processManager.getDefaultModelId()
             val activeWorkspace = activeSession.workspacePath.ifBlank { settingsManager.defaultWorkspace }
             _uiState.update {
                 it.copy(
@@ -289,14 +297,45 @@ class ChatViewModel @JvmOverloads constructor(
         }
     }
 
+    @Volatile
+    private var lastModelsRefreshMs: Long = 0L
+
+    fun refreshModelsIfStale(ttlMs: Long = 5 * 60 * 1000L) {
+        val now = System.currentTimeMillis()
+        if (now - lastModelsRefreshMs >= ttlMs) {
+            refreshModels(force = true)
+        }
+    }
+
+    fun refreshModels(force: Boolean = false) {
+        viewModelScope.launch {
+            if (!force && System.currentTimeMillis() - lastModelsRefreshMs < 10_000L) return@launch
+            val models = processManager.fetchAvailableModels()
+            lastModelsRefreshMs = System.currentTimeMillis()
+            val fallbackDefault = models.firstOrNull { !it.isUnavailable }?.let { first ->
+                if (first.supportsEffort) "${stripEffortSuffix(first.id)}-${_uiState.value.selectedEffort.flagValue}" else first.id
+            } ?: processManager.getDefaultModelId()
+            val serverDefault = processManager.cloudClient.defaultAgentModelId
+                ?.takeIf { def -> models.any { isModelSelected(it.id, def) && !it.isUnavailable } }
+                ?: fallbackDefault
+
+            _uiState.update { state ->
+                val isCurrentValid = models.any { m -> !m.isUnavailable && isModelSelected(m.id, state.selectedModel) }
+                val nextModel = if (isCurrentValid) state.selectedModel else serverDefault
+                state.copy(
+                    availableModels = models,
+                    selectedModel = nextModel
+                )
+            }
+        }
+    }
+
     fun checkSystemStatus() {
         viewModelScope.launch {
             val rootStatus = processManager.getRootStatus()
             val root = rootStatus.isGranted
             val binary = processManager.checkBinaryExists()
             val ver = if (binary) processManager.getBinaryVersion() else "Не найден"
-            val models = if (binary) processManager.fetchAvailableModels() else AgyProcessManager.FALLBACK_MODELS
-            val defaultModel = "gemini-3.8-flash-${_uiState.value.selectedEffort.flagValue}"
 
             // Pre-check patch state; apply if UNPATCHED (silent)
             if (binary && root) {
@@ -313,20 +352,73 @@ class ChatViewModel @JvmOverloads constructor(
                 }
             }
 
+            val models = processManager.fetchAvailableModels()
+            lastModelsRefreshMs = System.currentTimeMillis()
+            val serverDefault = processManager.cloudClient.defaultAgentModelId
+                ?.takeIf { def -> models.any { isModelSelected(it.id, def) && !it.isUnavailable } }
+                ?: models.firstOrNull { !it.isUnavailable }?.let { first ->
+                    if (first.supportsEffort) "${stripEffortSuffix(first.id)}-${_uiState.value.selectedEffort.flagValue}" else first.id
+                }
+                ?: processManager.getDefaultModelId()
+
+            val hasFiles = try {
+                dev.borich.agydroid.util.StorageAccessHelper.hasAllFilesAccess(dev.borich.agydroid.AgyApplication.instance)
+            } catch (_: Throwable) {
+                false
+            }
+
             _uiState.update {
-                val isModelValid = models.any { m -> isModelSelected(m.id, it.selectedModel) }
+                val isModelValid = models.any { m -> !m.isUnavailable && isModelSelected(m.id, it.selectedModel) }
+                val resolvedWorkspace = if (!root && !dev.borich.agydroid.util.StorageAccessHelper.isPathAccessibleWithoutRoot(it.currentWorkspacePath)) {
+                    try {
+                        dev.borich.agydroid.util.StorageAccessHelper.getAccessibleWorkspace(dev.borich.agydroid.AgyApplication.instance)
+                    } catch (_: Throwable) {
+                        it.currentWorkspacePath
+                    }
+                } else {
+                    it.currentWorkspacePath
+                }
+                if (resolvedWorkspace != it.currentWorkspacePath) {
+                    settingsManager.setDefaultWorkspace(resolvedWorkspace)
+                }
                 it.copy(
                     isRootGranted = root,
+                    isRootCheckCompleted = true,
+                    hasFileAccess = hasFiles,
                     rootDescription = rootStatus.description,
                     isBinaryFound = binary,
                     binaryVersion = ver,
                     availableModels = models,
-                    selectedModel = if (isModelValid) it.selectedModel else defaultModel,
+                    selectedModel = if (isModelValid) it.selectedModel else serverDefault,
+                    currentWorkspacePath = resolvedWorkspace,
                     accounts = accounts,
                     activeAccountEmail = activeEmail
                 )
             }
             refreshAccounts()
+        }
+    }
+
+    fun refreshStorageAccess(granted: Boolean) {
+        _uiState.update { state ->
+            val nextWorkspace = if (!state.isRootGranted && granted &&
+                (!dev.borich.agydroid.util.StorageAccessHelper.isPathAccessibleWithoutRoot(state.currentWorkspacePath) ||
+                        state.currentWorkspacePath.contains("/files/workspace"))
+            ) {
+                try {
+                    val accessible = dev.borich.agydroid.util.StorageAccessHelper.getAccessibleWorkspace(dev.borich.agydroid.AgyApplication.instance)
+                    settingsManager.setDefaultWorkspace(accessible)
+                    accessible
+                } catch (_: Throwable) {
+                    state.currentWorkspacePath
+                }
+            } else {
+                state.currentWorkspacePath
+            }
+            state.copy(
+                hasFileAccess = granted,
+                currentWorkspacePath = nextWorkspace
+            )
         }
     }
 
@@ -355,7 +447,9 @@ class ChatViewModel @JvmOverloads constructor(
         val activeEmail = accountManager.getActiveEmail() ?: return false
         val quota = processManager.retrieveUserQuota()
         val isGemini = modelId.lowercase().contains("gemini")
-        val relevantQuota = if (isGemini) quota.first else quota.second
+        val relevantQuota = (if (isGemini) quota.first else quota.second) as? String
+            ?: (if (isGemini) quota.first else quota.second)?.toString()
+            ?: ""
 
         val quotaVal = relevantQuota.removeSuffix("%").trim().toIntOrNull()
         if (quotaVal != null && quotaVal <= 1) {
@@ -391,6 +485,7 @@ class ChatViewModel @JvmOverloads constructor(
                     )
                 }
                 refreshAccounts()
+                refreshModels(force = true)
             } else {
                 _uiState.update {
                     it.copy(errorBanner = "Не удалось переключить аккаунт на $email")
@@ -516,6 +611,7 @@ class ChatViewModel @JvmOverloads constructor(
 
                 result.onSuccess { account ->
                     refreshAccounts()
+                refreshModels(force = true)
                     _uiState.update {
                         it.copy(
                             accountBanner = "Вход выполнен: ${account.email}",
@@ -568,6 +664,7 @@ class ChatViewModel @JvmOverloads constructor(
                 result.onSuccess { account ->
                     cancelOAuthLogin()
                     refreshAccounts()
+                refreshModels(force = true)
                     _uiState.update {
                         it.copy(
                             accountBanner = "Вход выполнен: ${account.email}",
@@ -592,22 +689,39 @@ class ChatViewModel @JvmOverloads constructor(
         }
     }
 
+    private fun resolveTargetModel(modelId: String, requestedEffort: EffortLevel): Pair<String, EffortLevel> {
+        val option = _uiState.value.availableModels.find { isModelSelected(it.id, modelId) }
+        val supports = option?.supportsEffort ?: modelSupportsEffort(modelId)
+        if (!supports) {
+            return (option?.id ?: modelId) to requestedEffort
+        }
+        val base = stripEffortSuffix(option?.id ?: modelId)
+        val allowed = option?.supportedEfforts.orEmpty()
+        val effectiveEffort = if (allowed.isNotEmpty() && !allowed.contains(requestedEffort.flagValue)) {
+            when {
+                requestedEffort == EffortLevel.XHIGH && allowed.contains("high") -> EffortLevel.HIGH
+                allowed.contains("medium") -> EffortLevel.MEDIUM
+                else -> EffortLevel.entries.find { it.flagValue == allowed.last() } ?: requestedEffort
+            }
+        } else {
+            requestedEffort
+        }
+        return "$base-${effectiveEffort.flagValue}" to effectiveEffort
+    }
+
     fun selectModel(modelId: String) {
-        val mappedEffort = when {
-            modelId.contains("high") -> EffortLevel.HIGH
-            modelId.contains("medium") || modelId.contains("med") -> EffortLevel.MEDIUM
-            modelId.contains("low") -> EffortLevel.LOW
+        val requestedEffort = when {
+            modelId.endsWith("-xhigh") -> EffortLevel.XHIGH
+            modelId.endsWith("-high") -> EffortLevel.HIGH
+            modelId.endsWith("-medium") || modelId.endsWith("-med") -> EffortLevel.MEDIUM
+            modelId.endsWith("-low") -> EffortLevel.LOW
             else -> _uiState.value.selectedEffort
         }
-        val targetModel = when {
-            modelId.startsWith("gemini-3.8-flash") -> "gemini-3.8-flash-${mappedEffort.flagValue}"
-            modelId.startsWith("gemini-3.8-pro") -> "gemini-3.8-pro-${mappedEffort.flagValue}"
-            else -> modelId
-        }
-        _uiState.update { it.copy(selectedModel = targetModel, selectedEffort = mappedEffort) }
+        val (targetModel, resolvedEffort) = resolveTargetModel(modelId, requestedEffort)
+        _uiState.update { it.copy(selectedModel = targetModel, selectedEffort = resolvedEffort) }
         val curId = _uiState.value.currentSessionId ?: return
         val session = _uiState.value.sessions.find { it.id == curId } ?: return
-        val updated = session.copy(model = targetModel, effort = mappedEffort, updatedAt = System.currentTimeMillis())
+        val updated = session.copy(model = targetModel, effort = resolvedEffort, updatedAt = System.currentTimeMillis())
         _uiState.update { state ->
             state.copy(sessions = state.sessions.map { if (it.id == curId) updated else it })
         }
@@ -618,16 +732,12 @@ class ChatViewModel @JvmOverloads constructor(
 
     fun selectEffort(effort: EffortLevel) {
         val currentModel = _uiState.value.selectedModel
-        val targetModel = when {
-            currentModel.startsWith("gemini-3.8-flash") -> "gemini-3.8-flash-${effort.flagValue}"
-            currentModel.startsWith("gemini-3.8-pro") -> "gemini-3.8-pro-${effort.flagValue}"
-            else -> currentModel
-        }
+        val (targetModel, resolvedEffort) = resolveTargetModel(currentModel, effort)
 
-        _uiState.update { it.copy(selectedEffort = effort, selectedModel = targetModel) }
+        _uiState.update { it.copy(selectedEffort = resolvedEffort, selectedModel = targetModel) }
         val curId = _uiState.value.currentSessionId ?: return
         val session = _uiState.value.sessions.find { it.id == curId } ?: return
-        val updated = session.copy(effort = effort, model = targetModel, updatedAt = System.currentTimeMillis())
+        val updated = session.copy(effort = resolvedEffort, model = targetModel, updatedAt = System.currentTimeMillis())
         _uiState.update { state ->
             state.copy(sessions = state.sessions.map { if (it.id == curId) updated else it })
         }
@@ -910,6 +1020,22 @@ class ChatViewModel @JvmOverloads constructor(
         _uiState.update { it.copy(showConfigModal = false) }
     }
 
+    fun showGeminiEditorModal(scope: dev.borich.agydroid.settings.GeminiRulesManager.TargetScope = dev.borich.agydroid.settings.GeminiRulesManager.TargetScope.PROJECT) {
+        _uiState.update { it.copy(showGeminiEditorModal = true, geminiEditorInitialScope = scope) }
+    }
+
+    fun dismissGeminiEditorModal() {
+        _uiState.update { it.copy(showGeminiEditorModal = false) }
+    }
+
+    fun showMarketplaceModal() {
+        _uiState.update { it.copy(showMarketplaceModal = true) }
+    }
+
+    fun dismissMarketplaceModal() {
+        _uiState.update { it.copy(showMarketplaceModal = false) }
+    }
+
     fun showHelpModal() {
         _uiState.update { it.copy(showHelpModal = true) }
     }
@@ -951,7 +1077,8 @@ class ChatViewModel @JvmOverloads constructor(
                     model = task.model,
                     executionMode = task.executionMode.name.lowercase(),
                     logs = task.logs,
-                    prompt = task.prompt
+                    prompt = task.prompt,
+                    output = task.error ?: (if (!task.isRunning && task.completedAt != null) task.logs.lastOrNull() else null)
                 )
             )
         }
@@ -979,10 +1106,17 @@ class ChatViewModel @JvmOverloads constructor(
                     }
                 } ?: return
 
+                val isCancelled = event.status == dev.borich.agydroid.daemon.subagents.SubagentStatus.CANCELLED
+                val notificationText = if (isCancelled) {
+                    "[Notification] Субагент '${event.typeName}' остановлен."
+                } else {
+                    "[Notification] [Субагент '${event.typeName}' (${event.status.name})]:\n${event.report}"
+                }
+
                 val reportMsg = dev.borich.agydroid.model.ChatMessage(
                     id = UUID.randomUUID().toString(),
                     role = dev.borich.agydroid.model.MessageRole.SYSTEM,
-                    content = "[Субагент '${event.typeName}' (${event.status.name})]:\n${event.report}"
+                    content = notificationText
                 )
 
                 val isCurrentSession = (targetSession.id == _uiState.value.currentSessionId)
@@ -994,8 +1128,20 @@ class ChatViewModel @JvmOverloads constructor(
                         sessionRepository.saveSession(targetSession, updated)
                     }
 
-                    // Inject wakeup event directly into agent engine without triggering parasitic prompt loops
-                    processManager.agentEngine.injectWakeupEvent(event)
+                    if (!_uiState.value.isStreaming) {
+                        val wakeupPrompt = if (isCancelled) {
+                            "[Notification] Субагент '${event.typeName}' остановлен."
+                        } else {
+                            "[Notification] Субагент '${event.typeName}' (${event.status.name}) завершил работу:\n${event.report}"
+                        }
+                        sendMessageInternal(
+                            prompt = wakeupPrompt,
+                            isUserMsgAlreadyAdded = true
+                        )
+                    } else {
+                        // Inject wakeup event directly into agent engine without triggering parasitic prompt loops
+                        processManager.agentEngine.injectWakeupEvent(event)
+                    }
                 } else {
                     viewModelScope.launch {
                         val sessionMessages = sessionRepository.getMessages(targetSession.id)
@@ -1406,12 +1552,21 @@ class ChatViewModel @JvmOverloads constructor(
                 showConfigModal()
                 true
             }
+            "/gemini", "/instructions", "/rules" -> {
+                val scope = if (args.trim().lowercase() in listOf("global", "глобальный", "g")) {
+                    dev.borich.agydroid.settings.GeminiRulesManager.TargetScope.GLOBAL
+                } else {
+                    dev.borich.agydroid.settings.GeminiRulesManager.TargetScope.PROJECT
+                }
+                showGeminiEditorModal(scope)
+                true
+            }
             "/tasks" -> {
                 showTasksModal()
                 true
             }
-            "/skills", "/skill" -> {
-                showAccountBanner("Каталог навыков: skill-linker, antigravity-guide, auto-skills")
+            "/skills", "/skill", "/plugin", "/plugins", "/marketplace", "/boost" -> {
+                showMarketplaceModal()
                 true
             }
             "/mcp" -> {
@@ -1578,7 +1733,7 @@ class ChatViewModel @JvmOverloads constructor(
         // Clear pending attachments from input bar
         clearPendingAttachments()
 
-        if (prompt.isNotBlank()) {
+        if (prompt.isNotBlank() && !isUserMsgAlreadyAdded) {
             val updatedHistory = (listOf(prompt.trim()) + _uiState.value.inputHistory).distinct().take(100)
             _uiState.update { it.copy(inputHistory = updatedHistory) }
         }
@@ -1670,7 +1825,9 @@ class ChatViewModel @JvmOverloads constructor(
             }
         }
 
-        activeStreamJob = AgyApplication.instance.applicationScope.launch {
+        val appScope = (getApplication<Application>() as? AgyApplication)?.applicationScope
+            ?: try { AgyApplication.instance.applicationScope } catch (_: Throwable) { viewModelScope }
+        activeStreamJob = appScope.launch {
             // Background execution: Acquire WakeLock and update Foreground Service Notification
             AgyDaemonService.acquireWakeLock(getApplication())
             AgyDaemonService.updateForegroundNotification(

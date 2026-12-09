@@ -45,7 +45,7 @@ class DefaultCompactionEngine(
     private val cloudClient: AgyCloudCodeClient? = null,
     override val thresholdTokens: Long = 750_000L,
     override val targetKeepTurns: Int = 4,
-    private val fastModel: String = "gemini-3.8-flash-low"
+    private val fastModel: String = "gemini-3-flash"
 ) : CompactionEngine {
 
     companion object {

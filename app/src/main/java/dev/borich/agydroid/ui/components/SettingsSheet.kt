@@ -28,6 +28,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
@@ -43,17 +46,21 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.borich.agydroid.settings.AppLanguage
 import dev.borich.agydroid.settings.AppSettings
 import dev.borich.agydroid.settings.AppTheme
+import dev.borich.agydroid.settings.GeminiRulesManager
+import dev.borich.agydroid.settings.GeminiRulesManager.TargetScope
 import dev.borich.agydroid.ui.theme.LocalAppColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,6 +71,10 @@ fun SettingsSheet(
     onDynamicColorChange: (Boolean) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
     onNotifyOnCompletionChange: (Boolean) -> Unit,
+    currentWorkspace: String = "/agents",
+    onOpenGeminiEditor: (() -> Unit)? = null,
+    onOpenGeminiEditorWithScope: ((TargetScope) -> Unit)? = null,
+    onOpenMarketplace: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val isRussian = settings.language == AppLanguage.RU
@@ -454,6 +465,208 @@ fun SettingsSheet(
                         uncheckedBorderColor = colors.border
                     )
                 )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // 4. Instructions (GEMINI.md) Section
+            SettingsSectionHeader(
+                icon = Icons.Default.Description,
+                title = if (isRussian) "Инструкции GEMINI.md" else "GEMINI.md Instructions",
+                subtitle = if (isRussian) "Глобальные и проектные правила для агента" else "Global and workspace instructions for agent"
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val globalInfo = remember { GeminiRulesManager.getFileInfo(TargetScope.GLOBAL) }
+            val projectInfo = remember(currentWorkspace) { GeminiRulesManager.getFileInfo(TargetScope.PROJECT, currentWorkspace) }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.surface)
+                    .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isRussian) "Системные правила (GEMINI.md)" else "System instructions (GEMINI.md)",
+                            color = colors.textPrimary,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (isRussian) "Постоянные директивы, код-стайл и ограничения агента"
+                            else "Persistent guidelines, code conventions and limits",
+                            color = colors.textMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(colors.accent)
+                            .tactileClickable(pressedScale = 0.94f) {
+                                onOpenGeminiEditor?.invoke()
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = null,
+                                tint = colors.onAccent,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = if (isRussian) "Редактировать" else "Edit",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onAccent
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Global Status Card
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(colors.surfaceVariant)
+                            .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+                            .tactileClickable(pressedScale = 0.95f) {
+                                onOpenGeminiEditorWithScope?.invoke(TargetScope.GLOBAL) ?: onOpenGeminiEditor?.invoke()
+                            }
+                            .padding(8.dp)
+                    ) {
+                        Column {
+                            Text(
+                                text = "Глобальный (~/.gemini)",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                color = colors.textMuted
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (globalInfo.exists) "Существует (${globalInfo.formattedSize})" else "Не создан",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (globalInfo.exists) colors.accent else Color(0xFFF59E0B)
+                            )
+                        }
+                    }
+
+                    // Project Status Card
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(colors.surfaceVariant)
+                            .border(1.dp, colors.border, RoundedCornerShape(5.dp))
+                            .tactileClickable(pressedScale = 0.95f) {
+                                onOpenGeminiEditorWithScope?.invoke(TargetScope.PROJECT) ?: onOpenGeminiEditor?.invoke()
+                            }
+                            .padding(8.dp)
+                    ) {
+                        Column {
+                            Text(
+                                text = "Воркспейс (GEMINI.md)",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                color = colors.textMuted
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (projectInfo.exists) "Существует (${projectInfo.formattedSize})" else "Не создан",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (projectInfo.exists) colors.accent else Color(0xFFF59E0B)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (onOpenMarketplace != null) {
+                Spacer(modifier = Modifier.height(20.dp))
+
+                SettingsSectionHeader(
+                    icon = Icons.Default.Extension,
+                    title = if (isRussian) "Скиллы и плагины" else "Skills & Plugins",
+                    subtitle = if (isRussian) "Каталог расширений и локальные модули" else "Extension marketplace & local modules"
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(colors.surfaceVariant)
+                        .border(1.dp, colors.border, RoundedCornerShape(6.dp))
+                        .padding(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isRussian) "Магазин расширений" else "Marketplace",
+                                color = colors.textPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (isRussian) "Каталог community-скиллов, MCP-интеграций и плагинов"
+                                else "Catalog of community skills, MCP tools and plugins",
+                                color = colors.textMuted,
+                                fontSize = 11.sp
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(colors.accent)
+                                .tactileClickable(pressedScale = 0.94f) {
+                                    onOpenMarketplace()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (isRussian) "Открыть" else "Open",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onAccent
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))

@@ -39,7 +39,9 @@ data class PathValidationResult(
     val errorMessage: String? = null
 )
 
-class BufferManager(private val context: Context) {
+class BufferManager @JvmOverloads constructor(
+    private val context: Context? = null
+) {
 
     companion object {
         private const val TAG = "BufferManager"
@@ -55,7 +57,8 @@ class BufferManager(private val context: Context) {
     }
 
     val bufferDir: File by lazy {
-        File(context.filesDir, "buffer").apply {
+        val base = context?.filesDir ?: File(System.getProperty("java.io.tmpdir") ?: "/data/local/tmp")
+        File(base, "buffer").apply {
             if (!exists()) {
                 mkdirs()
                 try {
@@ -121,7 +124,7 @@ class BufferManager(private val context: Context) {
         var size: Long = 0
 
         try {
-            context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            context?.contentResolver?.query(uri, null, null, null, null)?.use { cursor ->
                 val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
                 if (cursor.moveToFirst()) {
@@ -141,7 +144,7 @@ class BufferManager(private val context: Context) {
         val destFile = File(attachmentsDir, "${System.currentTimeMillis()}_$sanitizedName")
 
         try {
-            context.contentResolver.openInputStream(uri)?.use { input ->
+            context?.contentResolver?.openInputStream(uri)?.use { input ->
                 FileOutputStream(destFile).use { output ->
                     input.copyTo(output)
                 }
@@ -155,7 +158,7 @@ class BufferManager(private val context: Context) {
             Log.e(TAG, "Failed to copy attachment from $uri to ${destFile.absolutePath}", e)
         }
 
-        val mimeType = detectMimeType(destFile.name, context.contentResolver.getType(uri))
+        val mimeType = detectMimeType(destFile.name, context?.contentResolver?.getType(uri))
         val fileType = resolveFileType(mimeType, destFile.extension)
 
         BufferItem(
@@ -322,6 +325,10 @@ class BufferManager(private val context: Context) {
 
     fun getPopularFolders(): List<String> {
         return listOf(
+            "/agents",
+            "/agents/projects",
+            "/agents/Pictures",
+            "/agents/Download",
             "/sdcard/Download",
             "/sdcard/DCIM",
             "/sdcard/Pictures",
@@ -488,7 +495,7 @@ class BufferManager(private val context: Context) {
                         if (mdMatch != null) {
                             detectedPaths.add(mdMatch.groupValues[2])
                         }
-                        for (match in Regex("""(?<![\w/])(/(?:data|sdcard|storage|tmp)[a-zA-Z0-9_\-./]+[a-zA-Z0-9_\-])""").findAll(out)) {
+                        for (match in Regex("""(?<![\w/])(/(?:agents|data|sdcard|storage|tmp)[a-zA-Z0-9_\-./]+[a-zA-Z0-9_\-])""").findAll(out)) {
                             val candidate = match.groupValues[1]
                             if (File(candidate).exists()) {
                                 detectedPaths.add(candidate)
@@ -509,7 +516,7 @@ class BufferManager(private val context: Context) {
         }
 
         // 3. Absolute path mentions in buffer or typical output locations
-        val absPathRegex = Regex("""(?<![\w/])(/(?:data|sdcard|storage|tmp)[a-zA-Z0-9_\-./]+[a-zA-Z0-9_\-])""")
+        val absPathRegex = Regex("""(?<![\w/])(/(?:agents|data|sdcard|storage|tmp)[a-zA-Z0-9_\-./]+[a-zA-Z0-9_\-])""")
         for (match in absPathRegex.findAll(content)) {
             val candidate = match.groupValues[1]
             // Exclude common binary paths
@@ -590,8 +597,9 @@ class BufferManager(private val context: Context) {
 
     fun getShareableUri(file: File): Uri {
         return try {
-            val authority = "${context.packageName}.fileprovider"
-            FileProvider.getUriForFile(context, authority, file)
+            val ctx = context ?: return Uri.fromFile(file)
+            val authority = "${ctx.packageName}.fileprovider"
+            FileProvider.getUriForFile(ctx, authority, file)
         } catch (e: Exception) {
             Log.w(TAG, "FileProvider failed, fallback to Uri.fromFile", e)
             Uri.fromFile(file)

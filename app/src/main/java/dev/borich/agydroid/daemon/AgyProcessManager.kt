@@ -56,49 +56,55 @@ class AgyProcessManager(
         const val DBUS_SOCK = ""
         const val SSL_CERT = ""
 
-        // Authoritative models matching Cloud Code API and agy reverse catalog
         val FALLBACK_MODELS = listOf(
             ModelOption(
-                id = "gemini-3.8-flash",
-                displayName = "Gemini 3.8 Flash",
-                description = "Google DeepMind мультимодальный агент с рассуждениями",
+                id = "gemini-4-hydrogen",
+                displayName = "Gemini 4 Hydrogen",
+                description = "Google DeepMind быстрая мультимодальная модель",
                 supportsEffort = true,
                 isNotice = false,
-                isUnavailable = false
+                isUnavailable = false,
+                supportedEfforts = listOf("low", "medium", "high", "xhigh")
             ),
             ModelOption(
-                id = "claude-sonnet-4-6",
-                displayName = "Claude Sonnet 4.6 (Thinking)",
-                description = "Anthropic адаптивная reasoning-модель для кодинга",
-                supportsEffort = false,
-                isNotice = true,
-                isUnavailable = false
-            ),
-            ModelOption(
-                id = "claude-opus-4-6-thinking",
-                displayName = "Claude Opus 4.6 (Thinking)",
-                description = "Anthropic флагманская reasoning-модель максимальной мощности",
-                supportsEffort = false,
-                isNotice = true,
-                isUnavailable = false
-            ),
-            ModelOption(
-                id = "gpt-oss-120b-medium",
-                displayName = "GPT-OSS 120B (Medium)",
-                description = "Открытая архитектура высокой плотности с reasoning",
-                supportsEffort = false,
-                isNotice = true,
-                isUnavailable = false
-            ),
-            ModelOption(
-                id = "gemini-4-argon",
-                displayName = "Gemini 4 Argon",
-                description = "Модель нового поколения в закрытом тестировании",
-                supportsEffort = false,
+                id = "gemini-4-neon",
+                displayName = "Gemini 4 Neon",
+                description = "Google DeepMind модель с глубокими рассуждениями",
+                supportsEffort = true,
                 isNotice = false,
-                isUnavailable = true
+                isUnavailable = false,
+                supportedEfforts = listOf("low", "medium", "high", "xhigh")
+            ),
+            ModelOption(
+                id = "gemini-4-carbon",
+                displayName = "Gemini 4 Carbon",
+                description = "Google DeepMind флагманская модель",
+                supportsEffort = true,
+                isNotice = false,
+                isUnavailable = false,
+                supportedEfforts = listOf("low", "medium", "high")
+            ),
+            ModelOption(
+                id = "claude-opus-5-5",
+                displayName = "Claude Opus 5.5",
+                description = "Anthropic флагманская reasoning-модель максимальной мощности",
+                supportsEffort = true,
+                isNotice = true,
+                isUnavailable = false,
+                supportedEfforts = listOf("low", "medium", "high")
+            ),
+            ModelOption(
+                id = "claude-sonnet-5-5",
+                displayName = "Claude Sonnet 5.5",
+                description = "Anthropic адаптивная reasoning-модель для кодинга",
+                supportsEffort = true,
+                isNotice = true,
+                isUnavailable = false,
+                supportedEfforts = listOf("low", "medium", "high")
             )
         )
+
+        const val DEFAULT_MODEL_ID = "gemini-4-hydrogen-medium"
 
         const val EVENT_PATCHING   = "eligibility_patching"
         const val EVENT_PATCHED_OK = "eligibility_patched"
@@ -130,17 +136,53 @@ class AgyProcessManager(
         // Никаких вспомогательных демонов Termux/Python не требуется
     }
 
+    private fun getModelsCacheFile(): java.io.File? {
+        return try {
+            java.io.File(dev.borich.agydroid.AgyApplication.instance.filesDir, "models_cache.json")
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    fun loadCachedOrFallbackModels(): List<ModelOption> {
+        val file = getModelsCacheFile() ?: return FALLBACK_MODELS
+        if (!file.exists()) return FALLBACK_MODELS
+        return try {
+            val json = file.readText()
+            val type = object : com.google.gson.reflect.TypeToken<List<ModelOption>>() {}.type
+            val parsed: List<ModelOption>? = com.google.gson.Gson().fromJson(json, type)
+            if (!parsed.isNullOrEmpty()) parsed else FALLBACK_MODELS
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to load cached models", e)
+            FALLBACK_MODELS
+        }
+    }
+
+    private fun saveCachedModels(models: List<ModelOption>) {
+        val file = getModelsCacheFile() ?: return
+        try {
+            file.writeText(com.google.gson.Gson().toJson(models))
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to save cached models", e)
+        }
+    }
+
+    fun getDefaultModelId(): String {
+        return cloudClient.defaultAgentModelId ?: DEFAULT_MODEL_ID
+    }
+
     suspend fun fetchAvailableModels(binaryPath: String = DEFAULT_BINARY_PATH): List<ModelOption> = withContext(Dispatchers.IO) {
         try {
             val apiModels = cloudClient.fetchAvailableModels()
             if (apiModels.isNotEmpty()) {
+                saveCachedModels(apiModels)
                 apiModels
             } else {
-                FALLBACK_MODELS
+                loadCachedOrFallbackModels()
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error fetching models from CloudCode client", e)
-            FALLBACK_MODELS
+            loadCachedOrFallbackModels()
         }
     }
 
@@ -188,16 +230,16 @@ class AgyProcessManager(
         prompt: String,
         attachments: List<BufferItem> = emptyList(),
         binaryPath: String = DEFAULT_BINARY_PATH,
-        model: String = "gemini-3.8-flash-medium",
+        model: String = DEFAULT_MODEL_ID,
         effort: EffortLevel = EffortLevel.MEDIUM,
-        workspace: String = "/data/local/tmp/workspace",
+        workspace: String = "/agents",
         bufferDir: String? = null,
         conversationId: String? = null,
         autoRetryOnEligibility: Boolean = true,
         executionMode: ExecutionMode = ExecutionMode.AUTO,
         approvalGate: ToolApprovalGate? = null
     ): Flow<StreamOutputEnvelope> {
-        val effectiveWorkspace = workspace.ifBlank { bufferDir ?: "/sdcard" }
+        val effectiveWorkspace = workspace.ifBlank { bufferDir ?: "/agents" }
         return agentEngine.streamPrompt(
             prompt = prompt,
             attachments = attachments,

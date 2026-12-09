@@ -49,7 +49,10 @@ class AgyCloudCodeClient(
                     lower.startsWith("code-") ||
                     lower.contains("tab_jump") ||
                     lower.contains("mquery") ||
-                    (lower.contains("image") && !lower.contains("flash-image")) ||
+                    lower.contains("image") ||
+                    lower.contains("imagen") ||
+                    lower.contains("nano-banana") ||
+                    lower.contains("proactive-observer") ||
                     lower.contains("flash-lite") ||
                     lower.contains("2.5") ||
                     lower.contains("2-5") ||
@@ -121,6 +124,14 @@ class AgyCloudCodeClient(
 
     @Volatile
     var activeTitleModel: String? = null
+        private set
+
+    @Volatile
+    var activeImageGenModel: String? = null
+        private set
+
+    @Volatile
+    var defaultAgentModelId: String? = null
         private set
 
     /**
@@ -589,10 +600,12 @@ class AgyCloudCodeClient(
     }.flowOn(Dispatchers.IO)
 
     /**
-     * Получить каталог доступных моделей через v1internal:fetchAvailableModels
+     * Получить каталог доступных моделей через v1internal:fetchAvailableModels.
+     * Фильтрует модели изображений, автодополнения, поиска, транскрибации, deprecated,
+     * disabled и internal-тестбеды точно по правилам agy.
      */
     suspend fun fetchAvailableModels(): List<ModelOption> = withContext(Dispatchers.IO) {
-        val token = getValidAccessToken() ?: return@withContext AgyProcessManager.FALLBACK_MODELS
+        val token = getValidAccessToken() ?: return@withContext emptyList()
         try {
             val req = Request.Builder()
                 .url(MODELS_URL)
@@ -603,8 +616,8 @@ class AgyCloudCodeClient(
                 .build()
 
             httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext AgyProcessManager.FALLBACK_MODELS
-                val body = resp.body?.string() ?: return@withContext AgyProcessManager.FALLBACK_MODELS
+                if (!resp.isSuccessful) return@withContext emptyList()
+                val body = resp.body?.string() ?: return@withContext emptyList()
                 val root = JsonParser.parseString(body).asJsonObject
 
                 val excludedIds = mutableSetOf<String>()
@@ -613,22 +626,48 @@ class AgyCloudCodeClient(
                     "commandModelIds",
                     "mqueryModelIds",
                     "imageGenerationModelIds",
+                    "webSearchModelIds",
+                    "commitMessageModelIds",
                     "audioTranscriptionModelIds",
                     "deprecatedModelIds"
                 )
                 for (key in exclusionKeys) {
-                    if (root.has(key) && root.get(key).isJsonArray) {
-                        for (el in root.getAsJsonArray(key)) {
-                            excludedIds.add(el.asString.trim())
+                    if (!root.has(key)) continue
+                    val elem = root.get(key)
+                    if (elem.isJsonArray) {
+                        for (el in elem.asJsonArray) {
+                            if (el.isJsonPrimitive) {
+                                excludedIds.add(el.asString.trim().removePrefix("models/"))
+                            }
+                        }
+                    } else if (elem.isJsonObject) {
+                        for (k in elem.asJsonObject.keySet()) {
+                            excludedIds.add(k.trim().removePrefix("models/"))
                         }
                     }
                 }
 
-                val agentModelSorts = mutableListOf<String>()
+                if (root.has("defaultAgentModelId") && root.get("defaultAgentModelId").isJsonPrimitive) {
+                    defaultAgentModelId = root.get("defaultAgentModelId").asString.trim().removePrefix("models/")
+                }
+                if (root.has("commandModelIds") && root.get("commandModelIds").isJsonArray) {
+                    val cmdArr = root.getAsJsonArray("commandModelIds")
+                    if (cmdArr.size() > 0 && cmdArr[0].isJsonPrimitive) {
+                        activeTitleModel = cmdArr[0].asString.trim().removePrefix("models/")
+                    }
+                }
+                if (root.has("imageGenerationModelIds") && root.get("imageGenerationModelIds").isJsonArray) {
+                    val imgArr = root.getAsJsonArray("imageGenerationModelIds")
+                    if (imgArr.size() > 0 && imgArr[0].isJsonPrimitive) {
+                        activeImageGenModel = imgArr[0].asString.trim().removePrefix("models/")
+                    }
+                }
+
+                val orderedSortIds = mutableListOf<String>()
                 if (root.has("agentModelSorts") && root.get("agentModelSorts").isJsonArray) {
                     for (el in root.getAsJsonArray("agentModelSorts")) {
                         if (el.isJsonPrimitive) {
-                            agentModelSorts.add(el.asString.trim())
+                            orderedSortIds.add(el.asString.trim().removePrefix("models/"))
                         } else if (el.isJsonObject) {
                             val sortObj = el.asJsonObject
                             if (sortObj.has("groups") && sortObj.get("groups").isJsonArray) {
@@ -636,7 +675,7 @@ class AgyCloudCodeClient(
                                     if (grp.isJsonObject && grp.asJsonObject.has("modelIds") && grp.asJsonObject.get("modelIds").isJsonArray) {
                                         for (mId in grp.asJsonObject.getAsJsonArray("modelIds")) {
                                             if (mId.isJsonPrimitive) {
-                                                agentModelSorts.add(mId.asString.trim())
+                                                orderedSortIds.add(mId.asString.trim().removePrefix("models/"))
                                             }
                                         }
                                     }
@@ -645,86 +684,78 @@ class AgyCloudCodeClient(
                         }
                     }
                 }
-                if (root.has("commandModelIds") && root.get("commandModelIds").isJsonArray) {
-                    val cmdArr = root.getAsJsonArray("commandModelIds")
-                    if (cmdArr.size() > 0) {
-                        activeTitleModel = cmdArr[0].asString.trim()
+
+                val allowedSortSet = orderedSortIds.toSet()
+                val allowedBaseSet = orderedSortIds.map { dev.borich.agydroid.model.stripEffortSuffix(it) }.toSet()
+                val sortOrderMap = mutableMapOf<String, Int>()
+                orderedSortIds.forEachIndexed { idx, sId ->
+                    sortOrderMap.putIfAbsent(sId, idx)
+                    val base = dev.borich.agydroid.model.stripEffortSuffix(sId)
+                    sortOrderMap.putIfAbsent(base, idx)
+                }
+
+                data class GroupedMeta(val displayName: String?, val efforts: List<String>)
+                val groupedMetaMap = mutableMapOf<String, GroupedMeta>()
+                if (root.has("groupedModels") && root.get("groupedModels").isJsonObject) {
+                    for ((gId, gVal) in root.getAsJsonObject("groupedModels").entrySet()) {
+                        if (!gVal.isJsonObject) continue
+                        val gObj = gVal.asJsonObject
+                        val gName = gObj.get("displayName")?.asString?.trim()?.takeIf { it.isNotBlank() }
+                        val efforts = mutableListOf<String>()
+                        if (gObj.has("supportedThinkingLevels") && gObj.get("supportedThinkingLevels").isJsonArray) {
+                            for (lvl in gObj.getAsJsonArray("supportedThinkingLevels")) {
+                                if (lvl.isJsonObject) {
+                                    lvl.asJsonObject.get("thinkingSuffix")?.asString?.trim()?.lowercase()?.let {
+                                        if (it.isNotBlank()) efforts.add(it)
+                                    }
+                                }
+                            }
+                        }
+                        groupedMetaMap[gId.trim().removePrefix("models/")] = GroupedMeta(gName, efforts)
                     }
                 }
-                val allowedBases = agentModelSorts.map { sortId ->
-                    sortId.removeSuffix("-high").removeSuffix("-medium").removeSuffix("-low")
-                }.toSet()
 
-                fun isAllowedModel(id: String): Boolean {
-                    if (id.contains("argon", ignoreCase = true)) return true
-                    if (agentModelSorts.isEmpty()) return true
-                    val baseId = id.removeSuffix("-high").removeSuffix("-medium").removeSuffix("-low")
-                    return agentModelSorts.contains(id) || allowedBases.contains(baseId)
-                }
+                data class RawModelEntry(
+                    val id: String,
+                    val displayName: String,
+                    val description: String,
+                    val recommended: Boolean,
+                    val quotaFraction: Double?
+                )
 
-                val modelsList = mutableListOf<ModelOption>()
+                val rawEntries = mutableListOf<RawModelEntry>()
 
-                fun parseModelEntry(id: String, mObj: JsonObject): ModelOption? {
+                fun collectModelEntry(id: String, mObj: JsonObject) {
                     val cleanId = id.removePrefix("models/").trim()
-                    if (cleanId.isEmpty()) return null
-                    if (excludedIds.contains(cleanId)) return null
-                    if (isInternalOrService(cleanId)) return null
-                    if (!isAllowedModel(cleanId)) return null
+                    if (cleanId.isEmpty()) return
+                    if (excludedIds.contains(cleanId)) return
+                    if (isInternalOrService(cleanId)) return
+                    if (mObj.get("isInternal")?.asBoolean == true) return
+                    if (mObj.get("disabled")?.asBoolean == true) return
 
-                    val rawName = mObj.get("displayName")?.asString
-                        ?: mObj.get("name")?.asString
+                    if (orderedSortIds.isNotEmpty()) {
+                        val baseId = dev.borich.agydroid.model.stripEffortSuffix(cleanId)
+                        if (!allowedSortSet.contains(cleanId) && !allowedBaseSet.contains(baseId)) return
+                    }
+
+                    val rawName = mObj.get("displayName")?.asString?.trim()
+                        ?: mObj.get("name")?.asString?.trim()
                         ?: ""
-                    if (rawName.equals("None", ignoreCase = true) || rawName.isBlank()) {
-                        // In agy reverse, models without a valid displayName are internal testbeds
-                        return null
-                    }
+                    if (rawName.equals("None", ignoreCase = true) || rawName.isBlank()) return
 
-                    // Collapse 3.8 flash effort variants into single model
-                    if (cleanId.startsWith("gemini-3.8-flash-") || cleanId == "gemini-3.8-flash") {
-                        return ModelOption(
-                            id = "gemini-3.8-flash",
-                            displayName = "Gemini 3.8 Flash",
-                            description = "Google флагманская мультимодальная модель с рассуждениями",
-                            supportsEffort = true,
-                            isNotice = false,
-                            isUnavailable = false
+                    val desc = mObj.get("description")?.asString?.trim()?.takeIf { it.isNotBlank() }
+                        ?: "Google Cloud Code model"
+                    val recommended = mObj.get("recommended")?.asBoolean == true
+                    val quotaFraction = mObj.getAsJsonObject("quotaInfo")?.get("remainingFraction")?.asDouble
+
+                    rawEntries.add(
+                        RawModelEntry(
+                            id = cleanId,
+                            displayName = rawName,
+                            description = desc,
+                            recommended = recommended,
+                            quotaFraction = quotaFraction
                         )
-                    }
-
-                    val displayName = cleanDisplayName(cleanId, rawName)
-                    val desc = mObj.get("description")?.asString ?: "Google Cloud Code model"
-
-                    val lowerId = cleanId.lowercase()
-                    val lowerName = displayName.lowercase()
-
-                    val supportsEffort = if (mObj.has("supportsEffort")) {
-                        mObj.get("supportsEffort").asBoolean
-                    } else {
-                        dev.borich.agydroid.model.modelSupportsEffort(cleanId)
-                    }
-
-                    val isUnavailable = if (mObj.has("isUnavailable")) {
-                        mObj.get("isUnavailable").asBoolean
-                    } else if (mObj.has("state")) {
-                        mObj.get("state").asString.equals("UNAVAILABLE", ignoreCase = true)
-                    } else {
-                        lowerId.contains("argon") || lowerName.contains("argon")
-                    }
-
-                    val isNotice = if (mObj.has("isNotice")) {
-                        mObj.get("isNotice").asBoolean
-                    } else {
-                        lowerId.contains("sonnet") || lowerId.contains("opus") || lowerId.contains("gpt-oss") ||
-                                lowerName.contains("sonnet") || lowerName.contains("opus") || lowerName.contains("gpt-oss")
-                    }
-
-                    return ModelOption(
-                        id = cleanId,
-                        displayName = displayName,
-                        description = desc,
-                        supportsEffort = supportsEffort,
-                        isNotice = isNotice,
-                        isUnavailable = isUnavailable
                     )
                 }
 
@@ -733,7 +764,7 @@ class AgyCloudCodeClient(
                     if (modelsElem.isJsonObject) {
                         for ((modelId, modelVal) in modelsElem.asJsonObject.entrySet()) {
                             if (modelVal.isJsonObject) {
-                                parseModelEntry(modelId, modelVal.asJsonObject)?.let { modelsList.add(it) }
+                                collectModelEntry(modelId, modelVal.asJsonObject)
                             }
                         }
                     } else if (modelsElem.isJsonArray) {
@@ -744,9 +775,7 @@ class AgyCloudCodeClient(
                                     ?: obj.get("name")?.asString
                                     ?: obj.get("modelId")?.asString
                                     ?: ""
-                                if (id.isNotBlank()) {
-                                    parseModelEntry(id, obj)?.let { modelsList.add(it) }
-                                }
+                                if (id.isNotBlank()) collectModelEntry(id, obj)
                             }
                         }
                     }
@@ -760,36 +789,72 @@ class AgyCloudCodeClient(
                                 ?: obj.get("name")?.asString
                                 ?: obj.get("modelId")?.asString
                                 ?: ""
-                            if (id.isNotBlank()) {
-                                parseModelEntry(id, obj)?.let { modelsList.add(it) }
-                            }
+                            if (id.isNotBlank()) collectModelEntry(id, obj)
                         }
                     }
                 }
 
-                // Ensure Gemini 4 Argon is present as unavailable in UI
-                if (modelsList.none { it.id.contains("argon", ignoreCase = true) }) {
-                    modelsList.add(
-                        ModelOption(
-                            id = "gemini-4-argon",
-                            displayName = "Gemini 4 Argon",
-                            description = "Модель нового поколения в закрытом тестировании",
-                            supportsEffort = false,
-                            isNotice = false,
-                            isUnavailable = true
-                        )
+                if (rawEntries.isEmpty()) return@withContext emptyList()
+
+                // Collapse effort variants (-low, -medium, -high, -xhigh) into grouped ModelOptions
+                val effortOrder = listOf("low", "medium", "high", "xhigh")
+                val groupedByBase = LinkedHashMap<String, MutableList<RawModelEntry>>()
+                for (entry in rawEntries) {
+                    val baseId = dev.borich.agydroid.model.stripEffortSuffix(entry.id)
+                    val hasEffortSuffix = baseId != entry.id || groupedMetaMap.containsKey(baseId)
+                    val groupKey = if (hasEffortSuffix) baseId else entry.id
+                    groupedByBase.getOrPut(groupKey) { mutableListOf() }.add(entry)
+                }
+
+                val collapsed = groupedByBase.map { (groupKey, variants) ->
+                    val meta = groupedMetaMap[groupKey]
+                    val extractedEfforts = variants.mapNotNull { v ->
+                        when {
+                            v.id.endsWith("-xhigh") -> "xhigh"
+                            v.id.endsWith("-high") -> "high"
+                            v.id.endsWith("-medium") -> "medium"
+                            v.id.endsWith("-low") -> "low"
+                            else -> null
+                        }
+                    }
+                    val combinedEfforts = (meta?.efforts.orEmpty() + extractedEfforts)
+                        .distinct()
+                        .sortedBy { effortOrder.indexOf(it).let { idx -> if (idx == -1) 99 else idx } }
+
+                    val first = variants.first()
+                    val cleanName = meta?.displayName
+                        ?: first.displayName
+                            .replace(Regex("""\s*\((Low|Medium|High|XHigh|Max)\)\s*$""", RegexOption.IGNORE_CASE), "")
+                            .trim()
+                            .ifBlank { first.displayName }
+
+                    val lowerId = groupKey.lowercase()
+                    val isNotice = lowerId.contains("sonnet") || lowerId.contains("opus") || lowerId.contains("gpt-oss")
+                    val badge = when {
+                        variants.any { it.recommended } && (lowerId.contains("hydrogen") || lowerId.contains("opus")) -> "Recommended"
+                        else -> null
+                    }
+
+                    ModelOption(
+                        id = groupKey,
+                        displayName = cleanName,
+                        description = first.description,
+                        supportsEffort = combinedEfforts.isNotEmpty(),
+                        isNotice = isNotice,
+                        isUnavailable = false,
+                        badgeText = badge,
+                        supportedEfforts = combinedEfforts
                     )
                 }
 
-                if (modelsList.isEmpty()) {
-                    AgyProcessManager.FALLBACK_MODELS
-                } else {
-                    filterAndSortModels(modelsList)
-                }
+                collapsed.sortedWith(
+                    compareBy<ModelOption> { sortOrderMap[it.id] ?: Int.MAX_VALUE }
+                        .thenBy { it.displayName }
+                ).distinctBy { it.id }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to fetch models from Cloud Code API", e)
-            AgyProcessManager.FALLBACK_MODELS
+            emptyList()
         }
     }
 
@@ -977,7 +1042,7 @@ class AgyCloudCodeClient(
         }
 
         // 2. Генерация через специализированную легковесную модель
-        val titleModel = activeTitleModel ?: "gemini-3.8-flash-low"
+        val titleModel = activeTitleModel ?: defaultAgentModelId ?: "gemini-3-flash"
         val systemPrompt = "You are an expert conversation title generator. Output ONLY a concise, natural, and descriptive title (3-5 words, max 40 characters) summarizing the user's intent. Do NOT use quotation marks, emojis, or markdown. Output in the exact same language as the user query."
 
         val userPart = JsonObject().apply {
@@ -1059,7 +1124,7 @@ class AgyCloudCodeClient(
         var lastError: String? = null
 
         streamGenerateContent(
-            model = "gemini-3.1-flash-image",
+            model = activeImageGenModel ?: "gemini-3.1-flash-image",
             contents = contents,
             project = DEFAULT_PROJECT
         ).collect { event ->

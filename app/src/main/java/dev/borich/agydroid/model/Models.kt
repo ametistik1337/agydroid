@@ -97,18 +97,29 @@ data class ModelOption(
     val supportsEffort: Boolean = false,
     val isNotice: Boolean = false,
     val isUnavailable: Boolean = false,
-    val badgeText: String? = null
+    val badgeText: String? = null,
+    val supportedEfforts: List<String> = emptyList()
 )
 
 enum class EffortLevel(val flagValue: String, val label: String, val fraction: Float) {
-    LOW("low", "Low", 0.33f),
-    MEDIUM("medium", "Medium", 0.66f),
-    HIGH("high", "High", 1.0f)
+    LOW("low", "Low", 0.25f),
+    MEDIUM("medium", "Medium", 0.55f),
+    HIGH("high", "High", 0.85f),
+    XHIGH("xhigh", "XHigh", 1.0f)
+}
+
+fun stripEffortSuffix(modelId: String): String {
+    return modelId
+        .removeSuffix("-xhigh")
+        .removeSuffix("-high")
+        .removeSuffix("-medium")
+        .removeSuffix("-low")
+        .removeSuffix("-max")
 }
 
 fun isModelSelected(optionId: String, currentModelId: String): Boolean {
-    val cleanCurrent = currentModelId.removeSuffix("-low").removeSuffix("-medium").removeSuffix("-high")
-    val cleanOption = optionId.removeSuffix("-low").removeSuffix("-medium").removeSuffix("-high")
+    val cleanCurrent = stripEffortSuffix(currentModelId)
+    val cleanOption = stripEffortSuffix(optionId)
     if (cleanCurrent.equals(cleanOption, ignoreCase = true)) return true
     val normCurrent = cleanCurrent.replace('.', '-')
     val normOption = cleanOption.replace('.', '-')
@@ -117,8 +128,18 @@ fun isModelSelected(optionId: String, currentModelId: String): Boolean {
 
 fun modelSupportsEffort(modelId: String): Boolean {
     val lower = modelId.lowercase()
-    return (lower.startsWith("gemini-3.8") || (lower.contains("gemini") && lower.contains("3.8"))) &&
-            !lower.contains("claude") && !lower.contains("argon")
+    if (lower.contains("argon") || lower.contains("orchestrator")) return false
+    return lower.startsWith("gemini-4") ||
+            lower.startsWith("models/gemini-4") ||
+            lower.startsWith("gemini-3.8") ||
+            lower.startsWith("models/gemini-3.8") ||
+            lower.startsWith("claude-opus-5") ||
+            lower.startsWith("claude-sonnet-5") ||
+            (lower.contains("gemini") && lower.contains("3.8")) ||
+            lower.endsWith("-low") ||
+            lower.endsWith("-medium") ||
+            lower.endsWith("-high") ||
+            lower.endsWith("-xhigh")
 }
 
 data class QuotaBucket(
@@ -147,7 +168,7 @@ data class GoogleAccount(
 data class AgentSession(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "New Session",
-    val model: String = "gemini-3.8-flash-medium",
+    val model: String = "gemini-4-hydrogen-medium",
     val effort: EffortLevel = EffortLevel.MEDIUM,
     val workspacePath: String = "/data/local/tmp",
     val conversationId: String? = null,

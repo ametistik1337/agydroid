@@ -87,6 +87,11 @@ class AgyModelsAndCloudCodeUnitTest {
 
         assertFalse(AgyCloudCodeClient.isInternalOrService("gemini-3.8-flash"))
         assertFalse(AgyCloudCodeClient.isInternalOrService("claude-sonnet-4.6"))
+        assertTrue(AgyCloudCodeClient.isInternalOrService("gemini-3.1-flash-image"))
+        assertTrue(AgyCloudCodeClient.isInternalOrService("gemini-nano-banana-3"))
+        assertTrue(modelSupportsEffort("gemini-4-hydrogen-xhigh"))
+        assertTrue(modelSupportsEffort("claude-opus-5-5-medium"))
+        assertFalse(modelSupportsEffort("gemini-pro-orchestrator-neon"))
     }
 
     @Test

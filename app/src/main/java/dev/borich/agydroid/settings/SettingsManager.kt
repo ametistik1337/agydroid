@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.LocaleList
+import dev.borich.agydroid.AgyApplication
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,8 +45,8 @@ data class AppSettings(
     val useG1Credits: Boolean = false,
     val pickerGrouping: String = "grouped",
     val showTips: Boolean = false,
-    val defaultWorkspace: String = "/sdcard",
-    val recentWorkspaces: List<String> = listOf("/sdcard", "/data/local/tmp", "/sdcard/Download", "/sdcard/Documents")
+    val defaultWorkspace: String = "/agents",
+    val recentWorkspaces: List<String> = listOf("/agents", "/agents/projects", "/data/local/tmp", "/sdcard")
 )
 
 class SettingsManager(private val context: Context) {
@@ -57,6 +58,8 @@ class SettingsManager(private val context: Context) {
     val settingsState: StateFlow<AppSettings> = _settingsState.asStateFlow()
 
     init {
+        // Safe automatic creation of /agents directory on path initialization
+        runCatching { AgyApplication.ensureAgentsDirectory(context) }
         // Применяем сохраненный язык при инициализации
         applyLocale(_settingsState.value.language)
     }
@@ -84,12 +87,19 @@ class SettingsManager(private val context: Context) {
         val useG1Credits = prefs.getBoolean(KEY_USE_G1_CREDITS, false)
         val pickerGrouping = prefs.getString(KEY_PICKER_GROUPING, "grouped") ?: "grouped"
         val showTips = prefs.getBoolean(KEY_SHOW_TIPS, false)
-        val defaultWorkspace = prefs.getString(KEY_DEFAULT_WORKSPACE, "/sdcard") ?: "/sdcard"
+        val defaultWorkspaceRaw = prefs.getString(KEY_DEFAULT_WORKSPACE, "/agents") ?: "/agents"
+        val defaultWorkspace = if (defaultWorkspaceRaw == "/sdcard") "/agents" else defaultWorkspaceRaw
         val recentWorkspacesStr = prefs.getString(KEY_RECENT_WORKSPACES, null)
+        val defaultRecent = listOf("/agents", "/agents/projects", "/data/local/tmp", "/sdcard")
         val recentWorkspaces = if (!recentWorkspacesStr.isNullOrBlank()) {
-            recentWorkspacesStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            val list = recentWorkspacesStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            if (list == listOf("/sdcard", "/data/local/tmp", "/sdcard/Download", "/sdcard/Documents")) {
+                defaultRecent
+            } else {
+                list
+            }
         } else {
-            listOf("/sdcard", "/data/local/tmp", "/sdcard/Download", "/sdcard/Documents")
+            defaultRecent
         }
 
         return AppSettings(

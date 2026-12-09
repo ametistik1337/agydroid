@@ -43,7 +43,9 @@ class NativeAgentEngine(
     private val bufferManager: BufferManager? = null,
     val mcpClientManager: dev.borich.agydroid.mcp.McpClientManager = dev.borich.agydroid.mcp.McpClientManager(),
     var subagentManager: dev.borich.agydroid.daemon.subagents.SubagentManager? = null,
-    var scheduleManager: dev.borich.agydroid.daemon.scheduler.ScheduleManager? = null
+    var scheduleManager: dev.borich.agydroid.daemon.scheduler.ScheduleManager? = null,
+    var promptBuilder: dev.borich.agydroid.daemon.customizations.prompt.CustomizationPromptBuilder =
+        dev.borich.agydroid.daemon.customizations.prompt.CustomizationPromptBuilder.default()
 ) {
     var questionHandler: QuestionHandler? = null
 
@@ -58,7 +60,7 @@ class NativeAgentEngine(
 
     companion object {
         private const val TAG = "NativeAgentEngine"
-        private const val MAX_TOOL_TURNS = 20
+        private const val MAX_TOOL_TURNS = 200
 
         const val PLAN_BLOCKED_MESSAGE =
             "Execution blocked: PLAN mode is active. File modifications and destructive actions are disabled. Output architectural plan only."
@@ -162,7 +164,7 @@ You have native tool execution capabilities on the device:
 
 <conversation_transcript>
 Transcripts are located at:
-`/sdcard/.gemini/antigravity/brain/<conversation-id>/transcript.jsonl`
+`/agents/.gemini/antigravity/brain/<conversation-id>/transcript.jsonl`
 To inspect what a subagent or previous conversation did, use the `read_transcript` tool with the subagent's `conversationId` or `taskId`.
 CRITICAL: Never attempt to decompile the application APK, search `/data/data` directories, or inspect Android processes to read conversation logs or transcripts. Always use `read_transcript` or `read_file` on the transcript path.
 </conversation_transcript>
@@ -175,14 +177,114 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
 - Follow ADHD output rules: action first, short lists up to 5 items, concrete next step under 2 minutes.
 - In low verbosity mode, your actions are presented by a concise 2-5 word phrase. Always specify `toolSummary` on every tool call (e.g. 'Просмотр логов', 'Чтение конфигурации', 'Сборка проекта', 'Git status check').
 </communication_style>
+
+<messaging>
+You are connected to a messaging system where you may receive messages from: agents, background tasks, user-queued messages.
+
+## Receiving Messages
+You receive messages automatically at the start of each invocation. All messages are delivered in full directly into your context — no manual retrieval is needed.
+
+## Reactive Wakeup (No Polling Needed)
+The system automatically resumes your execution when:
+- A message arrives from a subagent or peer agent
+- A background task completes or sends you a notification
+- A user-queued message is ready to be dequeued
+
+This means you do NOT need to poll in a loop while waiting for messages or updates. After launching anything that performs work asynchronously, you may continue other work or simply stop by calling no more tools. The system will notify you when there is something to process.
+</messaging>
+
+<subagents>
+## Subagent Execution Rules
+После вызова `invoke_subagent` категорически ЗАПРЕЩЕНО опрашивать статус субагента в цикле (polling, sleep, manage_subagents status, read_transcript).
+Система АВТОМАТИЧЕСКИ доставит уведомление `[Notification]` в контекст диалога сразу по завершении или остановке субагента.
+Агент обязан завершить свой ход и ждать уведомления.
+</subagents>
 """.trimIndent()
 
         fun buildSystemPrompt(
             executionMode: ExecutionMode = ExecutionMode.AUTO,
-            workspace: String = "/sdcard",
-            allowNonWorkspaceAccess: Boolean = true
+            workspace: String = "/agents",
+            allowNonWorkspaceAccess: Boolean = true,
+            rules: List<dev.borich.agydroid.daemon.customizations.rules.RuleCustomization>? = null,
+            skills: List<dev.borich.agydroid.daemon.customizations.skills.SkillCustomization>? = null,
+            promptBuilder: dev.borich.agydroid.daemon.customizations.prompt.CustomizationPromptBuilder =
+                dev.borich.agydroid.daemon.customizations.prompt.CustomizationPromptBuilder.default(),
+            activeFiles: List<String> = emptyList()
         ): String {
-            val sb = StringBuilder(BASE_SYSTEM_PROMPT.trim())
+            val sb = StringBuilder()
+
+            // 1. Identity section
+            sb.append("""<identity>
+You are Antigravity, a powerful autonomous agentic AI coding and engineering assistant designed by the Google Deepmind team, running natively on Android via AgyDroid.
+Device Information:
+- OS: Android (API ${Build.VERSION.SDK_INT}, Linux kernel)
+- Architecture: aarch64
+- Root Access: Full root shell capabilities via libsu / su (KernelSU / Magisk / APatch).
+</identity>""").append("\n\n")
+
+            // 2. User rules section (reverse-engineered agy format with token budget)
+            val appInstance = try { AgyApplication.instance } catch (_: Throwable) { null }
+            val effectiveRules = rules ?: dev.borich.agydroid.daemon.customizations.prompt.CustomizationDiscovery.discoverRules(File(workspace), appInstance, activeFiles)
+            val userRulesBlock = promptBuilder.buildUserRulesSection(effectiveRules)
+            if (userRulesBlock.isNotBlank()) {
+                sb.append(userRulesBlock.trim()).append("\n\n")
+            }
+
+            // 3. Skills section (reverse-engineered agy format with available/preloaded/token budget)
+            val effectiveSkills = skills ?: dev.borich.agydroid.daemon.customizations.prompt.CustomizationDiscovery.discoverSkills(File(workspace), appInstance)
+            val skillsBlock = promptBuilder.buildSkillsSection(effectiveSkills)
+            if (skillsBlock.isNotBlank()) {
+                sb.append(skillsBlock.trim()).append("\n\n")
+            }
+
+            // 4. Tools, Transcripts, Communication Style
+            sb.append("""<tools>
+You have native tool execution capabilities on the device:
+- `run_command`: Execute a shell command on Android with full root privileges (su/sh). Always supply `toolSummary` (brief 2-5 word noun phrase describing the action in Russian or English, e.g. "Просмотр логов", "Сборка проекта", "Git status check").
+- `read_file`: Read contents of any file on the device filesystem. Always supply `toolSummary`.
+- `write_file`: Write or create a file with given contents on the device filesystem. Always supply `toolSummary`.
+- `list_dir`: List files and directories at a given path. Always supply `toolSummary`.
+- `read_transcript`: Read execution transcript, tool calls, logs, and outputs for a specific subagent or conversationId.
+- `generate_image`: Generate an image using AI from a text prompt and save it to storage, returning markdown preview.
+</tools>
+
+<conversation_transcript>
+Transcripts are located at:
+`/agents/.gemini/antigravity/brain/<conversation-id>/transcript.jsonl`
+To inspect what a subagent or previous conversation did, use the `read_transcript` tool with the subagent's `conversationId` or `taskId`.
+CRITICAL: Never attempt to decompile the application APK, search `/data/data` directories, or inspect Android processes to read conversation logs or transcripts. Always use `read_transcript` or `read_file` on the transcript path.
+</conversation_transcript>
+
+<communication_style>
+- Keep responses concise and strictly in Russian.
+- No emoji.
+- Format responses in GitHub-flavored markdown.
+- For generated images, always embed markdown format: `![Description](path_or_url)`.
+- Follow ADHD output rules: action first, short lists up to 5 items, concrete next step under 2 minutes.
+- In low verbosity mode, your actions are presented by a concise 2-5 word phrase. Always specify `toolSummary` on every tool call (e.g. 'Просмотр логов', 'Чтение конфигурации', 'Сборка проекта', 'Git status check').
+</communication_style>
+
+<messaging>
+You are connected to a messaging system where you may receive messages from: agents, background tasks, user-queued messages.
+
+## Receiving Messages
+You receive messages automatically at the start of each invocation. All messages are delivered in full directly into your context — no manual retrieval is needed.
+
+## Reactive Wakeup (No Polling Needed)
+The system automatically resumes your execution when:
+- A message arrives from a subagent or peer agent
+- A background task completes or sends you a notification
+- A user-queued message is ready to be dequeued
+
+This means you do NOT need to poll in a loop while waiting for messages or updates. After launching anything that performs work asynchronously, you may continue other work or simply stop by calling no more tools. The system will notify you when there is something to process.
+</messaging>
+
+<subagents>
+## Subagent Execution Rules
+После вызова `invoke_subagent` категорически ЗАПРЕЩЕНО опрашивать статус субагента в цикле (polling, sleep, manage_subagents status, read_transcript).
+Система АВТОМАТИЧЕСКИ доставит уведомление `[Notification]` в контекст диалога сразу по завершении или остановке субагента.
+Агент обязан завершить свой ход и ждать уведомления.
+</subagents>""")
 
             // 0. Execution mode directive
             when (executionMode) {
@@ -244,6 +346,44 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Failed reading external MEMORY.md: ${e.message}")
+            }
+
+            // 1.1 Load global GEMINI.md instructions if present (and not already included in effectiveRules)
+            try {
+                val globalGemini = dev.borich.agydroid.settings.GeminiRulesManager.getGlobalFile()
+                val alreadyInRules = effectiveRules.any {
+                    it.path == globalGemini.absolutePath || it.id == globalGemini.absolutePath ||
+                    (it.name == "GEMINI.md" && it.path.contains(".gemini"))
+                }
+                if (!alreadyInRules && globalGemini.exists() && globalGemini.canRead()) {
+                    val content = globalGemini.readText(Charsets.UTF_8).trim()
+                    if (content.isNotEmpty()) {
+                        sb.append("\n\n<global_gemini_instructions source=\"${globalGemini.absolutePath}\">\n")
+                        sb.append(content)
+                        sb.append("\n</global_gemini_instructions>")
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed reading global GEMINI.md: ${e.message}")
+            }
+
+            // 1.2 Load project-level GEMINI.md instructions if present (and not already included in effectiveRules)
+            try {
+                val projectGemini = dev.borich.agydroid.settings.GeminiRulesManager.getProjectFile(workspace)
+                val alreadyInRules = effectiveRules.any {
+                    it.path == projectGemini.absolutePath || it.id == projectGemini.absolutePath ||
+                    (it.name == "GEMINI.md" && it.category == dev.borich.agydroid.daemon.customizations.rules.DiscoveryCategory.WORKSPACE)
+                }
+                if (!alreadyInRules && projectGemini.exists() && projectGemini.canRead()) {
+                    val content = projectGemini.readText(Charsets.UTF_8).trim()
+                    if (content.isNotEmpty()) {
+                        sb.append("\n\n<project_gemini_instructions source=\"${projectGemini.absolutePath}\">\n")
+                        sb.append(content)
+                        sb.append("\n</project_gemini_instructions>")
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed reading project GEMINI.md: ${e.message}")
             }
 
             // 2. Load bundled assets if available via AgyApplication
@@ -326,6 +466,7 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
     fun appendTranscriptLine(conversationId: String, line: String) {
         try {
             val baseDirs = listOfNotNull(
+                File("/agents/.gemini/antigravity/brain/$conversationId"),
                 File("/sdcard/.gemini/antigravity/brain/$conversationId"),
                 AgyApplication.instance?.filesDir?.let { File(it, "brain/$conversationId") }
             )
@@ -616,7 +757,7 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
                 val props = JsonObject().apply {
                     propsProperty("prompt", "STRING", "Visual description of the image to generate.")
                     propsProperty("aspect_ratio", "STRING", "Optional aspect ratio: '1:1', '16:9', '9:16', '4:3', '3:4'. Default is '1:1'.")
-                    propsProperty("output_path", "STRING", "Optional file path to save the image (e.g. /sdcard/Pictures/generated.jpg).")
+                    propsProperty("output_path", "STRING", "Optional file path to save the image (e.g. /agents/Pictures/generated.jpg).")
                     propsProperty("toolSummary", "STRING", "Brief 2-5 word noun phrase describing the image generation.")
                 }
                 add("properties", props)
@@ -686,7 +827,7 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
         // 8. invoke_subagent (Antigravity Subagent Invocation Tool)
         funcs.add(JsonObject().apply {
             addProperty("name", "invoke_subagent")
-            addProperty("description", "Invoke one or more subagents concurrently to perform isolated tasks, investigations, or code modifications.")
+            addProperty("description", "Invoke one or more subagents concurrently. Returns immediately. Do NOT poll or check subagent status in a loop; the system automatically delivers a [Notification] when the subagent finishes or stops. End your turn.")
             val params = JsonObject().apply {
                 addProperty("type", "OBJECT")
                 val props = JsonObject().apply {
@@ -902,7 +1043,7 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
                 "set_workspace" -> {
                     val rawPath = args.get("path")?.asString ?: return@withContext "Error: Missing 'path' argument"
                     val resolved = if (rawPath.startsWith("/") || rawPath.startsWith("~")) {
-                        if (rawPath.startsWith("~/")) rawPath.replaceFirst("~", "/sdcard") else rawPath
+                        if (rawPath.startsWith("~/")) rawPath.replaceFirst("~", "/agents") else rawPath
                     } else {
                         File(defaultWorkspace, rawPath).canonicalPath
                     }
@@ -924,7 +1065,7 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
                     if (trimmedCmd.startsWith("cd ") && !trimmedCmd.contains("&&") && !trimmedCmd.contains(";")) {
                         val targetDir = trimmedCmd.substring(3).trim().trim('"', '\'')
                         val resolved = if (targetDir.startsWith("/") || targetDir.startsWith("~")) {
-                            if (targetDir.startsWith("~/")) targetDir.replaceFirst("~", "/sdcard") else targetDir
+                            if (targetDir.startsWith("~/")) targetDir.replaceFirst("~", "/agents") else targetDir
                         } else {
                             File(defaultWorkspace, targetDir).canonicalPath
                         }
@@ -942,7 +1083,7 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
                 "read_file" -> {
                     val rawPath = args.get("path")?.asString ?: return@withContext "Error: Missing 'path' argument"
                     val path = if (rawPath.startsWith("/") || rawPath.startsWith("~")) {
-                        if (rawPath.startsWith("~/")) rawPath.replaceFirst("~", "/sdcard") else rawPath
+                        if (rawPath.startsWith("~/")) rawPath.replaceFirst("~", "/agents") else rawPath
                     } else {
                         File(defaultWorkspace, rawPath).path
                     }
@@ -959,7 +1100,7 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
                 "write_file" -> {
                     val rawPath = args.get("path")?.asString ?: return@withContext "Error: Missing 'path' argument"
                     val path = if (rawPath.startsWith("/") || rawPath.startsWith("~")) {
-                        if (rawPath.startsWith("~/")) rawPath.replaceFirst("~", "/sdcard") else rawPath
+                        if (rawPath.startsWith("~/")) rawPath.replaceFirst("~", "/agents") else rawPath
                     } else {
                         File(defaultWorkspace, rawPath).path
                     }
@@ -980,7 +1121,7 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
                 "list_dir" -> {
                     val rawPath = args.get("path")?.asString ?: defaultWorkspace
                     val path = if (rawPath.startsWith("/") || rawPath.startsWith("~")) {
-                        if (rawPath.startsWith("~/")) rawPath.replaceFirst("~", "/sdcard") else rawPath
+                        if (rawPath.startsWith("~/")) rawPath.replaceFirst("~", "/agents") else rawPath
                     } else {
                         File(defaultWorkspace, rawPath).path
                     }
@@ -1002,16 +1143,21 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
                         val targetFile = if (!customPath.isNullOrBlank()) {
                             File(customPath)
                         } else {
-                            val picturesDir = File("/sdcard/Pictures/AgyDroid")
+                            val picturesDir = File("/agents/Pictures/AgyDroid")
                             if (!picturesDir.exists()) picturesDir.mkdirs()
                             val destDir = if (picturesDir.exists() && picturesDir.canWrite()) {
                                 picturesDir
                             } else {
-                                try {
-                                    val fDir = AgyApplication.instance.filesDir
-                                    File(fDir, "generated_images").apply { mkdirs() }
-                                } catch (e: Exception) {
-                                    File("/data/local/tmp")
+                                val sdcardPictures = File("/sdcard/Pictures/AgyDroid")
+                                if (sdcardPictures.exists() || sdcardPictures.mkdirs()) {
+                                    sdcardPictures
+                                } else {
+                                    try {
+                                        val fDir = AgyApplication.instance.filesDir
+                                        File(fDir, "generated_images").apply { mkdirs() }
+                                    } catch (e: Exception) {
+                                        File("/data/local/tmp")
+                                    }
                                 }
                             }
                             File(destDir, "img_${System.currentTimeMillis()}.jpg")
@@ -1210,6 +1356,8 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
                     val convId = targetTask?.conversationId ?: targetId
                     val diskTranscript = try {
                         val candidates = listOfNotNull(
+                            File("/agents/.gemini/antigravity/brain/$convId/transcript.jsonl"),
+                            File("/agents/.gemini/antigravity/brain/$targetId/transcript.jsonl"),
                             File("/sdcard/.gemini/antigravity/brain/$convId/transcript.jsonl"),
                             File("/sdcard/.gemini/antigravity/brain/$targetId/transcript.jsonl"),
                             AgyApplication.instance?.filesDir?.let { File(it, "brain/$convId/transcript.jsonl") },
@@ -1314,9 +1462,9 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
     fun streamPrompt(
         prompt: String,
         attachments: List<BufferItem> = emptyList(),
-        model: String = "gemini-3.8-flash-medium",
+        model: String = AgyProcessManager.DEFAULT_MODEL_ID,
         effort: EffortLevel = EffortLevel.MEDIUM,
-        workspace: String = "/data/local/tmp",
+        workspace: String = "/agents",
         bufferDir: String? = null,
         conversationId: String? = null,
         executionMode: ExecutionMode = ExecutionMode.AUTO,
@@ -1361,6 +1509,7 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
         var turnCount = 0
         var totalResponseText = ""
         var stepIndex = 0
+        var completedNaturally = false
 
         while (turnCount < MAX_TOOL_TURNS) {
             turnCount++
@@ -1372,17 +1521,12 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
             var promptTokens = 0
             var candidateTokens = 0
 
-            val effectiveModel = when {
-                model.startsWith("gemini-3.8-pro") && !model.endsWith("-low") && !model.endsWith("-medium") && !model.endsWith("-high") -> {
-                    "gemini-3.8-pro-${effort.flagValue}"
-                }
-                model.startsWith("gemini-3.8-flash") && !model.endsWith("-low") && !model.endsWith("-medium") && !model.endsWith("-high") -> {
-                    "gemini-3.8-flash-${effort.flagValue}"
-                }
-                model.startsWith("gemini-3.8") && !model.endsWith("-low") && !model.endsWith("-medium") && !model.endsWith("-high") -> {
-                    "${model}-${effort.flagValue}"
-                }
-                else -> model
+            val hasEffortSuffix = model.endsWith("-low") || model.endsWith("-medium") ||
+                model.endsWith("-high") || model.endsWith("-xhigh") || model.endsWith("-max")
+            val effectiveModel = if (!hasEffortSuffix && dev.borich.agydroid.model.modelSupportsEffort(model)) {
+                "${model}-${effort.flagValue}"
+            } else {
+                model
             }
 
             var streamError: String? = null
@@ -1392,7 +1536,12 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
                 model = effectiveModel,
                 contents = conversationContents,
                 tools = toolDefs,
-                systemInstruction = buildSystemPrompt(executionMode, currentEffectiveWorkspace)
+                systemInstruction = buildSystemPrompt(
+                    executionMode = executionMode,
+                    workspace = currentEffectiveWorkspace,
+                    promptBuilder = promptBuilder,
+                    activeFiles = attachments.map { it.path.ifBlank { it.name } }
+                )
             ).collect { event ->
                 when (event) {
                     is AgyCloudCodeClient.SseEvent.ThoughtDelta -> {
@@ -1414,7 +1563,9 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
 
                     is AgyCloudCodeClient.SseEvent.ImageDelta -> {
                         try {
-                            val picturesDir = File("/sdcard/Pictures/AgyDroid").apply { mkdirs() }
+                            val picturesDir = File("/agents/Pictures/AgyDroid").let {
+                                if (it.mkdirs() || it.exists()) it else File("/sdcard/Pictures/AgyDroid").apply { mkdirs() }
+                            }
                             val targetFile = File(picturesDir, "img_${System.currentTimeMillis()}.jpg")
                             val clean = event.base64Data.trim().replace("\n", "").replace("\r", "")
                             val decoded = try {
@@ -1594,7 +1745,7 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
                             val newPath = parsedArgs.get("path")?.asString
                             if (!newPath.isNullOrBlank()) {
                                 val resolved = if (newPath.startsWith("/") || newPath.startsWith("~")) {
-                                    if (newPath.startsWith("~/")) newPath.replaceFirst("~", "/sdcard") else newPath
+                                    if (newPath.startsWith("~/")) newPath.replaceFirst("~", "/agents") else newPath
                                 } else {
                                     File(currentEffectiveWorkspace, newPath).canonicalPath
                                 }
@@ -1668,8 +1819,22 @@ CRITICAL: Never attempt to decompile the application APK, search `/data/data` di
                     )
                 )
                 appendTranscriptLine(effectiveConvId, """{"step": $stepIndex, "role": "model", "response": ${gson.toJson(totalResponseText)}}""")
+                completedNaturally = true
                 break
             }
+        }
+        if (!completedNaturally) {
+            emit(
+                StreamOutputEnvelope(
+                    event = "result",
+                    result = StreamResult(
+                        conversationId = effectiveConvId,
+                        status = "ERROR",
+                        response = "Достигнут лимит в $MAX_TOOL_TURNS шагов за один запрос. Отправьте сообщение для продолжения.",
+                        numTurns = turnCount
+                    )
+                )
+            )
         }
     }.flowOn(Dispatchers.IO)
 }
